@@ -27,11 +27,18 @@ const Code: React.FC<{ children: string }> = ({ children }) => (
   <code className="break-all font-mono text-xs text-neutral-900">{children}</code>
 );
 
-/** The source app's label, its id when only that is known, or that Okta reported none. */
+/**
+ * The source app's label, or its id when only that is known. With neither, the
+ * value says whether Okta named none or the group was never read.
+ */
 const SourceValue: React.FC<{ sourceApp: GroupSourceApp }> = ({ sourceApp }) => {
   if (sourceApp.appName) return <>{sourceApp.appName}</>;
   if (sourceApp.appId) return <Code>{sourceApp.appId}</Code>;
-  return <span className="text-neutral-500 italic">Not reported by Okta</span>;
+  return (
+    <span className="text-neutral-500 italic">
+      {sourceApp.directory.state === 'read' ? 'Not reported by Okta' : 'Not read'}
+    </span>
+  );
 };
 
 /** The directory rows, each only when Okta returned the field. */
@@ -41,12 +48,7 @@ const DirectoryRows: React.FC<{ fields: GroupDirectoryProfile }> = ({ fields }) 
     <>
       {fields.dn && (
         <Row label="Distinguished name">
-          <span className="flex items-start gap-2">
-            <span className="min-w-0 flex-1">
-              <Code>{fields.dn}</Code>
-            </span>
-            <CopyButton label="Copy" getText={() => fields.dn ?? ''} />
-          </span>
+          <Code>{fields.dn}</Code>
         </Row>
       )}
       {fields.windowsDomainQualifiedName && (
@@ -60,12 +62,11 @@ const DirectoryRows: React.FC<{ fields: GroupDirectoryProfile }> = ({ fields }) 
         </Row>
       )}
       {fields.externalId && (
-        // AD's `externalId` is the object GUID; another app's is its own key.
-        <Row label={fields.dn ? 'Object GUID' : 'External ID'}>
+        <Row label="External ID">
           <Code>{fields.externalId}</Code>
         </Row>
       )}
-      {kind && <Row label="Kind">{kind}</Row>}
+      {kind && <Row label="Type · scope">{kind}</Row>}
       {fields.objectSid && (
         <Row label="SID">
           <Code>{fields.objectSid}</Code>
@@ -82,9 +83,11 @@ const GroupSourceBlock: React.FC<GroupSourceBlockProps> = ({ sourceApp }) => {
   return (
     <div className="space-y-2">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
-        <Row label="Source">
-          <SourceValue sourceApp={sourceApp} />
-        </Row>
+        {(directory.state !== 'loading' || sourceApp.appId || sourceApp.appName) && (
+          <Row label="Source">
+            <SourceValue sourceApp={sourceApp} />
+          </Row>
+        )}
         {directory.state === 'read' && directory.fields && (
           <DirectoryRows fields={directory.fields} />
         )}

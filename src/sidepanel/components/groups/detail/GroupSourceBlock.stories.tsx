@@ -51,7 +51,7 @@ export const ActiveDirectoryGroup: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Corp AD')).toBeInTheDocument();
     await expect(canvas.getByText('Distinguished name')).toBeInTheDocument();
-    await expect(canvas.getByText('Object GUID')).toBeInTheDocument();
+    await expect(canvas.getByText('External ID')).toBeInTheDocument();
     await expect(canvas.getByText('Security · Global')).toBeInTheDocument();
     await expect(canvas.getByText('Nested groups: not visible from Okta')).toBeInTheDocument();
     await expect(
@@ -74,7 +74,7 @@ export const DirectoryGroupWithoutKind: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByText('Kind')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Type · scope')).not.toBeInTheDocument();
     await expect(canvas.queryByText('SID')).not.toBeInTheDocument();
   },
 };
@@ -105,6 +105,7 @@ export const FieldsLoading: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('status')).toBeInTheDocument();
     await expect(canvas.queryByText('Distinguished name')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Not reported by Okta')).not.toBeInTheDocument();
   },
 };
 
