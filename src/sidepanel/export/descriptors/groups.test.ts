@@ -142,6 +142,56 @@ describe('the Groups list file, through this descriptor', () => {
   });
 });
 
+describe('source columns', () => {
+  const col = (id: string) => groupsDescriptor.columnCatalog.find((c) => c.id === id)!;
+  const adGroup = groupWithStatsSchema.parse({
+    id: '00gFAKE5',
+    type: 'APP_GROUP',
+    source: { id: '0oaFAKEad' },
+    profile: {
+      name: 'Engineering-EU',
+      dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+      windowsDomainQualifiedName: 'EXAMPLE\\Engineering-EU',
+    },
+  });
+  const oktaGroup = groupWithStatsSchema.parse({
+    id: '00gFAKE6',
+    type: 'OKTA_GROUP',
+    profile: { name: 'Sales' },
+  });
+
+  it('reads the source app and the AD names from an app group, off by default', () => {
+    for (const id of ['sourceAppId', 'dn', 'windowsDomainQualifiedName']) {
+      expect(col(id).defaultEnabled).toBe(false);
+    }
+    expect(col('sourceAppId').accessor(adGroup)).toBe('0oaFAKEad');
+    expect(col('dn').accessor(adGroup)).toBe(
+      'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+    );
+    expect(col('windowsDomainQualifiedName').accessor(adGroup)).toBe('EXAMPLE\\Engineering-EU');
+  });
+
+  it('falls back to the id in _links.apps when source is absent', () => {
+    const row = groupWithStatsSchema.parse({
+      id: '00gFAKE7',
+      type: 'APP_GROUP',
+      profile: { name: 'x' },
+      _links: { apps: { href: 'https://example.okta.com/api/v1/apps/0oaFAKEld' } },
+    });
+    expect(col('sourceAppId').accessor(row)).toBe('0oaFAKEld');
+  });
+
+  it('leaves all three empty for an Okta group', () => {
+    for (const id of ['sourceAppId', 'dn', 'windowsDomainQualifiedName']) {
+      expect(col(id).accessor(oktaGroup)).toBeUndefined();
+    }
+  });
+
+  it('shares the catalog with the selected-groups export', () => {
+    expect(selectedGroupsDescriptor.columnCatalog).toContain(col('sourceAppId'));
+  });
+});
+
 describe('selectedGroupsDescriptor', () => {
   it('scopes to the ticked groups and keeps expand=stats on the per-tick read', () => {
     const { context } = selectedGroupsDescriptor;
