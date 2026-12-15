@@ -172,7 +172,7 @@ describe('summaryText', () => {
         APP,
       ),
     ).toBe(
-      'Of the groups assigned Acme CRM, 3 are filled by 4 rules, 1 has members added directly, 1 is mastered by Active Directory, and 1 is filled by another app.',
+      'Of the groups assigned Acme CRM, 3 are filled by 4 rules, 1 has members added directly, 1 is from Active Directory, and 1 is filled by another app.',
     );
   });
 
@@ -209,7 +209,7 @@ describe('fillText', () => {
   it('names the directory, the feeding app, or says the snapshot lacks it', () => {
     expect(
       fillText({ kind: 'directory', appId: '0oaFAKEad', appLabel: 'corp.example.com' }, APP),
-    ).toBe('Mastered by Active Directory (corp.example.com), not editable here.');
+    ).toBe('From Active Directory (corp.example.com)');
     expect(fillText({ kind: 'app', appId: '0oaFAKE1', appLabel: 'Acme HR' }, APP)).toBe(
       'Filled by Acme HR: its members are imported by that app (chained provisioning).',
     );

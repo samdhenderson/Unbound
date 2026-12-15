@@ -116,7 +116,7 @@ describe('attributeEditability', () => {
       expect(verdict.editable).toBe(false);
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
-        expect(verdict.explanation).toContain('profile source outside Okta');
+        expect(verdict.explanation).toBe('Locked · profile source not loaded');
       }
     });
 
@@ -198,7 +198,19 @@ describe('attributeEditability', () => {
         editable: false,
         reason: 'account-mastered',
         source: 'Active Directory',
+        explanation: 'Password checked by Active Directory',
       });
+    });
+
+    it('says an IMPORT provider is an imported password hash, not a directory', () => {
+      const verdict = attributeEditability(login(), makeUser({ type: 'IMPORT' }));
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        explanation: 'Password imported as a hash',
+      });
+      expect(verdict).not.toHaveProperty('source');
     });
 
     it('locks login for any provider it does not recognize', () => {
@@ -442,8 +454,7 @@ describe('attributeEditability', () => {
       expect(verdict.editable).toBe(false);
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
-        expect(verdict.explanation).toContain('Workday');
-        expect(verdict.explanation).toContain('Active Directory');
+        expect(verdict.explanation).toBe('Locked · Workday or Active Directory');
       }
     });
 

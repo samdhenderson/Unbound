@@ -196,8 +196,8 @@ export const ProfileEditsScene: React.FC = () => {
           text: (
             <Row n={2} bind={editLink}>
               Department carries a chip saying {DEPARTMENT_RULE_COUNT} rules read it, so this edit
-              can move her group access. Login never becomes a field: Workday masters it for her,
-              and the row names the owner rather than greying out in silence.
+              can move her group access. Login never becomes a field: Workday owns it for her, and
+              the row names the owner rather than greying out in silence.
             </Row>
           ),
         },

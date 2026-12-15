@@ -229,7 +229,7 @@ naming the rule and the membership change it would cause. The preflight answers 
 Only `ACTIVE` rules count, and only the users the run actually writes to. The one cost is
 the org-wide rule listing, quoted as a `group-rule` walk.
 
-## Mastering, for a cohort
+## Profile sources, for a cohort
 
 Okta stamps `master: { type: 'PROFILE_MASTER' }` on nearly every base attribute, and
 `components/users/profileEditability` unlocks one only for a user no profile source reaches,
@@ -241,7 +241,7 @@ that user's profile sources, and `attributeEditability` judges every attribute.
 - **An attribute is offered when it is writable on at least one ticked user.** The users it
   is not writable on are left out of the run and counted in the confirm.
 - **An app list that did not finish proves nothing.** `profileMastering` returns no profile
-  sources for it, and that user's mastered attributes stay locked.
+  sources for it, and that user's sourced attributes stay locked.
 - **An attribute no ticked user can write is omitted**, and the field names how many it
   withheld and the source.
 

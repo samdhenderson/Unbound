@@ -148,7 +148,7 @@ export const noop = () => {};
 /**
  * The pane's edit cells for one draft, in the shape `useProfileEdit` hands them
  * to the rung: Department is the value a reader moves, Title and Employee Type
- * are editable and untouched, Login is mastered by Workday, and User ID is a
+ * are editable and untouched, Login is locked to Workday, and User ID is a
  * system field. One builder, so the show and the reader scene cannot drift.
  *
  * @param draft - The Department value on screen right now.
@@ -165,7 +165,7 @@ export const cellsFor = (
     editability: {
       editable: false,
       reason: 'account-mastered',
-      explanation: 'Workday owns this attribute for this user, so Okta will not accept an edit.',
+      explanation: 'Locked · Workday',
       source: 'Workday',
     },
     dirty: false,

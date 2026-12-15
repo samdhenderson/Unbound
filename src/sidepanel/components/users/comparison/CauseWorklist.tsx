@@ -85,7 +85,7 @@ const remedyPresentation: Record<AccessRemedy, RemedyPresentation> = {
   'app-managed': {
     heading: 'Assign the application',
     description:
-      'An app masters this group and manages its own members. No profile edit or manual add reproduces it. Assign the app instead.',
+      'An app owns this group and manages its own members. No profile edit or manual add reproduces it. Assign the app instead.',
     icon: 'app',
     groupClass: 'border-neutral-200 bg-neutral-50',
     iconClass: 'text-neutral-500',

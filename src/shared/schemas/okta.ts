@@ -89,9 +89,10 @@ export const oktaUserSchema = z.object({
     })
     .optional(),
   /**
-   * Account-level mastering. `provider.type` is `'OKTA'` when Okta owns the
-   * credential, or `'ACTIVE_DIRECTORY'`/`'IMPORT'`/`'FEDERATION'` when an external
-   * directory does, the signal that decides whether `login` is editable.
+   * The credential provider: who validates the password. `provider.type` is one of
+   * `ACTIVE_DIRECTORY | FEDERATION | IMPORT | LDAP | OKTA | SOCIAL`; `IMPORT` is an
+   * imported password hash, not a directory. The panel reads it to decide whether
+   * `login` is editable.
    *
    * Not `.passthrough()`, unlike its siblings here: Okta also returns
    * `credentials.password` and `recovery_question` on this object, and stripping
@@ -321,8 +322,8 @@ export const oktaAppListItemSchema = z
     features: z.array(z.string()).optional().catch(undefined),
     // The app's Okta Resource Name, e.g.
     // `orn:okta:idp:00oFAKE:custom_identity_source:0oaFAKE`. Corroborating only —
-    // AD, LDAP and HR apps are profile sources without one — so
-    // {@link isProfileSourceApp} gates on `features`. Kept because it says what
+    // every app has one, per Okta's spec — so {@link isProfileSourceApp} gates on
+    // `features`. Kept because it says what
     // *kind* of source an app is.
     orn: z.string().optional().catch(undefined),
   })

@@ -155,7 +155,7 @@ function countVerb(count: number): string {
  * @returns The sentence, or `''` when the tally holds no groups.
  * @example
  * "Of the groups assigned Acme CRM, 3 are filled by 4 rules, 1 has members added
- * directly, 1 is mastered by Active Directory, and 1 is filled by another app."
+ * directly, 1 is from Active Directory, and 1 is filled by another app."
  */
 export function summaryText(tally: FillTally, appLabel: string): string {
   const clauses: string[] = [];
@@ -172,8 +172,7 @@ export function summaryText(tally: FillTally, appLabel: string): string {
       `${tally.direct.toLocaleString()} ${tally.direct === 1 ? 'has' : 'have'} members added directly`,
     );
   }
-  if (tally.directory > 0)
-    clauses.push(`${countVerb(tally.directory)} mastered by Active Directory`);
+  if (tally.directory > 0) clauses.push(`${countVerb(tally.directory)} from Active Directory`);
   if (tally.app > 0) {
     clauses.push(
       `${countVerb(tally.app)} filled by ${tally.app === 1 ? 'another app' : 'other apps'}`,
@@ -206,7 +205,7 @@ export function fillText(fill: GroupFill, appLabel: string): string | null {
     case 'direct':
       return 'No rule adds members to this group. Its members are added directly.';
     case 'directory':
-      return `Mastered by Active Directory (${fill.appLabel}), not editable here.`;
+      return `From Active Directory (${fill.appLabel})`;
     case 'app':
       return fill.appLabel
         ? `Filled by ${fill.appLabel}: its members are imported by that app (chained provisioning).`
