@@ -6,7 +6,8 @@
  *
  * @remarks
  * - It resolves nothing it was not given. Names come from the caller's `resolveGroupName`, and
- *   an id with no known name keeps its raw quoted form.
+ *   an id with no known name keeps its raw quoted form. A source chip shows only when the
+ *   caller's `resolveGroupSource` names one.
  * - The tokeniser does not guess which literal is a group id. It offers every string literal to
  *   the resolver and badges only what comes back named, which is why
  *   `user.department == "Engineering"` prints as itself.
@@ -20,6 +21,7 @@
  */
 import React, { useMemo } from 'react';
 import EntityLink from './EntityLink';
+import Badge from './Badge';
 
 /**
  * Turns a group id embedded in rule text into its display name, or `undefined`
@@ -27,6 +29,12 @@ import EntityLink from './EntityLink';
  * caller threads one resolver to both.
  */
 export type GroupNameResolver = (groupId: string) => string | undefined;
+
+/**
+ * Names the app an imported group comes from, or `undefined` when the group is
+ * not imported or its source is not known here.
+ */
+export type GroupSourceResolver = (groupId: string) => string | undefined;
 
 /**
  * Which of two reading roles the expression is in: `default` for the condition the
@@ -46,6 +54,11 @@ export interface RuleExpressionTextProps {
    * an id, the literal keeps its raw quoted form.
    */
   resolveGroupName?: GroupNameResolver;
+  /**
+   * Names the source app of an imported group. A named group it answers for
+   * gains a `From <source>` chip beside its badge.
+   */
+  resolveGroupSource?: GroupSourceResolver;
   /** The reading role. Defaults to `'default'`. */
   tone?: RuleExpressionTone;
   /**
@@ -110,6 +123,10 @@ function segmentExpression(
   return segments;
 }
 
+/** An imported group's source, beside its badge. Nothing when there is none. */
+const GroupSourceChip: React.FC<{ source: string | undefined }> = ({ source }) =>
+  source ? <Badge className="ml-1 align-middle font-sans">From {source}</Badge> : null;
+
 /**
  * Condition text in mono, with every resolvable group id shown as a named badge
  * that opens the group and can copy the raw id.
@@ -128,6 +145,7 @@ function segmentExpression(
 const RuleExpressionText: React.FC<RuleExpressionTextProps> = ({
   text,
   resolveGroupName,
+  resolveGroupSource,
   tone = 'default',
   className = '',
 }) => {
@@ -142,17 +160,19 @@ const RuleExpressionText: React.FC<RuleExpressionTextProps> = ({
         segment.kind === 'text' ? (
           <React.Fragment key={`text-${index}`}>{segment.text}</React.Fragment>
         ) : (
-          <EntityLink
-            key={`group-${index}`}
-            type="group"
-            id={segment.id}
-            name={segment.name}
-            copyId
-            // The id is no longer on screen, and two groups in one condition can
-            // share a display name, so the copy control names the id.
-            copyIdLabel={`Copy group id ${segment.id}`}
-            className="align-middle"
-          />
+          <React.Fragment key={`group-${index}`}>
+            <EntityLink
+              type="group"
+              id={segment.id}
+              name={segment.name}
+              copyId
+              // The id is no longer on screen, and two groups in one condition can
+              // share a display name, so the copy control names the id.
+              copyIdLabel={`Copy group id ${segment.id}`}
+              className="align-middle"
+            />
+            <GroupSourceChip source={resolveGroupSource?.(segment.id)} />
+          </React.Fragment>
         ),
       )}
     </code>

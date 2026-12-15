@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 import GroupSourceIndicator from './GroupSourceIndicator';
 import type { GroupMembership, MembershipRule } from '../../../../shared/types';
 
@@ -31,7 +32,7 @@ const meta = {
         component:
           'The per-row detail on a group diff row: how the membership was granted, and how far ' +
           'that may be trusted. A chip is an answer the classifier proved (`Added by Rule: …`, ' +
-          '`Added directly`, `Managed by app`); muted italic text is anything a reader must not ' +
+          '`Added directly`, `Imported from Corp AD`); muted italic text is anything a reader must not ' +
           'act on as proven — a deduction, or a classification that never happened.\n\n' +
           'It never credits one rule when the attribution is `ambiguous` (the list is a candidate ' +
           'set), never collapses several attributed rules into one, and never renders an ' +
@@ -99,7 +100,7 @@ export const Unknown: Story = {
   },
 };
 
-/** An `APP_GROUP`: rule-managed by its mastering application, with no group rule to name. */
+/** An `APP_GROUP` before its source app is known: imported, with no group rule to name. */
 export const AppManaged: Story = {
   args: {
     membership: membership({
@@ -110,6 +111,20 @@ export const AppManaged: Story = {
       },
       rules: [],
     }),
+  },
+};
+
+/** An `APP_GROUP` whose source app the host named. */
+export const ImportedNamed: Story = {
+  args: {
+    membership: membership({
+      group: { id: '00gFAKEgroup0003', type: 'APP_GROUP', profile: { name: 'Engineering-EU' } },
+      rules: [],
+    }),
+    sourceAppName: 'Corp AD',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Imported from Corp AD')).toBeInTheDocument();
   },
 };
 

@@ -61,7 +61,7 @@ const APPS: UserAppAssignment[] = [
     grantGroupId: ADMINS_GROUP,
     isProfileSource: false,
   },
-  // Group-scoped, group named, and that group is itself app-mastered.
+  // Group-scoped, group named, and that group is itself imported.
   {
     id: '0oaFAKEapp000003',
     label: 'Workday',
@@ -226,7 +226,7 @@ export const OpenDisclosure: Story = {
       canvas.getByRole('button', { name: 'Open group workday.contractors' }),
     ).toBeInTheDocument();
     // The granting group's own source, in the Groups pane's vocabulary.
-    await expect(canvas.getByText('Managed by app')).toBeInTheDocument();
+    await expect(canvas.getByText('Imported from an app')).toBeInTheDocument();
   },
 };
 

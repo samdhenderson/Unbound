@@ -220,7 +220,7 @@ beforeEach(() => {
 //    composes for it. "It says something" is the load-bearing half — UNKNOWN,
 //    app-mastered and rule-managed-but-unattributed can all render as blank space.
 describe('detail rung: memberships render with their source line', () => {
-  it('words a rule-attributed, a direct and an app-mastered membership as `membershipSourceLine` does', async () => {
+  it('words a rule-attributed, a direct and an imported membership as `membershipSourceLine` does', async () => {
     route(new RegExp(`^/api/v1/users/${ADA_ID}/groups`), () => ({
       success: true,
       data: [gRuleFed, gDirect, gAppMastered],

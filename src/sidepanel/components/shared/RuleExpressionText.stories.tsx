@@ -49,6 +49,10 @@ const meta = {
       description:
         'Names the group ids inside the text. Omitted, or returning `undefined`, the literal keeps its raw quoted form.',
     },
+    resolveGroupSource: {
+      description:
+        'Names the source app of an imported group. A named group it answers for gains a `From <source>` chip.',
+    },
     tone: {
       description:
         'Reading role. `default` for the condition the surface is about; `subdued` for one printed under another it qualifies.',
@@ -133,4 +137,18 @@ export const TonesInContext: Story = {
       </div>
     </div>
   ),
+};
+
+/** An imported group carries its source app beside its badge; an Okta group carries none. */
+export const ImportedGroupSource: Story = {
+  args: {
+    text: 'isMemberOfAnyGroup("00gFAKEGROUP0001", "00gFAKEGROUP0002")',
+    resolveGroupSource: (groupId: string) =>
+      groupId === '00gFAKEGROUP0001' ? 'Corp AD' : undefined,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('From Corp AD')).toBeInTheDocument();
+    await expect(canvas.getAllByText(/^From /)).toHaveLength(1);
+  },
 };

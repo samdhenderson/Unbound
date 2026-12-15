@@ -229,7 +229,7 @@ export const OpenDisclosure: Story = {
 
     await expect(canvas.getByText('Granted through')).toBeInTheDocument();
     // The granting group's own source, in the Groups pane's vocabulary.
-    await expect(canvas.getByText('Managed by app')).toBeInTheDocument();
+    await expect(canvas.getByText('Imported from an app')).toBeInTheDocument();
   },
 };
 

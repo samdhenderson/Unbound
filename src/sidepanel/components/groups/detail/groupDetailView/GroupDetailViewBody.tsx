@@ -11,7 +11,7 @@ import GroupPushSection from '../GroupPushSection';
 import GroupInsightsPane from '../GroupInsightsPane';
 import EntityActivitySection from '../../../entityActivity/EntityActivitySection';
 import GroupFlowPicture from '../../../entityActivity/groupFlow/GroupFlowPicture';
-import { Tabs } from '../../../shared';
+import { Tabs, type GroupSourceResolver } from '../../../shared';
 import { GROUP_DETAIL_TABS } from './groupDetailViewConfig';
 import type { MemberFilter } from '../../../members/memberAnalytics';
 import type { MemberCohort } from '../../../members/useMemberCohort';
@@ -40,6 +40,7 @@ interface GroupDetailViewBodyProps {
   memberCohort: MemberCohort;
   proveMemberSource: React.ComponentProps<typeof GroupMembersSection>['onProveMemberSource'];
   resolveRuleGroupName: React.ComponentProps<typeof GroupRulesSection>['resolveGroupName'];
+  resolveGroupSource: GroupSourceResolver;
   filterMembersBy: (filter: MemberFilter) => void;
   openInsights: () => void;
   mfaCoverageLanding: MfaCoverageLanding;
@@ -61,6 +62,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
   memberCohort,
   proveMemberSource,
   resolveRuleGroupName,
+  resolveGroupSource,
   filterMembersBy,
   openInsights,
   mfaCoverageLanding,
@@ -110,6 +112,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             oktaOrigin={oktaOrigin}
             groupType={group.type}
             groupName={group.name}
+            sourceAppName={group.sourceAppName ?? resolveGroupSource(group.id)}
             memberCount={group.memberCount}
             members={membersSection.members}
             provisional={source.provisionalRoster}
@@ -169,6 +172,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             onRetryReferencing={references.reload}
             onNavigateToRule={onNavigateToRule}
             resolveGroupName={resolveRuleGroupName}
+            resolveGroupSource={resolveGroupSource}
           />
         </div>
       )}

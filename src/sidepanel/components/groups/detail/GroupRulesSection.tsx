@@ -30,6 +30,7 @@ import {
   useSelectMode,
   RuleExpressionText,
   type GroupNameResolver,
+  type GroupSourceResolver,
 } from '../../shared';
 import type { ReadFailure } from '../../../../shared/readFailure';
 import RuleCard from '../../RuleCard';
@@ -50,7 +51,8 @@ const ruleName = (rule: FormattedRule) => rule.name;
 const RuleConditionLine: React.FC<{
   rule: FormattedRule;
   resolveGroupName?: GroupNameResolver;
-}> = ({ rule, resolveGroupName: resolveFromHost }) => {
+  resolveGroupSource?: GroupSourceResolver;
+}> = ({ rule, resolveGroupName: resolveFromHost, resolveGroupSource }) => {
   /*
     Two sources, per-rule map first. `allGroupNamesMap` is populated only by
     `fetchGroupRulesRequest` with `resolveGroupNames: true`, which this rung's
@@ -74,6 +76,7 @@ const RuleConditionLine: React.FC<{
       <RuleExpressionText
         text={expression}
         resolveGroupName={resolveGroupName}
+        resolveGroupSource={resolveGroupSource}
         className="min-w-0 flex-1 font-mono text-xs whitespace-pre-wrap text-neutral-900"
       />
     </div>
@@ -93,6 +96,7 @@ const RuleRelationList: React.FC<{
   rules: FormattedRule[];
   onNavigateToRule?: (ruleId: string) => void;
   resolveGroupName?: GroupNameResolver;
+  resolveGroupSource?: GroupSourceResolver;
   selectedRuleIds: Set<string>;
   onToggleSelect: (ruleId: string) => void;
 }> = ({
@@ -106,6 +110,7 @@ const RuleRelationList: React.FC<{
   rules,
   onNavigateToRule,
   resolveGroupName,
+  resolveGroupSource,
   selectedRuleIds,
   onToggleSelect,
 }) => (
@@ -141,7 +146,11 @@ const RuleRelationList: React.FC<{
               />
               {/* Outside the row, never inside it: the row is covered by a stretched
                   button, and a badge under that overlay would be unreachable. */}
-              <RuleConditionLine rule={rule} resolveGroupName={resolveGroupName} />
+              <RuleConditionLine
+                rule={rule}
+                resolveGroupName={resolveGroupName}
+                resolveGroupSource={resolveGroupSource}
+              />
             </div>
           ))}
         </div>
@@ -175,6 +184,8 @@ interface GroupRulesSectionProps {
    * rung, which owns `useGroupNameResolver`; this section fetches nothing.
    */
   resolveGroupName?: GroupNameResolver;
+  /** Names imported groups' source apps, for the chip beside a group a condition reads. */
+  resolveGroupSource?: GroupSourceResolver;
 }
 
 /**
@@ -192,6 +203,7 @@ const GroupRulesSection: React.FC<GroupRulesSectionProps> = ({
   onRetryReferencing,
   onNavigateToRule,
   resolveGroupName,
+  resolveGroupSource,
 }) => {
   // The full list this rung can tick: the union of both axes, deduped by id, so a
   // rule appearing under both headings resolves consistently wherever it was ticked.
@@ -231,6 +243,7 @@ const GroupRulesSection: React.FC<GroupRulesSectionProps> = ({
             rules={assigningRules}
             onNavigateToRule={onNavigateToRule}
             resolveGroupName={resolveGroupName}
+            resolveGroupSource={resolveGroupSource}
             selectedRuleIds={selectedRuleIds}
             onToggleSelect={onToggleSelect}
           />
@@ -246,6 +259,7 @@ const GroupRulesSection: React.FC<GroupRulesSectionProps> = ({
             rules={referencingRules}
             onNavigateToRule={onNavigateToRule}
             resolveGroupName={resolveGroupName}
+            resolveGroupSource={resolveGroupSource}
             selectedRuleIds={selectedRuleIds}
             onToggleSelect={onToggleSelect}
           />

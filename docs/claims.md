@@ -141,7 +141,7 @@ never rounded to `no-match`.
 | `membership-not-credited-to-rule`   | Not rule-bucketed at all, so no rule's verdict can take it away                                     |
 | `membership-attribution-deduced`    | Rule-bucketed, but _which_ rule was deduced rather than established                                 |
 | `rule-inactive`                     | The only implicated rules are `INACTIVE`; they place nobody                                         |
-| `app-mastered-group`                | An `APP_GROUP` roster is managed by its application                                                 |
+| `app-mastered-group`                | An `APP_GROUP` roster is set by the app it is imported from                                         |
 | `rule-excludes-user`                | Every implicated rule's exclusion list names the user, or a group they are in; it never placed them |
 
 **A membership states its source.** `membershipVerdict()` returns `Rule`, `Rule · N`, `Direct`,
@@ -201,6 +201,7 @@ it and a rewrite moves every surface at once (ADR-0024).
 | `GroupRuleStatus` `INVALID`             | **Broken**, in `danger`                                                                                                                                                    |
 | Rule lifecycle verbs                    | **Activate rule**, **Deactivate rule** — a banner offering it included                                                                                                     |
 | Group type `OKTA_GROUP` / `APP_GROUP` … | **Okta**, **App**, **Built-in** — never the raw enum                                                                                                                       |
+| An `APP_GROUP` membership's source      | **Imported from** + the source app's label; **Imported from an app** until the snapshot names it. Never _mastered_                                                         |
 | A check on a rung                       | **Check** + the counterpart the picker asks for (below)                                                                                                                    |
 | A list's search field                   | **Search** + the plural noun: _Search applications…_                                                                                                                       |
 | A computed answer written in place      | **Download CSV**                                                                                                                                                           |

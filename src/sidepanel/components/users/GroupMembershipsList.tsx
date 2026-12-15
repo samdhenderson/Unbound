@@ -53,6 +53,7 @@ import { groupContextOf } from '../../../shared/membership/groupContext';
 import { conditionExpressionOf } from '../../../shared/membership/ruleExpression';
 import { extractReferencedGroupIds } from '../../../shared/rules/groupRuleIndex';
 import { useGroupNameResolver } from '../../hooks/useGroupNameResolver';
+import { useGroupSourceNames } from '../../hooks/useGroupSourceNames';
 import { useProgressOptional } from '../../contexts/ProgressContext';
 import type { GroupMembership, OktaUser } from '../../../shared/types';
 
@@ -187,10 +188,13 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
   );
   const proofs = useMembershipProofs(resolveProof, resolveProofs);
 
+  // Imported groups' source apps, from the snapshot: one local read, no request.
+  const resolveGroupSource = useGroupSourceNames({ oktaOrigin, enabled: isActive });
+
   const summary = useMemo(() => membershipSummaryLine(memberships), [memberships]);
   const visible = useMemo(
-    () => filterMemberships(memberships, query, bucket),
-    [memberships, query, bucket],
+    () => filterMemberships(memberships, query, bucket, resolveGroupSource),
+    [memberships, query, bucket, resolveGroupSource],
   );
 
   // Built once for the whole pane, from `memberships` — never from `visible`, and
@@ -363,6 +367,7 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
                 user={user}
                 groupContext={groupContext}
                 resolveGroupName={resolveGroupName}
+                resolveGroupSource={resolveGroupSource}
                 isCurrentGroup={membership.group.id === currentGroupId}
                 expanded={openGroupIds.has(membership.group.id)}
                 onToggle={toggleRow}

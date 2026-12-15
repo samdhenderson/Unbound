@@ -57,12 +57,20 @@ import { userDisplayName } from '../../../../shared/utils/userDisplay';
 import { pluralNoun } from '../../../../shared/utils/plural';
 import { reversibilityLine, writeTone } from '../../../../shared/reversibility';
 
-/** One-line explanation for why a group type's membership can't be edited here. */
-const READ_ONLY_REASON: Partial<Record<GroupSummary['type'], string>> = {
-  APP_GROUP:
-    "Membership here is imported from the app that owns this group, so Okta doesn't allow editing it directly.",
-  BUILT_IN: "This is one of Okta's built-in groups — its membership is managed by Okta, not here.",
-};
+/**
+ * Why a group type's membership can't be edited here, or `undefined` when it can.
+ * An app group's reason is the short `Imported from <source>` label.
+ */
+function readOnlyReasonFor(
+  groupType: GroupSummary['type'],
+  sourceAppName: string | undefined,
+): string | undefined {
+  if (groupType === 'APP_GROUP') return `Imported from ${sourceAppName?.trim() || 'an app'}`;
+  if (groupType === 'BUILT_IN') {
+    return "This is one of Okta's built-in groups — its membership is managed by Okta, not here.";
+  }
+  return undefined;
+}
 
 /** Rows revealed per "Load more" while the walk is still streaming (as MemberList). */
 const STREAM_PAGE = 50;
@@ -73,6 +81,8 @@ export interface GroupMembersSectionProps {
   groupType: GroupSummary['type'];
   /** The group's name, for the remove confirm. Absent: the confirm says "this group". */
   groupName?: string;
+  /** The app an `APP_GROUP` is imported from, when known; absent reads "an app". */
+  sourceAppName?: string;
   /**
    * The group's member count, used for the pre-analysis cost estimate. `null` when
    * Okta returned no stats: the section then states no count and never says the
@@ -164,6 +174,7 @@ export interface GroupMembersSectionProps {
 const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
   groupType,
   groupName,
+  sourceAppName,
   memberCount,
   members,
   provisional,
@@ -194,7 +205,7 @@ const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
 }) => {
   // Only a read `0` is an empty group; an unread count (`null`) still offers the load.
   const isEmpty = memberCount === 0;
-  const readOnlyReason = READ_ONLY_REASON[groupType];
+  const readOnlyReason = readOnlyReasonFor(groupType, sourceAppName);
   const [streamVisible, setStreamVisible] = useState(STREAM_PAGE);
   const revealMoreStreamed = useCallback(() => setStreamVisible((n) => n + STREAM_PAGE), []);
 
@@ -282,6 +293,7 @@ const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
           onRequestConfirm={onRequestConfirm}
           onCancelConfirm={onCancelConfirm}
           memberSource={memberSource}
+          sourceAppName={sourceAppName}
           sourceDetail={
             breakdown ? (
               <MemberSourceNotes breakdown={breakdown} onNavigateToRule={onNavigateToRule} />

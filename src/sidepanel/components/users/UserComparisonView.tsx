@@ -36,6 +36,7 @@ import ComparisonAttributesTab from './comparison/ComparisonAttributesTab';
 import ProfileSaveModal from './ProfileSaveModal';
 import AppScopeIndicator from './comparison/AppScopeIndicator';
 import GroupSourceIndicator from './comparison/GroupSourceIndicator';
+import { useGroupSourceNames } from '../../hooks/useGroupSourceNames';
 import { groupParityRows, appParityRows } from './comparison/comparisonAnalytics';
 import type { UserComparisonState } from '../../hooks/useUserComparison';
 import type { OktaUser } from '../../../shared/types';
@@ -100,6 +101,8 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
     selectUser,
     changeUser,
   } = comparison;
+  // Imported groups' source apps, from the snapshot: one local read, no request.
+  const resolveGroupSource = useGroupSourceNames({ oktaOrigin });
 
   return (
     <>
@@ -255,8 +258,8 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // after a successful add the group moves to `shared` and the
                     // cell flips to a check in place.
                     const m = groupBuckets.onlyCompared.find((b) => b.group.id === row.id);
-                    // An app masters its own roster, so a group-API add is
-                    // rejected; the row states "Managed by app" instead.
+                    // The app sets an imported group's roster, so a group-API add
+                    // is rejected; the row states "Imported from <source>" instead.
                     if (!m || m.group.type === 'APP_GROUP') return null;
                     return (
                       <Button
@@ -300,7 +303,14 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // A shared row's membership is ONE user's, so stating a source
                     // would present one user's provenance as describing both.
                     if (row.inContext && row.inCompared) return null;
-                    return <GroupSourceIndicator membership={row.membership} />;
+                    return (
+                      <GroupSourceIndicator
+                        membership={row.membership}
+                        sourceAppName={
+                          row.membership && resolveGroupSource(row.membership.group.id)
+                        }
+                      />
+                    );
                   }}
                 />
               )}

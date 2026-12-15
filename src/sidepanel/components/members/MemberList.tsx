@@ -77,6 +77,8 @@ interface MemberListProps {
    * only.
    */
   memberSourceIndex?: MemberSourceIndex;
+  /** The app an imported group comes from, for each row's caption. */
+  sourceAppName?: string;
   /** Per-row membership-proof state, keyed by user id. Absent ⇒ no row offers the action. */
   proofs?: MembershipProofs;
   /**
@@ -118,6 +120,7 @@ const MemberList: React.FC<MemberListProps> = ({
   oktaOrigin,
   onRemoveMember,
   memberSourceIndex,
+  sourceAppName,
   proofs,
   selectedIds,
   onToggleSelect,
@@ -191,6 +194,7 @@ const MemberList: React.FC<MemberListProps> = ({
               selected={selectedIds?.has(user.id) ?? false}
               onToggleSelect={onToggleSelect}
               membership={memberSourceIndex?.byUserId.get(user.id)?.membership}
+              sourceAppName={sourceAppName}
               proofEnabled={proofs?.enabled ?? false}
               proofOutcome={proofs?.outcomeFor(user.id)}
               onProve={proofs?.prove}

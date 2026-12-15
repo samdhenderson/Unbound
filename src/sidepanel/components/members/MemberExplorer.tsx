@@ -69,6 +69,7 @@ const MemberExplorer: React.FC<MemberExplorerProps> = ({
   onCancelConfirm,
   oktaOrigin,
   memberSource,
+  sourceAppName,
   sourceDetail,
   onRemoveMember,
   onProveMemberSource,
@@ -232,6 +233,7 @@ const MemberExplorer: React.FC<MemberExplorerProps> = ({
           oktaOrigin={oktaOrigin}
           onRemoveMember={onRemoveMember}
           memberSourceIndex={memberSource?.index}
+          sourceAppName={sourceAppName}
           proofs={proofs}
           selectedIds={selection.selectedIds}
           onToggleSelect={selection.toggleSelect}

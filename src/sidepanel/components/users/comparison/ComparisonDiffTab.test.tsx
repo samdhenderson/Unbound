@@ -95,7 +95,7 @@ describe('the row states the comparison', () => {
   });
 
   it('states a non-answer rather than a button that would fail', () => {
-    // An app-mastered group: the host returns null because adding a member
+    // An imported group: the host returns null because adding a member
     // through the group API would be rejected.
     render(<ComparisonDiffTab {...baseProps} rows={[row()]} renderContextAction={() => null} />);
 
@@ -236,13 +236,13 @@ describe('carried forward from the bucket suite', () => {
       <ComparisonDiffTab
         {...baseProps}
         rows={[row()]}
-        renderMeta={() => <span>Managed by app</span>}
+        renderMeta={() => <span>Imported from an app</span>}
       />,
     );
 
     const li = rowFor('VPN Access');
     const column = within(li).getByTitle('VPN Access').parentElement;
-    expect(column).toContainElement(within(li).getByText('Managed by app'));
+    expect(column).toContainElement(within(li).getByText('Imported from an app'));
     // Flex children stretch by default, which turned every source chip into a
     // full-width grey bar spanning the row.
     expect(column?.className).toContain('items-start');

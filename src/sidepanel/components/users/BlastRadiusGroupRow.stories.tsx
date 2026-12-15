@@ -223,7 +223,7 @@ export const NotPredictedAppMastered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/managed by its application/i)).toBeInTheDocument();
-    await expect(canvas.getByText('App')).toBeInTheDocument();
+    await expect(canvas.getByText('Imported')).toBeInTheDocument();
   },
 };
 
