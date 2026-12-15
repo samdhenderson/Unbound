@@ -7,11 +7,11 @@
  * - The Profile pane's edit gate is deny-by-default (`profileEditability`), so an org that
  *   answers `null` here has every attribute locked and never shows `Edit`. The schema is
  *   fixture data for that reason.
- * - Every property declares `master: { type: 'OKTA' }`. `PROFILE_MASTER` would unlock only
- *   once the user's app walk completed and found no profile source, and no demo app
- *   carries `features: ['PROFILE_MASTERING']`.
- * - `login` stays locked by the account-mastering check, which finds no
- *   `credentials.provider` on a demo user and refuses on those grounds.
+ * - Every property declares `master: { type: 'OKTA' }` except `department` and `title`, which
+ *   are `PROFILE_MASTER`: editable for a user with no profile-source app (most of the demo
+ *   org), locked for the two sourced users ({@link module:sidepanel/demo/users}).
+ * - `login` follows the account-mastering check: editable for a user whose
+ *   `credentials.provider` is Okta, locked for the directory-mastered one.
  * - Fake org data only: no real attribute names beyond Okta's documented base set, no
  *   values, no org identifiers.
  *
@@ -20,12 +20,16 @@
 import type { OktaUserProfileSchema, OktaUserSchemaProperty } from '../../shared/schemas/okta';
 
 /** A writable string attribute, mastered by Okta. The shape most of the base set takes. */
-const text = (title: string, required = false): OktaUserSchemaProperty => ({
+const text = (
+  title: string,
+  required = false,
+  master: 'OKTA' | 'PROFILE_MASTER' = 'OKTA',
+): OktaUserSchemaProperty => ({
   title,
   type: 'string',
   mutability: 'READ_WRITE',
   required,
-  master: { type: 'OKTA' },
+  master: { type: master },
 });
 
 /** A writable attribute with a fixed set of labelled values. Renders as a select. */
@@ -58,9 +62,9 @@ const BASE: Record<string, OktaUserSchemaProperty> = {
   firstName: text('First name', true),
   lastName: text('Last name', true),
   displayName: text('Display name'),
-  title: text('Title'),
+  title: text('Title', false, 'PROFILE_MASTER'),
   userType: text('User type'),
-  department: text('Department'),
+  department: text('Department', false, 'PROFILE_MASTER'),
   organization: text('Organization'),
   manager: text('Manager'),
   mobilePhone: text('Mobile phone'),
