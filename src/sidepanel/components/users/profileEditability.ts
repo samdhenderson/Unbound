@@ -334,7 +334,9 @@ export function attributeEditability(
     if (provider !== OKTA_MASTER) {
       // Same function as the Profile pane's row, so the two never disagree.
       const source = passwordProviderFact(user)?.value ?? humanizeSource(provider);
-      return locked('account-mastered', `Password checked by ${source}`, source);
+      // The fact row's value opens with a capital; mid-label it does not.
+      const named = source.startsWith('An ') ? `an ${source.slice(3)}` : source;
+      return locked('account-mastered', `Password checked by ${named}`, source);
     }
   }
 

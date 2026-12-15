@@ -224,7 +224,7 @@ describe('attributeEditability', () => {
 
       expect(verdict).toMatchObject({
         editable: false,
-        explanation: 'Password checked by An identity provider',
+        explanation: 'Password checked by an identity provider',
       });
     });
 
