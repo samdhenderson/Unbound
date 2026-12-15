@@ -77,6 +77,16 @@ export const AmbiguousAttribution: Story = {
   },
 };
 
+/** A deduced credit: nothing is said, so the line never outweighs its caption. */
+export const InferredAttribution: Story = {
+  args: {
+    membership: membership(`isMemberOfAnyGroup("${IMPORTED}")`, { attribution: 'inferred' }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByText('Reads')).not.toBeInTheDocument();
+  },
+};
+
 /** Before the snapshot lookup lands: nothing, never a placeholder source. */
 export const LookupNotLoaded: Story = {
   args: { resolveGroupSource: () => undefined },

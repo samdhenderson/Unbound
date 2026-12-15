@@ -5,7 +5,10 @@
  */
 import React, { useMemo } from 'react';
 import { Badge, type GroupNameResolver, type GroupSourceResolver } from '../shared';
-import { attributionNamesRules } from '../../../shared/utils/membershipAnalysis';
+import {
+  attributionNamesRules,
+  isDeducedAttribution,
+} from '../../../shared/utils/membershipAnalysis';
 import { conditionExpressionOf } from '../../../shared/membership/ruleExpression';
 import { extractReferencedGroupIds } from '../../../shared/rules/groupRuleIndex';
 import type { GroupMembership } from '../../../shared/types';
@@ -29,7 +32,7 @@ interface ReadGroup {
 
 /**
  * The rules this membership credits: Okta's own list when it answered, the
- * classifier's when its attribution names rules, otherwise none.
+ * classifier's when its attribution names rules outright, otherwise none.
  */
 function creditedRules(membership: GroupMembership): GroupMembership['rules'] {
   const { provenance, rules, attribution } = membership;
@@ -37,7 +40,8 @@ function creditedRules(membership: GroupMembership): GroupMembership['rules'] {
     const ids = new Set(provenance.rules.map((rule) => rule.id));
     return rules.filter((rule) => ids.has(rule.id));
   }
-  return attributionNamesRules(attribution) ? rules : [];
+  // A deduced credit stays off this line: the chip would state it as plainly as a proven one.
+  return attributionNamesRules(attribution) && !isDeducedAttribution(attribution) ? rules : [];
 }
 
 /**
