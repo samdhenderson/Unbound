@@ -213,11 +213,9 @@ Enforced at the single fetch choke point,
   field is read or branched on. The content script passes a scheduled request's JSON through
   untouched, and the side panel validates it where it is read. The compiler holds that line:
   `data` on the scheduler's result is typed `unknown`, and `fetchAllPages` requires a schema.
-  `oktaUserSchema` and `oktaAppUserSchema` (app-assignment rows) strip the keys they do not
-  name, because Okta returns `credentials.password` and `credentials.recovery_question` on a
-  user's `credentials` object.
-  The Identity Providers export strips an OIDC or social provider's `client_secret` the
-  same way; Okta still logs the read.
+  `oktaUserSchema` and `oktaAppUserSchema` (app-assignment rows) strip unnamed keys, because
+  Okta returns `credentials.password` and `credentials.recovery_question` on a user. The
+  Identity Providers export strips `client_secret`; Okta still logs the read.
 - **The content script's own handlers validate too.** `handleGetPolicyInfo` validates
   `GET /api/v1/policies/{id}` with `oktaPolicyListItemSchema`, and `handleGetAppInfo`
   validates `GET /api/v1/apps/{id}` with `oktaAppListItemSchema`
