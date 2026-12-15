@@ -39,12 +39,6 @@ describe('groupTypeBadge', () => {
   it('falls back to the built-in badge for an unrecognized type', () => {
     expect(groupTypeBadge('SOMETHING_NEW' as GroupSummary['type']).label).toBe('Built-in');
   });
-
-  it('carries token classes only — never a raw colour', () => {
-    for (const type of ['OKTA_GROUP', 'APP_GROUP', 'BUILT_IN'] as const) {
-      expect(groupTypeBadge(type).className).not.toMatch(/#[0-9a-f]{3,6}/i);
-    }
-  });
 });
 
 describe('groupIdentityLine', () => {

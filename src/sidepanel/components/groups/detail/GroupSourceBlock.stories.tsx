@@ -20,23 +20,20 @@ const meta = {
     },
   },
   argTypes: {
-    sourceApp: { description: "The app group's source and directory read." },
+    sourceApp: { description: "The app group's source app and directory fields." },
   },
   args: {
     sourceApp: {
       appId: '0oaFAKEad0000000001',
       appName: 'Corp AD',
       directory: {
-        state: 'read',
-        fields: {
-          dn: DN,
-          windowsDomainQualifiedName: 'CORP\\Engineering-EU',
-          samAccountName: 'Engineering-EU',
-          externalId: 'FAKEguid0a1b2c3d4e5f==',
-          groupType: 'Security',
-          groupScope: 'Global',
-          objectSid: 'S-1-5-21-FAKE-1104',
-        },
+        dn: DN,
+        windowsDomainQualifiedName: 'CORP\\Engineering-EU',
+        samAccountName: 'Engineering-EU',
+        externalId: 'FAKEguid0a1b2c3d4e5f==',
+        groupType: 'Security',
+        groupScope: 'Global',
+        objectSid: 'S-1-5-21-FAKE-1104',
       },
     },
   },
@@ -66,10 +63,7 @@ export const DirectoryGroupWithoutKind: Story = {
     sourceApp: {
       appId: '0oaFAKEad0000000001',
       appName: 'Corp AD',
-      directory: {
-        state: 'read',
-        fields: { dn: DN, windowsDomainQualifiedName: 'CORP\\Engineering-EU' },
-      },
+      directory: { dn: DN, windowsDomainQualifiedName: 'CORP\\Engineering-EU' },
     },
   },
   play: async ({ canvasElement }) => {
@@ -85,7 +79,6 @@ export const AppGroupWithoutDirectory: Story = {
     sourceApp: {
       appId: '0oaFAKEgw0000000001',
       appName: 'Google Workspace',
-      directory: { state: 'read' },
     },
   },
   play: async ({ canvasElement }) => {
@@ -95,26 +88,5 @@ export const AppGroupWithoutDirectory: Story = {
     await expect(
       canvas.queryByText('Nested groups: not visible from Okta'),
     ).not.toBeInTheDocument();
-  },
-};
-
-/** Opened from live search: the group is being read by id, so the fields show a placeholder. */
-export const FieldsLoading: Story = {
-  args: { sourceApp: { directory: { state: 'loading' } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toBeInTheDocument();
-    await expect(canvas.queryByText('Distinguished name')).not.toBeInTheDocument();
-    await expect(canvas.queryByText('Not reported by Okta')).not.toBeInTheDocument();
-  },
-};
-
-/** The by-id read failed: the rows say the fields were not read, rather than implying none. */
-export const FieldsNotRead: Story = {
-  args: { sourceApp: { appId: '0oaFAKEad0000000001', directory: { state: 'unread' } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Not read')).toBeInTheDocument();
-    await expect(canvas.getByText('0oaFAKEad0000000001')).toBeInTheDocument();
   },
 };

@@ -23,7 +23,7 @@ import type { UseGroupMembersSectionReturn } from '../useGroupMembersSection';
 import type { MfaCoverageLanding } from '../useInsightsSectionArrival';
 import type { GroupDetailTab } from '../groupDetailTab';
 import type { GroupSummary } from '../../../../../shared/types';
-import type { GroupSourceApp } from '../useGroupSourceApp';
+import type { GroupSourceApp } from '../groupSourceApp';
 
 interface GroupDetailViewBodyProps {
   group: GroupSummary;

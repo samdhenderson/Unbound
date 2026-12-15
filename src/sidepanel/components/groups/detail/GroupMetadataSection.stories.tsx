@@ -80,13 +80,10 @@ export const ActiveDirectoryGroup: Story = {
       appId: '0oaFAKEad0000000001',
       appName: 'Corp AD',
       directory: {
-        state: 'read',
-        fields: {
-          dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
-          windowsDomainQualifiedName: 'CORP\\Engineering-EU',
-          samAccountName: 'Engineering-EU',
-          externalId: 'FAKEguid0a1b2c3d4e5f==',
-        },
+        dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+        windowsDomainQualifiedName: 'CORP\\Engineering-EU',
+        samAccountName: 'Engineering-EU',
+        externalId: 'FAKEguid0a1b2c3d4e5f==',
       },
     },
   },
@@ -103,12 +100,6 @@ export const NonDirectoryAppGroup: Story = {
     sourceApp: {
       appId: '0oaFAKEgw0000000001',
       appName: 'Google Workspace',
-      directory: { state: 'read' },
     },
   },
-};
-
-/** Opened from live search, with the directory fields still loading. */
-export const SourceFieldsLoading: Story = {
-  args: { sourceApp: { directory: { state: 'loading' } } },
 };

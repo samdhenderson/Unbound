@@ -38,7 +38,7 @@ import {
 } from '../../members/memberAnalytics';
 import type { AttributeReferencingRule } from '../../../../shared/rules/groupAttributeIndex';
 import type { SourceStatus } from '../../../hooks/useGroupSource';
-import type { GroupSourceApp } from './useGroupSourceApp';
+import type { GroupSourceApp } from './groupSourceApp';
 import type { OktaUser, MemberMfaResult, MfaScanStatus } from '../../../../shared/types';
 import type { MfaCoverageLanding } from './useInsightsSectionArrival';
 

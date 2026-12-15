@@ -84,6 +84,7 @@ const GroupsTab: React.FC<GroupsTabProps> = ({
   const [searchFailure, setSearchFailure] = useState<ReadFailure | null>(null);
   const liveSearch = useGroupLiveSearch({
     targetTabId,
+    oktaOrigin,
     searchMode,
     setError,
     onFailure: setSearchFailure,

@@ -16,7 +16,12 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { GroupSummary, OktaGroupRule, PushGroupMapping } from '../../shared/types';
 import { detectConflicts, formatRuleForDisplay } from '../../shared/ruleUtils';
 import { annotateGroupsWithRuleCounts } from '../../shared/rules/groupRuleIndex';
-import { toGroupSummary, type RawOktaGroup } from '../components/groups/groupSummary';
+import {
+  appLabelsById,
+  toGroupSummary,
+  withSourceAppName,
+  type RawOktaGroup,
+} from '../components/groups/groupSummary';
 import { useOrgSnapshot } from '../cache/useOrgSnapshot';
 import { splitShardedId } from '../../shared/snapshot/types';
 import type { OktaAppGroupAssignment, OktaAppListItem } from '../../shared/schemas/okta';
@@ -107,14 +112,7 @@ export function useGroupsLoader({
   const { records: assignmentRecords } = appGroupSnapshot;
 
   /** App id → the label to show for it. */
-  const appNames = useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const app of rawApps) {
-      const label = app.label || app.name;
-      if (app.id && label) byId.set(app.id, label);
-    }
-    return byId;
-  }, [rawApps]);
+  const appNames = useMemo(() => appLabelsById(rawApps), [rawApps]);
 
   /** Group id → the push mappings targeting it. */
   const mappingsByGroup = useMemo(() => {
@@ -163,17 +161,12 @@ export function useGroupsLoader({
       : baseSummaries;
     if (mappingsByGroup.size === 0 && appNames.size === 0) return summaries;
 
-    return summaries.map((group) => {
-      const mappings = mappingsByGroup.get(group.id);
-      const updates: Partial<GroupSummary> = {};
-      if (mappings && mappings.length > 0) updates.pushMappings = mappings;
+    return summaries.map((summary) => {
       // The walk sends no `expand=app`, so the stored app inventory names the
       // source app, at no request cost.
-      if (!group.sourceAppName && group.sourceAppId) {
-        const appName = appNames.get(group.sourceAppId);
-        if (appName && appName !== group.sourceAppId) updates.sourceAppName = appName;
-      }
-      return Object.keys(updates).length > 0 ? { ...group, ...updates } : group;
+      const group = withSourceAppName(summary, appNames);
+      const mappings = mappingsByGroup.get(group.id);
+      return mappings && mappings.length > 0 ? { ...group, pushMappings: mappings } : group;
     });
   }, [appNames, baseSummaries, displayRules, mappingsByGroup]);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toGroupSummary, liveSearchToGroupSummary, type RawOktaGroup } from './groupSummary';
+import { toGroupSummary, withSourceAppName, type RawOktaGroup } from './groupSummary';
 
 const base: RawOktaGroup = { id: 'g1', type: 'OKTA_GROUP', profile: { name: 'Engineering' } };
 
@@ -131,20 +131,20 @@ describe('toGroupSummary directory fields', () => {
     ).not.toHaveProperty('directory');
   });
 
-  it('is never set on a live-search row', () => {
+  it('is set on a live-search hit as on a walk row', () => {
     expect(
-      liveSearchToGroupSummary({ id: 'g', type: 'APP_GROUP', profile: { name: 'Eng', dn } }),
-    ).not.toHaveProperty('directory');
+      toGroupSummary({ id: 'g', type: 'APP_GROUP', profile: { name: 'Eng', dn } }).directory,
+    ).toEqual({ dn });
   });
 });
 
-describe('liveSearchToGroupSummary', () => {
+describe('toGroupSummary on a live-search hit', () => {
   it('carries an unread member count as null, not 0, when the hit has no _embedded.stats', () => {
-    expect(liveSearchToGroupSummary(base).memberCount).toBeNull();
+    expect(toGroupSummary(base).memberCount).toBeNull();
   });
 
-  it('maps the shared fields like toGroupSummary', () => {
-    const s = liveSearchToGroupSummary({
+  it('maps the shared fields like a walk row', () => {
+    const s = toGroupSummary({
       ...base,
       _embedded: { stats: { usersCount: 7 } },
       lastUpdated: '2026-01-02T00:00:00Z',
@@ -159,20 +159,45 @@ describe('liveSearchToGroupSummary', () => {
       selected: false,
     });
     expect(s.lastUpdated).toBeInstanceOf(Date);
-    // The live-search mapper is narrower than `toGroupSummary`, but not on the
-    // timestamps — a live hit carries the roster clock too.
+    // A live hit carries the roster clock too.
     expect(s.lastMembershipUpdated?.toISOString()).toBe('2026-03-04T00:00:00.000Z');
   });
 
-  it('never populates sourceAppId/sourceAppName even for an APP_GROUP', () => {
-    const s = liveSearchToGroupSummary({
+  it("keeps an APP_GROUP hit's source app", () => {
+    const s = toGroupSummary({
       id: 'g2',
       type: 'APP_GROUP',
       profile: { name: 'App Group' },
       _links: { apps: { href: '/api/v1/apps/0oaABC/groups' } },
       source: { id: 'srcId', name: 'Salesforce' },
     });
-    expect(s.sourceAppId).toBeUndefined();
-    expect(s.sourceAppName).toBeUndefined();
+    expect(s.sourceAppId).toBe('srcId');
+    expect(s.sourceAppName).toBe('Salesforce');
+  });
+});
+
+describe('withSourceAppName', () => {
+  const appGroup = toGroupSummary({
+    id: 'g3',
+    type: 'APP_GROUP',
+    profile: { name: 'App Group' },
+    source: { id: '0oaFAKEsf' },
+  });
+  const labels = new Map([['0oaFAKEsf', 'Salesforce']]);
+
+  it("names the source from the app inventory when Okta's response did not", () => {
+    expect(withSourceAppName(appGroup, labels).sourceAppName).toBe('Salesforce');
+  });
+
+  it("keeps Okta's own source name, and names nothing for a group with no source", () => {
+    const named = { ...appGroup, sourceAppName: 'Salesforce EU' };
+    expect(withSourceAppName(named, labels).sourceAppName).toBe('Salesforce EU');
+    expect(withSourceAppName(toGroupSummary(base), labels).sourceAppName).toBeUndefined();
+  });
+
+  it('names nothing when the label is only the id', () => {
+    expect(
+      withSourceAppName(appGroup, new Map([['0oaFAKEsf', '0oaFAKEsf']])).sourceAppName,
+    ).toBeUndefined();
   });
 });

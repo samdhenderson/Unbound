@@ -25,7 +25,7 @@
  * @see docs/component-primitives.md
  */
 import React, { useCallback, useMemo, memo } from 'react';
-import { IconButton, ListRow, StretchedButton } from '../shared';
+import { Badge, IconButton, ListRow, StretchedButton } from '../shared';
 import Icon from '../shared/Icon';
 import GroupListItemSignal from './GroupListItemSignal';
 import { summarizeGroupRow } from './groupSourceSummary';
@@ -163,17 +163,11 @@ const GroupListItem: React.FC<GroupListItemProps> = memo(
               {group.name}
             </h3>
 
-            <span
-              className={`shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium ${model.typeBadge.className}`}
-            >
+            <Badge variant={model.typeBadge.variant} className="shrink-0">
               {model.typeBadge.label}
-            </span>
+            </Badge>
 
-            {model.sourceLabel && (
-              <span className="max-w-full break-words rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5 text-xs font-medium text-primary-text">
-                {model.sourceLabel}
-              </span>
-            )}
+            {model.sourceLabel && <Badge variant="primary">{model.sourceLabel}</Badge>}
           </div>
 
           {/*
