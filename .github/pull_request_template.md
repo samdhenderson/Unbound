@@ -13,6 +13,11 @@ The PR title becomes the commit subject on `main`, so it must be `type(scope): d
 - [ ] `npm run test:run`
 - [ ] `npm run test:storybook` (if UI changed)
 
+## Screenshots
+
+If the interface changed: images of the final rendering, at the side panel's width,
+one for each state the change adds. Otherwise, "No interface change".
+
 ## Home's feature list
 
 Which task row on Home changed, or why none does. This is a house rule; see

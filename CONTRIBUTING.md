@@ -280,6 +280,11 @@ fill in the rest of the template. It asks about Home's feature list, removed tes
 and the security surface because those are the rules above that reviewers check
 first.
 
+A pull request that changes the interface includes screenshots of the final
+rendering: the panel at its own width, one image for each state the change adds
+(a loaded row, an empty state, an error). A reviewer should be able to see what
+shipped without building the branch. A change with nothing to see says so.
+
 The pull request title becomes the commit subject on `main`, so it must read
 `type(scope): description`. The `pr-title` job in CI runs
 `scripts/check-pr-title.mjs` and fails a title that does not match:
