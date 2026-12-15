@@ -669,7 +669,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Export tab
 
 - Download users, groups, rules, apps, policies, devices, network zones or identity providers as CSV.
-- Pick the columns and save them as a preset.
+- Pick the columns, Groups' source columns included, and save them as a preset.
 
 **Code:** `src/sidepanel/components/export/ExportTab.tsx`, `src/sidepanel/components/export/ColumnPicker.tsx`
 
