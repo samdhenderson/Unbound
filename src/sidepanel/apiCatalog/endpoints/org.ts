@@ -38,7 +38,7 @@ const ORG_ENDPOINTS: readonly CatalogEndpoint[] = [
     path: '/api/v1/meta/schemas/user/default',
     method: 'GET',
     group: 'org',
-    summary: 'The default user profile schema — every attribute, and who masters each.',
+    summary: 'The default user profile schema — every attribute, and its profile source.',
     collection: false,
     keywords: ['attributes', 'custom', 'profile', 'schema'],
   },

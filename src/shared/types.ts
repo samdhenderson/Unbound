@@ -32,10 +32,9 @@ export interface OktaUser {
     }>;
   };
   /**
-   * How the *account* is mastered, as opposed to how one attribute is.
-   * `provider.type` is `'OKTA'` when Okta owns the credential, or
-   * `'ACTIVE_DIRECTORY'`/`'IMPORT'`/`'FEDERATION'` otherwise: the signal that
-   * decides whether `login` may be edited. Narrow on purpose: the zod schema
+   * The credential provider: who validates the password. `provider.type` is one of
+   * `ACTIVE_DIRECTORY | FEDERATION | IMPORT | LDAP | OKTA | SOCIAL`; `IMPORT` is an
+   * imported password hash. The panel reads it to decide whether `login` may be edited. Narrow on purpose: the zod schema
    * strips `credentials.password`/`recovery_question` at the boundary.
    */
   credentials?: {

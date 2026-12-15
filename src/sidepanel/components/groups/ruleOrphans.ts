@@ -281,7 +281,7 @@ export const DORMANT_MAINTAINERS =
  * directory is among the more serious findings this report can make.
  */
 export const APP_SOURCED_NOTE =
-  'Rows marked app-sourced are mastered by another directory: the quiet is that ' +
+  'Rows marked app-sourced come from another directory: the quiet is that ' +
   'directory’s, not an administrator’s.';
 
 /**

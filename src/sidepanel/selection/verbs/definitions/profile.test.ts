@@ -650,9 +650,7 @@ describe('an org carrying Okta’s default mastering', () => {
     const preflight = await measure(context);
 
     expect(preflight.items).toBe(2);
-    expect(preflight.lines).toContain(
-      '1 user is mastered by Workday for Department, and will be left alone',
-    );
+    expect(preflight.lines).toContain('1 user left alone · Department locked · Workday');
   });
 
   it('withholds an attribute mastered for every selected user, naming the system', async () => {

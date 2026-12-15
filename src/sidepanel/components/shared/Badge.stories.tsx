@@ -76,6 +76,6 @@ export const WithTooltip: Story = {
   args: {
     variant: 'warning',
     children: 'App group',
-    title: 'Mastered by an application, which manages its own members.',
+    title: 'From an application, which manages its own members.',
   },
 };

@@ -14,7 +14,7 @@ send a reset-password email, set a chosen or one-time password
 `activate`/`deactivate` rules, **create / delete group rules** (Feature A4 — zod-validated,
 via the safe create → activate → retire sequence), and a **single-user
 profile write** (`POST /api/v1/users/{id}`, sparse patch, gated on schema mutability and
-mastering, predicted, audited and undoable). A rule's **name and target groups** are
+profile source, predicted, audited and undoable). A rule's **name and target groups** are
 edited in place (`PUT /api/v1/groups/rules/{id}` through `useRuleTargetWrite`, re-read and
 changed-since guarded, undoable). One profile attribute can be set across up to 100 filtered
 group members or ticked users (`selection/verbs/definitions/profile.ts`, item C). Its **condition** is written in the Rule Builder
@@ -190,7 +190,7 @@ stays withheld until a live-org check is the facts list there. Spin-offs are par
 ## C. `[x]` Bulk Attribute Editor — safeguarded profile write
 
 Mass-edit one profile field (department rename, title change) across many users, without
-fighting externally-mastered (AD/HR) profiles.
+fighting externally sourced (AD/HR) profiles.
 
 **Shipped.** The bulk profile verb `setUserProfileAttribute`
 (`selection/verbs/definitions/profile.ts`) sets one attribute to one value across a basket

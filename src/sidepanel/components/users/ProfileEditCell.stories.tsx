@@ -284,11 +284,7 @@ export const LockedWriteOnly: Story = {
 /** A profile master owns the attribute, so it is changed at that source rather than here. */
 export const LockedExternallyMastered: Story = {
   args: {
-    editability: locked(
-      'externally-mastered',
-      'An external system masters this attribute (Active Directory), so it is changed there rather than here.',
-      'Active Directory',
-    ),
+    editability: locked('externally-mastered', 'Locked · Active Directory', 'Active Directory'),
     onChange: fn(),
   },
   play: async ({ canvasElement }) => {
@@ -303,7 +299,7 @@ export const LockedAccountMastered: Story = {
     attribute: login,
     editability: locked(
       'account-mastered',
-      'This account is mastered by Active Directory, so the sign-in name is changed there rather than here.',
+      'Password checked by Active Directory',
       'Active Directory',
     ),
     onChange: fn(),
@@ -350,11 +346,7 @@ export const LongValue: Story = {
 export const Compact: Story = {
   args: {
     attribute: streetAddress,
-    editability: locked(
-      'externally-mastered',
-      'An external system masters this attribute (Active Directory), so it is changed there rather than here.',
-      'Active Directory',
-    ),
+    editability: locked('externally-mastered', 'Locked · Active Directory', 'Active Directory'),
     onChange: fn(),
   },
   parameters: { viewport: { value: 'sidepanelCompact' } },

@@ -292,7 +292,7 @@ function nothingOfferedMessage(offer: AttributeOffer): string {
   }
   const names = offer.owners.join(', ');
   const owned = names === '' ? 'a profile source outside Okta' : names;
-  return `Every profile attribute this org defines is mastered outside Okta (${owned}) for every selected user, so it is changed there rather than here.`;
+  return `Locked · ${owned} for every selected user`;
 }
 
 /** Where the cohort read is parked for the rest of the run. */
@@ -804,9 +804,7 @@ export const setUserProfileAttribute: BasketVerb = {
     }
     if (owned > 0) {
       const by = offered.ownedBy === undefined ? 'a profile source outside Okta' : offered.ownedBy;
-      lines.push(
-        `${pluralize(owned, USER)} ${owned === 1 ? 'is' : 'are'} mastered by ${by} for ${offered.label}, and will be left alone`,
-      );
+      lines.push(`${pluralize(owned, USER)} left alone · ${offered.label} locked · ${by}`);
     }
     if (unreadable.length > 0) {
       lines.push(`${pluralize(unreadable.length, USER)} could not be read, and will be left alone`);

@@ -252,20 +252,13 @@ function masteringLock(
   // `OVERRIDE`, and any mode a future Okta release adds.
   if (type !== PROFILE_MASTER) {
     const source = humanizeSource(type);
-    return locked(
-      'externally-mastered',
-      `An external system masters this attribute (${source}), so it is changed there rather than here.`,
-      source,
-    );
+    return locked('externally-mastered', `Locked · ${source}`, source);
   }
 
   const sources = mastering?.profileSources;
   // The walk did not finish, so assume a source reaches this user.
   if (sources === undefined) {
-    return locked(
-      'externally-mastered',
-      'A profile source outside Okta masters this attribute, so it is changed there rather than here.',
-    );
+    return locked('externally-mastered', 'Locked · outside Okta');
   }
 
   // A completed walk that found no profile source: Okta owns the profile.
@@ -273,26 +266,16 @@ function masteringLock(
 
   const names = [...sources.values()].filter((name) => name !== '');
   if (names.length === 0) {
-    return locked(
-      'externally-mastered',
-      'A profile source outside Okta masters this attribute, so it is changed there rather than here.',
-    );
+    return locked('externally-mastered', 'Locked · outside Okta');
   }
 
   if (names.length === 1) {
-    return locked(
-      'externally-mastered',
-      `${names[0]} is this user's profile source, so this attribute is changed there rather than here.`,
-      names[0],
-    );
+    return locked('externally-mastered', `Locked · ${names[0]}`, names[0]);
   }
 
   // Okta resolves several sources by an org-level priority order it does not
   // expose, so the sentence lists them all and the verdict carries no `source`.
-  return locked(
-    'externally-mastered',
-    `This user is attached to more than one profile source (${names.join(', ')}), and Okta does not report which of them owns this attribute.`,
-  );
+  return locked('externally-mastered', `Locked · ${names.join(' or ')}`);
 }
 
 /** The sentence for a type this panel has no control for. */
@@ -351,18 +334,14 @@ export function attributeEditability(
   if (attribute.name === LOGIN_ATTRIBUTE) {
     const provider = user.credentials?.provider?.type;
     if (provider === undefined || provider === '') {
-      return locked(
-        'account-mastered',
-        'This panel could not confirm that Okta masters this account, so the sign-in name is changed in the Okta console instead.',
-      );
+      return locked('account-mastered', 'Locked · password source unconfirmed');
+    }
+    if (provider === 'IMPORT') {
+      return locked('account-mastered', 'Password imported as a hash');
     }
     if (provider !== OKTA_MASTER) {
       const source = humanizeSource(provider);
-      return locked(
-        'account-mastered',
-        `This account is mastered by ${source}, so the sign-in name is changed there rather than here.`,
-        source,
-      );
+      return locked('account-mastered', `Password checked by ${source}`, source);
     }
   }
 
