@@ -64,6 +64,17 @@ describe('groupIdentity', () => {
     expect(identity.id).toBe('00gFAKE1a2b3c4d5e6');
   });
 
+  it("adds an app group's named source to the lead, and keeps today's lead without one", () => {
+    expect(
+      groupIdentity(makeGroup({ type: 'APP_GROUP', sourceAppName: 'Corp AD' })).summary.lead,
+    ).toEqual({ mark: { tone: 'warning', text: 'App group' }, traits: ['from Corp AD'] });
+    expect(groupIdentity(makeGroup({ type: 'APP_GROUP' })).summary.lead.traits).toEqual([]);
+    expect(
+      groupIdentity(makeGroup({ type: 'OKTA_GROUP', sourceAppName: 'Corp AD' })).summary.lead
+        .traits,
+    ).toEqual([]);
+  });
+
   it('groups the member count with thousands separators', () => {
     expect(countsOf(makeGroup({ memberCount: 1284 }))[0]).toEqual({
       value: '1,284',

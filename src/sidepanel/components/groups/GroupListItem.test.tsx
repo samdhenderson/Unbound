@@ -332,7 +332,7 @@ describe('GroupListItem memoisation', () => {
     const base = group({ type: 'APP_GROUP', sourceAppName: 'Salesforce' });
     const props = { group: base, selected: false, onToggleSelect: vi.fn() };
     const { rerender } = render(<GroupListItem {...props} />);
-    expect(screen.getByText('Salesforce')).toBeInTheDocument();
+    expect(screen.getByText('From Salesforce')).toBeInTheDocument();
 
     rerender(
       <GroupListItem
@@ -353,7 +353,7 @@ describe('GroupListItem memoisation', () => {
       />,
     );
 
-    expect(screen.getByText('Workday')).toBeInTheDocument();
+    expect(screen.getByText('From Workday')).toBeInTheDocument();
     expect(screen.getByText('Pushed to 1 app')).toBeInTheDocument();
   });
 
@@ -378,7 +378,7 @@ describe('GroupListItem chrome', () => {
     const row = within(screen.getByText('Engineering').closest('[data-group-id]') as HTMLElement);
 
     expect(row.getByText('App')).toBeInTheDocument();
-    expect(row.getByText('Salesforce')).toBeInTheDocument();
+    expect(row.getByText('From Salesforce')).toBeInTheDocument();
   });
 
   it('only offers the Okta deep link when an origin is known', () => {

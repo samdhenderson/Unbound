@@ -56,6 +56,7 @@ import { useMemberMfaScan } from '../../../hooks/useMemberMfaScan';
 import { useGroupMembersSection } from './useGroupMembersSection';
 import { useRemoveDeprovisioned } from './useRemoveDeprovisioned';
 import { useFeedingRuleHandoff } from './useFeedingRuleHandoff';
+import { useGroupSourceApp } from './useGroupSourceApp';
 import { invalidate } from '../../../cache/entityCache';
 import { cacheKeys } from '../../../cache/keys';
 
@@ -131,6 +132,15 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     targetTabId: targetTabId ?? null,
     oktaOrigin: oktaOrigin ?? null,
     onResult: results.onResult,
+  });
+
+  // Where an app group comes from, for About this group: free from the walk, one read from live search.
+  const sourceApp = useGroupSourceApp({
+    group,
+    getGroupById: api.getGroupById,
+    targetTabId,
+    oktaOrigin,
+    isActive,
   });
 
   const membersSection = useGroupMembersSection(
@@ -331,6 +341,7 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           filterMembersBy={filterMembersBy}
           openInsights={openInsights}
           mfaCoverageLanding={mfaCoverageLanding}
+          sourceApp={sourceApp}
         />
       </Rung>
 

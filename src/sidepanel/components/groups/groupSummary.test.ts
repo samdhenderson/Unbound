@@ -109,6 +109,35 @@ describe('toGroupSummary', () => {
   });
 });
 
+describe('toGroupSummary directory fields', () => {
+  const dn = 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com';
+
+  it('carries the directory fields of an app group that parse, and drops the rest', () => {
+    const summary = toGroupSummary({
+      id: '00gFAKEad',
+      type: 'APP_GROUP',
+      source: { id: '0oaFAKEad' },
+      profile: { name: 'Engineering-EU', dn, samAccountName: 'Engineering-EU', objectSid: 7 },
+    });
+    expect(summary.directory).toEqual({ dn, samAccountName: 'Engineering-EU' });
+  });
+
+  it('omits directory when no field parses, and for a group Okta owns', () => {
+    expect(
+      toGroupSummary({ id: 'g', type: 'APP_GROUP', profile: { name: 'Design-Files' } }),
+    ).not.toHaveProperty('directory');
+    expect(
+      toGroupSummary({ id: 'g', type: 'OKTA_GROUP', profile: { name: 'Eng', dn } }),
+    ).not.toHaveProperty('directory');
+  });
+
+  it('is never set on a live-search row', () => {
+    expect(
+      liveSearchToGroupSummary({ id: 'g', type: 'APP_GROUP', profile: { name: 'Eng', dn } }),
+    ).not.toHaveProperty('directory');
+  });
+});
+
 describe('liveSearchToGroupSummary', () => {
   it('carries an unread member count as null, not 0, when the hit has no _embedded.stats', () => {
     expect(liveSearchToGroupSummary(base).memberCount).toBeNull();

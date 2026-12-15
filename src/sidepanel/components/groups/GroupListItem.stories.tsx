@@ -45,11 +45,11 @@ const multiRuleGroup: GroupSummary = {
   usedInRuleCount: 3,
 };
 
-/** An app-mastered group, pushed on to two downstream apps. */
+/** A group imported from an app, pushed on to two downstream apps. */
 const appGroup: GroupSummary = {
   id: '00gFAKE000000000004',
   name: 'Salesforce Users',
-  description: 'Mastered by Salesforce and pushed to AD.',
+  description: 'Imported from Salesforce and pushed to AD.',
   type: 'APP_GROUP',
   memberCount: 42,
   hasRules: false,
@@ -228,9 +228,45 @@ export const MeterNotComputedWithoutAction: Story = {
   args: { group: multiRuleGroup, onAnalyzeSource: undefined },
 };
 
-/** An app-mastered group: source-app chip plus a push fact. */
+/** A group imported from an app: a visible `From <source>` chip plus a push fact. */
 export const AppGroup: Story = {
   args: { group: appGroup },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('From Salesforce')).toBeInTheDocument();
+  },
+};
+
+/** A group imported from Active Directory, with its directory fields on the summary. */
+export const DirectoryGroup: Story = {
+  args: {
+    group: {
+      ...appGroup,
+      id: '00gFAKE000000000009',
+      name: 'Engineering-EU',
+      description: undefined,
+      memberCount: 214,
+      pushMappings: undefined,
+      sourceAppId: '0oaFAKEad0000000001',
+      sourceAppName: 'Corp AD',
+      directory: {
+        dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+        windowsDomainQualifiedName: 'CORP\\Engineering-EU',
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('From Corp AD')).toBeInTheDocument();
+  },
+};
+
+/** An Okta group: no source chip, unchanged by the source work. */
+export const OktaGroupNoSource: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(/^From /)).not.toBeInTheDocument();
+  },
 };
 
 /** An empty group — nothing to attribute, so the meter stays silent. */

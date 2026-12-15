@@ -282,6 +282,48 @@ export const oktaGroupListItemSchema = z
   })
   .passthrough();
 
+/** One directory profile field: a non-blank string, or absent. */
+const directoryField = z.string().trim().min(1).optional().catch(undefined);
+
+/**
+ * The directory fields on an app group's `profile` (Active Directory and LDAP
+ * imports). Every field is optional and lenient: a malformed one is dropped, not
+ * the group. AD's `groupType` and `groupScope` are title case ("Domain Local").
+ */
+export const groupDirectoryProfileSchema = z.object({
+  dn: directoryField,
+  samAccountName: directoryField,
+  windowsDomainQualifiedName: directoryField,
+  externalId: directoryField,
+  groupType: directoryField,
+  groupScope: directoryField,
+  objectSid: directoryField,
+});
+
+/** An app group's `source` app reference and raw `profile`, read off a single-group response. */
+export const oktaGroupSourceRefSchema = z.object({
+  source: z
+    .object({ id: z.string().min(1) })
+    .optional()
+    .catch(undefined),
+  profile: z.unknown(),
+});
+
+/** A validated {@link groupDirectoryProfileSchema}, with only the fields present. */
+export type GroupDirectoryProfile = z.infer<typeof groupDirectoryProfileSchema>;
+
+/**
+ * Read the directory fields off an untrusted group `profile`.
+ *
+ * @returns The fields that parsed, or `undefined` when none did.
+ */
+export function readGroupDirectoryProfile(profile: unknown): GroupDirectoryProfile | undefined {
+  const parsed = groupDirectoryProfileSchema.safeParse(profile);
+  if (!parsed.success) return undefined;
+  const present = Object.entries(parsed.data).filter(([, value]) => value !== undefined);
+  return present.length > 0 ? (Object.fromEntries(present) as GroupDirectoryProfile) : undefined;
+}
+
 /**
  * An app as it appears in a *list* response (`GET /api/v1/apps`).
  *

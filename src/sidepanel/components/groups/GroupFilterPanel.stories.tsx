@@ -9,6 +9,11 @@ const availablePushApps = [
   { id: 'app3', name: 'Zoom' },
 ];
 
+const availableSources = [
+  { id: '0oaFAKEad', name: 'Corp AD' },
+  { id: '0oaFAKEgw', name: 'Google Workspace' },
+];
+
 /** Expandable cached-mode filter + sort panel for the groups list. */
 const meta = {
   title: 'Components/App screens/Groups/GroupFilterPanel',
@@ -20,7 +25,7 @@ const meta = {
       description: {
         component:
           'Cached-mode filter + sort panel for the groups list: group type, member-count ' +
-          'bucket, push status, rule attribution, and push-target app, plus the sort field and ' +
+          'bucket, push status, rule attribution, source app and push-target app, plus the sort field and ' +
           'direction. Fully controlled — every axis is owned by the caller. With any filter ' +
           'active it surfaces a summary chips row with a "Clear all" link.',
       },
@@ -39,6 +44,11 @@ const meta = {
     pushAppFilter: { description: 'Set of push-target app ids to filter by (empty = all).' },
     setPushAppFilter: { description: 'Updates the push-target-app id set.' },
     availablePushApps: { description: 'Push-target apps available as filter chips.' },
+    sourceFilter: { description: 'Set of source app ids to filter by (empty = all).' },
+    setSourceFilter: { description: 'Updates the source app id set.' },
+    availableSources: {
+      description: "Source apps this org's groups come from. Empty hides the Source row.",
+    },
     sortBy: { description: 'Active sort field.' },
     sortDesc: { description: 'Whether the active sort is descending.' },
     toggleSort: { description: 'Toggles the sort field (or flips direction if already active).' },
@@ -57,6 +67,9 @@ const meta = {
     pushAppFilter: new Set<string>(),
     setPushAppFilter: fn(),
     availablePushApps,
+    sourceFilter: new Set<string>(),
+    setSourceFilter: fn(),
+    availableSources: [],
     sortBy: 'name',
     sortDesc: false,
     toggleSort: fn(),
@@ -67,8 +80,36 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** No filters active — the chips row is hidden. */
-export const Default: Story = {};
+/** No filters active — the chips row is hidden. No group is app-sourced, so there is no Source row. */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText('Source')).not.toBeInTheDocument();
+  },
+};
+
+/** An org with imported groups: the Source row lists only the sources its groups come from. */
+export const WithSources: Story = {
+  args: { availableSources },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Source')).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Corp AD' })).toBeInTheDocument();
+  },
+};
+
+/** A source picked: the chip names it. */
+export const WithSourceFilter: Story = {
+  args: {
+    availableSources,
+    activeFilterCount: 1,
+    sourceFilter: new Set(['0oaFAKEad']),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Source: Corp AD')).toBeInTheDocument();
+  },
+};
 
 /** Several filters active — shows the active-filter chips row with a "Clear all" link. */
 export const WithActiveFilters: Story = {

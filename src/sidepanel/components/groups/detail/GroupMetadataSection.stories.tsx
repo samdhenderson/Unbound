@@ -10,7 +10,8 @@ const meta = {
     docs: {
       description: {
         component:
-          "The group's own reference facts: description, id, and Okta's `created`, `lastUpdated` " +
+          "The group's own reference facts: for an app group, where it comes from; then " +
+          "description, id, and Okta's `created`, `lastUpdated` " +
           'and `lastMembershipUpdated` timestamps, the two update clocks with how long ago. ' +
           'The page header states no timestamps; this is where they live. Body-only — no section chrome of its own — so its one caller, ' +
           '`GroupInsightsPane`, folds it into a `CollapsibleSection` titled "About this group" ' +
@@ -27,6 +28,9 @@ const meta = {
     },
     lastMembershipUpdated: {
       description: "When the group's membership last changed, if the payload carried it.",
+    },
+    sourceApp: {
+      description: 'Where an app group comes from; `null` or omitted for a group Okta owns.',
     },
   },
   args: {
@@ -58,4 +62,53 @@ export const Minimal: Story = {
     lastUpdated: undefined,
     lastMembershipUpdated: undefined,
   },
+};
+
+/** An Okta group: no source block, unchanged by the source work. */
+export const OktaGroup: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText('Source')).not.toBeInTheDocument();
+  },
+};
+
+/** A group imported from Active Directory: the source block leads. */
+export const ActiveDirectoryGroup: Story = {
+  args: {
+    description: undefined,
+    sourceApp: {
+      appId: '0oaFAKEad0000000001',
+      appName: 'Corp AD',
+      directory: {
+        state: 'read',
+        fields: {
+          dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+          windowsDomainQualifiedName: 'CORP\\Engineering-EU',
+          samAccountName: 'Engineering-EU',
+          externalId: 'FAKEguid0a1b2c3d4e5f==',
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Corp AD')).toBeInTheDocument();
+    await expect(canvas.getByText('Nested groups: not visible from Okta')).toBeInTheDocument();
+  },
+};
+
+/** A group from an app that is not a directory: the source alone. */
+export const NonDirectoryAppGroup: Story = {
+  args: {
+    sourceApp: {
+      appId: '0oaFAKEgw0000000001',
+      appName: 'Google Workspace',
+      directory: { state: 'read' },
+    },
+  },
+};
+
+/** Opened from live search, with the directory fields still loading. */
+export const SourceFieldsLoading: Story = {
+  args: { sourceApp: { directory: { state: 'loading' } } },
 };

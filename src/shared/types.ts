@@ -14,6 +14,7 @@
 
 import type { SchedulerState, SchedulerMetrics } from './scheduler/types';
 import type { PlanEstimate, PlanLegInput } from './scheduler/plan';
+import type { GroupDirectoryProfile } from './schemas/okta';
 
 /** An Okta user as returned by the Users API, with a partly-typed profile. */
 export interface OktaUser {
@@ -672,6 +673,12 @@ export interface GroupSummary {
   selected?: boolean;
   sourceAppId?: string;
   sourceAppName?: string;
+  /**
+   * The directory fields of an app group's profile (`dn`, `samAccountName`, …),
+   * present only when at least one parsed. Absent on a live-search row, which
+   * does not carry them; the detail page reads the group by id instead.
+   */
+  directory?: GroupDirectoryProfile;
   created?: Date;
   pushMappings?: PushGroupMapping[];
 }

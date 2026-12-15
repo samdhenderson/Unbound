@@ -3,8 +3,8 @@
  * @description Owns the Groups tab filter/sort state and derives the visible group list.
  *
  * @remarks
- * - Holds the six filter axes (search, type, size, push, push-app, rule) plus sort
- *   field and direction.
+ * - Holds the seven filter axes (search, type, size, push, push-app, source, rule) plus
+ *   sort field and direction.
  * - Produces `filteredGroups`: the live-search results in live mode, or the locally
  *   filtered and sorted cached list in cached mode.
  */
@@ -12,6 +12,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import type { GroupSummary } from '../../shared/types';
 import {
+  availableGroupSources,
   filterAndSortGroups,
   computeActiveFilterCount,
   type SortField,
@@ -30,16 +31,16 @@ interface UseGroupFiltersOptions {
 }
 
 /**
- * Owns the six-axis filter/sort state and derives `filteredGroups`.
+ * Owns the seven-axis filter/sort state and derives `filteredGroups`.
  *
  * @remarks
  * CHARACTERIZED: the live-mode branch returns `liveSearchResults` BY REFERENCE
  * (uncopied). Only the cached path copies before sorting. `activeFilterCount` counts the
- * 4 scalar filters plus any push-app selection, but NOT `searchQuery`. `clearFilters`
+ * 4 scalar filters plus any push-app or source selection, but NOT `searchQuery`. `clearFilters`
  * DOES clear `searchQuery`. This inconsistency is intentional; do not harmonize it.
  *
  * @returns The filter/sort state and setters, plus derived `filteredGroups`,
- * `activeFilterCount`, `availablePushApps`, `clearFilters`, and `toggleSort`.
+ * `activeFilterCount`, `availablePushApps`, `availableSources`, `clearFilters`, and `toggleSort`.
  */
 export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGroupFiltersOptions) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,6 +48,7 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
   const [sizeFilter, setSizeFilter] = useState<string>('');
   const [pushFilter, setPushFilter] = useState<PushFilter>('');
   const [pushAppFilter, setPushAppFilter] = useState<Set<string>>(new Set());
+  const [sourceFilter, setSourceFilter] = useState<Set<string>>(new Set());
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('');
   const [sortBy, setSortBy] = useState<SortField>('name');
   const [sortDesc, setSortDesc] = useState(false);
@@ -56,6 +58,7 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
     sizeFilter,
     pushFilter,
     pushAppFilter,
+    sourceFilter,
     ruleFilter,
   });
 
@@ -68,6 +71,7 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
       sizeFilter,
       pushFilter,
       pushAppFilter,
+      sourceFilter,
       ruleFilter,
       sortBy,
       sortDesc,
@@ -81,6 +85,7 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
     sizeFilter,
     pushFilter,
     pushAppFilter,
+    sourceFilter,
     ruleFilter,
     sortBy,
     sortDesc,
@@ -102,11 +107,14 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [groups]);
 
+  const availableSources = useMemo(() => availableGroupSources(groups), [groups]);
+
   const clearFilters = useCallback(() => {
     setTypeFilter('');
     setSizeFilter('');
     setPushFilter('');
     setPushAppFilter(new Set());
+    setSourceFilter(new Set());
     setRuleFilter('');
     setSearchQuery('');
   }, []);
@@ -134,6 +142,8 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
     setPushFilter,
     pushAppFilter,
     setPushAppFilter,
+    sourceFilter,
+    setSourceFilter,
     ruleFilter,
     setRuleFilter,
     sortBy,
@@ -141,6 +151,7 @@ export function useGroupFilters({ groups, searchMode, liveSearchResults }: UseGr
     filteredGroups,
     activeFilterCount,
     availablePushApps,
+    availableSources,
     clearFilters,
     toggleSort,
   };

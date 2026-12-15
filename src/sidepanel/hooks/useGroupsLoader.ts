@@ -7,7 +7,7 @@
  *   IndexedDB; this hook maps what is there into `GroupSummary`s and repaints as more arrives,
  *   so a returning visit paints with no request at all.
  * - Rule attribution (`usedInRuleCount`, `hasRules`), push-group mappings from the `appGroups`
- *   collection, and source-app names from the `expand=app` embed are all joined here and cached
+ *   collection, and source-app names from the `apps` inventory are all joined here and cached
  *   nowhere: each is a function of collections that change on their own schedules.
  */
 
@@ -167,8 +167,8 @@ export function useGroupsLoader({
       const mappings = mappingsByGroup.get(group.id);
       const updates: Partial<GroupSummary> = {};
       if (mappings && mappings.length > 0) updates.pushMappings = mappings;
-      // The group walk's `expand=app` embed usually names the source app already;
-      // the inventory answers for the rows where it did not, at no request cost.
+      // The walk sends no `expand=app`, so the stored app inventory names the
+      // source app, at no request cost.
       if (!group.sourceAppName && group.sourceAppId) {
         const appName = appNames.get(group.sourceAppId);
         if (appName && appName !== group.sourceAppId) updates.sourceAppName = appName;

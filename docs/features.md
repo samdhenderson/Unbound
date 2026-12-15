@@ -363,6 +363,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Groups tab
 
 - Search groups by name, filter the list and open a group.
+- An imported group's row reads `From <source>`; a Source filter lists the org's sources.
 
 **Code:** `src/sidepanel/components/groups/GroupSearchBar.tsx`, `src/sidepanel/components/groups/groupFilters.ts`
 
@@ -455,6 +456,15 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 - Shows the apps a group assigns, the admin roles it carries, and where it is pushed.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupAccessSection.tsx`, `src/sidepanel/components/groups/detail/GroupPushSection.tsx`
+
+### Where a group comes from
+
+**Status:** Shipped
+**Where:** Groups tab, group page header; About this group
+
+- An imported group's source app and directory fields, such as its distinguished name, and that nested directory groups are not visible from Okta.
+
+**Code:** `src/sidepanel/components/groups/detail/GroupSourceBlock.tsx`
 
 ## Apps
 
