@@ -258,7 +258,7 @@ function masteringLock(
   const sources = mastering?.profileSources;
   // The walk did not finish, so assume a source reaches this user.
   if (sources === undefined) {
-    return locked('externally-mastered', 'Locked · outside Okta');
+    return locked('externally-mastered', 'Locked · profile source not loaded');
   }
 
   // A completed walk that found no profile source: Okta owns the profile.
@@ -274,7 +274,7 @@ function masteringLock(
   }
 
   // Okta resolves several sources by an org-level priority order it does not
-  // expose, so the sentence lists them all and the verdict carries no `source`.
+  // expose, so the label lists them all and the verdict carries no `source`.
   return locked('externally-mastered', `Locked · ${names.join(' or ')}`);
 }
 
@@ -334,7 +334,7 @@ export function attributeEditability(
   if (attribute.name === LOGIN_ATTRIBUTE) {
     const provider = user.credentials?.provider?.type;
     if (provider === undefined || provider === '') {
-      return locked('account-mastered', 'Locked · password source unconfirmed');
+      return locked('account-mastered', 'Locked · no password source reported');
     }
     if (provider === 'IMPORT') {
       return locked('account-mastered', 'Password imported as a hash');

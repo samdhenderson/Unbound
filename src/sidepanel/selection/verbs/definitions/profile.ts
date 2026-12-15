@@ -291,7 +291,7 @@ function nothingOfferedMessage(offer: AttributeOffer): string {
     return 'This org defines no profile attribute that Okta reports as writable, so there is nothing this verb could set.';
   }
   const names = offer.owners.join(', ');
-  const owned = names === '' ? 'a profile source outside Okta' : names;
+  const owned = names === '' ? 'outside Okta' : names;
   return `Locked · ${owned} for every selected user`;
 }
 

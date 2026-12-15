@@ -116,7 +116,7 @@ describe('attributeEditability', () => {
       expect(verdict.editable).toBe(false);
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
-        expect(verdict.explanation).toBe('Locked · outside Okta');
+        expect(verdict.explanation).toBe('Locked · profile source not loaded');
       }
     });
 
