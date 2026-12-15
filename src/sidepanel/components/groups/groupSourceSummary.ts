@@ -102,6 +102,8 @@ export interface GroupRowModel {
   typeBadge: GroupTypeBadge;
   /** Source application name for an `APP_GROUP`, else `null`. */
   sourceApp: string | null;
+  /** The row's visible source chip (`From Corp AD`), or `null` when no source is named. */
+  sourceLabel: string | null;
   /** The line under the name: description, or the id when there is none. */
   identity: GroupIdentityLine;
   /**
@@ -244,9 +246,11 @@ export function summarizeGroupRow(
   group: GroupSummary,
   breakdown: MemberSourceBreakdown | null,
 ): GroupRowModel {
+  const sourceApp = group.type === 'APP_GROUP' ? (group.sourceAppName ?? null) : null;
   return {
     typeBadge: groupTypeBadge(group.type),
-    sourceApp: group.type === 'APP_GROUP' ? (group.sourceAppName ?? null) : null,
+    sourceApp,
+    sourceLabel: sourceApp ? `From ${sourceApp}` : null,
     identity: groupIdentityLine(group),
     memberCount: group.memberCount,
     memberNoun: pluralNoun(group.memberCount ?? 0, 'member'),

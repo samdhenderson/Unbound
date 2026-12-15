@@ -169,12 +169,9 @@ const GroupListItem: React.FC<GroupListItemProps> = memo(
               {model.typeBadge.label}
             </span>
 
-            {model.sourceApp && (
-              <span
-                className="max-w-full break-words rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5 text-xs font-medium text-primary-text"
-                title={`Mastered by ${model.sourceApp}`}
-              >
-                {model.sourceApp}
+            {model.sourceLabel && (
+              <span className="max-w-full break-words rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5 text-xs font-medium text-primary-text">
+                {model.sourceLabel}
               </span>
             )}
           </div>

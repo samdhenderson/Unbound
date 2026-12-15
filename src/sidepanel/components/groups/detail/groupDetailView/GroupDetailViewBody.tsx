@@ -23,6 +23,7 @@ import type { UseGroupMembersSectionReturn } from '../useGroupMembersSection';
 import type { MfaCoverageLanding } from '../useInsightsSectionArrival';
 import type { GroupDetailTab } from '../groupDetailTab';
 import type { GroupSummary } from '../../../../../shared/types';
+import type { GroupSourceApp } from '../useGroupSourceApp';
 
 interface GroupDetailViewBodyProps {
   group: GroupSummary;
@@ -44,6 +45,8 @@ interface GroupDetailViewBodyProps {
   filterMembersBy: (filter: MemberFilter) => void;
   openInsights: () => void;
   mfaCoverageLanding: MfaCoverageLanding;
+  /** Where an app group comes from; `null` for a group Okta owns. */
+  sourceApp: GroupSourceApp | null;
 }
 
 const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
@@ -66,6 +69,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
   filterMembersBy,
   openInsights,
   mfaCoverageLanding,
+  sourceApp,
 }) => (
   <div>
     <Tabs
@@ -201,6 +205,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             lastUpdated={group.lastUpdated}
             lastMembershipUpdated={group.lastMembershipUpdated}
             mfaCoverageLanding={mfaCoverageLanding}
+            sourceApp={sourceApp}
           />
         </div>
       )}

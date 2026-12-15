@@ -4,6 +4,7 @@ import {
   matchesSizeFilter,
   compareGroupsBy,
   filterAndSortGroups,
+  availableGroupSources,
   computeActiveFilterCount,
   countDisclosedGroupAxes,
   groupFilterChips,
@@ -27,6 +28,7 @@ const emptyState: GroupFilterState = {
   sizeFilter: '',
   pushFilter: '',
   pushAppFilter: new Set(),
+  sourceFilter: new Set(),
   ruleFilter: '',
   sortBy: 'name',
   sortDesc: false,
@@ -291,6 +293,7 @@ describe('computeActiveFilterCount', () => {
         sizeFilter: '',
         pushFilter: '',
         pushAppFilter: new Set(),
+        sourceFilter: new Set(),
         ruleFilter: '',
       }),
     ).toBe(0);
@@ -300,6 +303,7 @@ describe('computeActiveFilterCount', () => {
         sizeFilter: 'small',
         pushFilter: 'pushed',
         pushAppFilter: new Set(['a1', 'a2']),
+        sourceFilter: new Set(),
         ruleFilter: 'unruled',
       }),
     ).toBe(5);
@@ -309,6 +313,7 @@ describe('computeActiveFilterCount', () => {
         sizeFilter: '',
         pushFilter: '',
         pushAppFilter: new Set(),
+        sourceFilter: new Set(),
         ruleFilter: '',
       }),
     ).toBe(1);
@@ -358,6 +363,7 @@ describe('countDisclosedGroupAxes', () => {
     sizeFilter: '',
     pushFilter: '' as const,
     pushAppFilter: new Set<string>(),
+    sourceFilter: new Set<string>(),
     ruleFilter: '' as const,
     sortBy: 'name' as const,
     sortDesc: false,
@@ -388,6 +394,7 @@ describe('groupFilterChips', () => {
     sizeFilter: '',
     pushFilter: '' as const,
     pushAppFilter: new Set<string>(),
+    sourceFilter: new Set<string>(),
     ruleFilter: '' as const,
   };
 
@@ -403,6 +410,7 @@ describe('groupFilterChips', () => {
         pushFilter: 'not_pushed',
         ruleFilter: 'unruled',
         pushAppFilter: new Set(['0oaFAKE1']),
+        sourceFilter: new Set(),
       },
       [{ id: '0oaFAKE1', name: 'Slack' }],
     ).map((chip) => chip.label);
@@ -433,5 +441,46 @@ describe('groupFilterChips', () => {
     expect(
       groupFilterChips({ ...none, pushAppFilter: new Set(['0oaFAKE2']) }, []).map((c) => c.label),
     ).toEqual(['Apps: 0oaFAKE2']);
+  });
+});
+
+describe('the Source axis', () => {
+  const ad1 = g({
+    id: 'ad1',
+    type: 'APP_GROUP',
+    sourceAppId: '0oaFAKEad',
+    sourceAppName: 'Corp AD',
+  });
+  const ad2 = g({ id: 'ad2', type: 'APP_GROUP', sourceAppId: '0oaFAKEad' });
+  const gw = g({ id: 'gw', type: 'APP_GROUP', sourceAppId: '0oaFAKEgw', sourceAppName: 'Google' });
+  const okta = g({ id: 'okta', type: 'OKTA_GROUP' });
+  const all = [okta, gw, ad2, ad1];
+
+  it('lists only the sources the groups have, named and sorted', () => {
+    expect(availableGroupSources(all)).toEqual([
+      { id: '0oaFAKEad', name: 'Corp AD' },
+      { id: '0oaFAKEgw', name: 'Google' },
+    ]);
+  });
+
+  it('lists nothing when no group is app-sourced, so the axis is absent', () => {
+    expect(availableGroupSources([okta])).toEqual([]);
+  });
+
+  it('keeps only app groups from a picked source, OR across sources', () => {
+    const pick = (ids: string[]) =>
+      filterAndSortGroups(all, { ...emptyState, sourceFilter: new Set(ids) })
+        .map((x) => x.id)
+        .sort();
+    expect(pick(['0oaFAKEad'])).toEqual(['ad1', 'ad2']);
+    expect(pick(['0oaFAKEad', '0oaFAKEgw'])).toEqual(['ad1', 'ad2', 'gw']);
+  });
+
+  it('counts as one axis and names its chip by source', () => {
+    const state = { ...emptyState, sourceFilter: new Set(['0oaFAKEad', '0oaFAKEgw']) };
+    expect(computeActiveFilterCount(state)).toBe(1);
+    expect(groupFilterChips(state, [], availableGroupSources(all))).toEqual([
+      { axis: 'sources', label: 'Source: Corp AD, Google' },
+    ]);
   });
 });

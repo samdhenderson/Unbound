@@ -861,6 +861,38 @@ describe('getGroupById', () => {
     });
   });
 
+  it("adds an app group's source app and the directory fields that parse", async () => {
+    const core = makeCore({
+      makeApiRequest: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: '00gFAKEad',
+          type: 'APP_GROUP',
+          source: { id: '0oaFAKEad' },
+          profile: {
+            name: 'Engineering-EU',
+            dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+            samAccountName: 'Engineering-EU',
+            groupScope: 42,
+            objectSid: '   ',
+          },
+        },
+      }),
+    });
+
+    expect(await createGroupDiscoveryOperations(core).getGroupById('00gFAKEad')).toEqual({
+      id: '00gFAKEad',
+      name: 'Engineering-EU',
+      description: '',
+      type: 'APP_GROUP',
+      sourceAppId: '0oaFAKEad',
+      directory: {
+        dn: 'CN=Engineering-EU,OU=Groups,DC=corp,DC=example,DC=com',
+        samAccountName: 'Engineering-EU',
+      },
+    });
+  });
+
   it('returns null when the response is unsuccessful', async () => {
     const core = makeCore({
       makeApiRequest: vi.fn().mockResolvedValue({ success: false }),

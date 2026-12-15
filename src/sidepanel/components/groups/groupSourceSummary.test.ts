@@ -212,6 +212,14 @@ describe('summarizeGroupRow', () => {
     expect(summarizeGroupRow(group({ type: 'APP_GROUP' }), null).sourceApp).toBeNull();
   });
 
+  it('labels a named source as "From <source>", and an Okta group not at all', () => {
+    expect(
+      summarizeGroupRow(group({ type: 'APP_GROUP', sourceAppName: 'Corp AD' }), null).sourceLabel,
+    ).toBe('From Corp AD');
+    expect(summarizeGroupRow(group({ type: 'APP_GROUP' }), null).sourceLabel).toBeNull();
+    expect(summarizeGroupRow(group({ type: 'OKTA_GROUP' }), null).sourceLabel).toBeNull();
+  });
+
   it('uses the singular member noun for a group of one', () => {
     expect(summarizeGroupRow(group({ memberCount: 1 }), null).memberNoun).toBe('member');
   });

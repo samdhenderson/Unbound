@@ -4,11 +4,12 @@
  *
  * @remarks
  * - {@link toGroupSummary} handles full `/api/v1/groups` payloads, including the source of an
- *   app group.
+ *   app group and its directory profile fields.
  * - {@link liveSearchToGroupSummary} is a narrower variant for live-search hits.
  * - Neither attributes group rules. The loader applies that separately.
  */
 import type { GroupSummary, GroupType } from '../../../shared/types';
+import { readGroupDirectoryProfile } from '../../../shared/schemas/okta';
 
 /**
  * Raw Okta group as returned by the API: a superset of the typed `OktaGroup`
@@ -19,7 +20,8 @@ import type { GroupSummary, GroupType } from '../../../shared/types';
 export interface RawOktaGroup {
   id: string;
   type: GroupType;
-  profile?: { name?: string; description?: string };
+  /** The walk keeps every profile key; directory fields are read through zod. */
+  profile?: { name?: string; description?: string; [key: string]: unknown };
   _embedded?: { stats?: { usersCount?: number } };
   _links?: { apps?: { href?: string } };
   source?: { id: string; name?: string };
@@ -56,6 +58,7 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
 
   let sourceAppId: string | undefined;
   let sourceAppName: string | undefined;
+  let directory: GroupSummary['directory'];
 
   if (group.type === 'APP_GROUP') {
     if (group._links?.apps?.href) {
@@ -68,6 +71,7 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
         sourceAppName = group.source.name;
       }
     }
+    directory = readGroupDirectoryProfile(group.profile);
   }
 
   return {
@@ -87,14 +91,15 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
     selected: false,
     sourceAppId,
     sourceAppName,
+    ...(directory ? { directory } : {}),
   };
 }
 
 /**
  * Map a raw Okta group from the live-search content-script response.
  *
- * NARROWER than {@link toGroupSummary}: it omits `sourceAppId`/`sourceAppName`,
- * and rule attribution is never applied to live results. Not interchangeable.
+ * NARROWER than {@link toGroupSummary}: it omits `sourceAppId`/`sourceAppName`
+ * and `directory`, and rule attribution is never applied to live results. Not interchangeable.
  */
 export function liveSearchToGroupSummary(group: RawOktaGroup): GroupSummary {
   return {
