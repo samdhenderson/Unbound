@@ -144,6 +144,45 @@ describe('userIdentity', () => {
     expect(traitsOf(makeUser())).toEqual([]);
   });
 
+  describe('profile source', () => {
+    const fromOf = (profileSources?: ReadonlyMap<string, string>) =>
+      userIdentity(makeUser(), { profileSources }).summary.lead.traits;
+
+    it('says nothing while the read has not landed or the walk is unfinished', () => {
+      expect(fromOf(undefined)).toEqual([]);
+    });
+
+    it('says nothing when Okta owns the profile', () => {
+      expect(fromOf(new Map())).toEqual([]);
+    });
+
+    it('names one source', () => {
+      expect(fromOf(new Map([['0oaFAKE1', 'Workday']]))).toEqual(['From Workday']);
+    });
+
+    it('names two sources after the sign-in trait', () => {
+      const sources = new Map([
+        ['0oaFAKE1', 'Workday'],
+        ['0oaFAKE2', 'Corp AD'],
+      ]);
+      expect(
+        userIdentity(makeUser({ lastLogin: null }), { profileSources: sources }).summary.lead
+          .traits,
+      ).toEqual(['Never signed in', 'From Workday', 'From Corp AD']);
+    });
+
+    it('skips a blank label', () => {
+      expect(
+        fromOf(
+          new Map([
+            ['0oaFAKE1', '  '],
+            ['0oaFAKE2', 'Workday'],
+          ]),
+        ),
+      ).toEqual(['From Workday']);
+    });
+  });
+
   it('states no created date: the Profile pane lists the lifecycle dates', () => {
     // `profileAttributes.lifecycleAttributes` carries Created (and Last Login) in the body.
     expect(JSON.stringify(userIdentity(makeUser({ created: daysAgo(400) })).summary)).not.toMatch(

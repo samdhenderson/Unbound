@@ -35,6 +35,11 @@ export interface UserIdentityOptions {
    * full assignment list, not a first-page count.
    */
   appCount?: number;
+  /**
+   * The labels of the apps that own the user's profile, from a finished apps walk. Omitted
+   * while the read is outstanding or the walk is incomplete; empty when Okta owns the profile.
+   */
+  profileSources?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -73,7 +78,7 @@ export function userIdentity(
   user: OktaUser,
   options: UserIdentityOptions = {},
 ): EntityIdentityDescriptor {
-  const { groupCount, appCount } = options;
+  const { groupCount, appCount, profileSources } = options;
 
   const counts: SummaryCount[] = [];
   if (groupCount !== undefined) counts.push(summaryCount(groupCount, 'group'));
@@ -83,6 +88,11 @@ export function userIdentity(
 
   const signIn = lastSignIn(user.lastLogin);
 
+  const fromSources = [...(profileSources?.values() ?? [])]
+    .map((label) => label.trim())
+    .filter((label) => label !== '')
+    .map((label) => `From ${label}`);
+
   return {
     key: user.id,
     name: userDisplayName(user),
@@ -90,7 +100,7 @@ export function userIdentity(
     summary: {
       lead: {
         mark: { tone: userStatusVariant(user.status), text: userStatusWord(user.status) },
-        traits: signIn ? [signIn] : [],
+        traits: signIn ? [signIn, ...fromSources] : fromSources,
       },
       counts,
     },
