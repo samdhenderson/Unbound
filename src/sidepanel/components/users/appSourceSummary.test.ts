@@ -146,14 +146,14 @@ describe('appSourceSummary — the source line', () => {
     expect(r.grantGroupSourceLine).toBe('Added by Rule: EMEA sales');
   });
 
-  it('reports an app-mastered granting group as app-managed rather than as a rule', () => {
+  it('reports an imported granting group as imported rather than as a rule', () => {
     const r = row(app({ scope: 'GROUP', grantGroupId: GROUP_ID }), [
       membership({
         group: { id: GROUP_ID, type: 'APP_GROUP', profile: { name: 'workday.sales' } },
         rules: [],
       }),
     ]);
-    expect(r.grantGroupSourceLine).toBe('Managed by app');
+    expect(r.grantGroupSourceLine).toBe('Imported from an app');
   });
 });
 

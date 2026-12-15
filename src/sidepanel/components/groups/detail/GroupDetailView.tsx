@@ -40,6 +40,7 @@ import { useGroupMemberExplorer } from './groupDetailView/useGroupMemberExplorer
 import { useGroupRungLoads } from './groupDetailView/useGroupRungLoads';
 import { useGroupRungRefresh } from './groupDetailView/useGroupRungRefresh';
 import { useRuleGroupNames } from './groupDetailView/useRuleGroupNames';
+import { useGroupSourceNames } from '../../../hooks/useGroupSourceNames';
 import { useGroupCohortVerb } from './useGroupCohortVerb';
 import { useGroupSelectionActions } from './useGroupSelectionActions';
 import GroupActionBar from './GroupActionBar';
@@ -109,6 +110,8 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     oktaOrigin,
     isActive,
   });
+  // Imported groups' source apps, from the snapshot: no request.
+  const resolveGroupSource = useGroupSourceNames({ oktaOrigin, enabled: isActive });
   // `resummarize` keeps the membership-source meter honest after a write: the
   // cache invalidation fixes the *next* read, but the meter is React state and
   // would otherwise show pre-mutation counts for as long as the view stayed open.
@@ -328,6 +331,7 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           memberCohort={memberCohort}
           proveMemberSource={proveMemberSource}
           resolveRuleGroupName={resolveRuleGroupName}
+          resolveGroupSource={resolveGroupSource}
           filterMembersBy={filterMembersBy}
           openInsights={openInsights}
           mfaCoverageLanding={mfaCoverageLanding}

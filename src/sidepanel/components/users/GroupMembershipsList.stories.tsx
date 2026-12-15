@@ -87,8 +87,8 @@ const directDeduced: GroupMembership = {
   rules: [],
 };
 
-/** An app-mastered group: the application manages its own members. Verdict `App`. */
-const appMastered: GroupMembership = {
+/** An imported group: its app sets who is in it. Verdict `App`. */
+const imported: GroupMembership = {
   group: { id: '00gFAKE00000000000006', type: 'APP_GROUP', profile: { name: 'Salesforce Users' } },
   membershipType: 'RULE_BASED',
   attribution: 'exact',
@@ -121,7 +121,7 @@ const everyVerdict = [
   ruleAmbiguous,
   direct,
   directDeduced,
-  appMastered,
+  imported,
   unresolved,
   proven,
 ];
@@ -165,7 +165,7 @@ const meta = {
     ),
   ],
   args: {
-    memberships: [ruleExact, direct, appMastered],
+    memberships: [ruleExact, direct, imported],
     user,
     isLoading: false,
   },
@@ -213,7 +213,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** A rule-fed, a direct and an app-mastered membership. */
+/** A rule-fed, a direct and an imported membership. */
 export const Default: Story = {};
 
 /**

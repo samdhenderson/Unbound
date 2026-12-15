@@ -155,7 +155,21 @@ describe('GroupMembersSection', () => {
       expect(
         screen.queryByRole('button', { name: 'Remove Ada Lovelace from this group' }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/imported from the app that owns this group/)).toBeInTheDocument();
+      expect(screen.getByText('Imported from an app')).toBeInTheDocument();
+    });
+
+    it('names the source app in the read-only reason when it is known', () => {
+      render(
+        <GroupMembersSection
+          {...base}
+          groupType="APP_GROUP"
+          sourceAppName="Corp AD"
+          status="done"
+          members={members}
+        />,
+      );
+
+      expect(screen.getByText('Imported from Corp AD')).toBeInTheDocument();
     });
 
     it('hides the remove control for BUILT_IN, with a one-line reason', () => {

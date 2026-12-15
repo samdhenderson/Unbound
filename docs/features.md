@@ -250,7 +250,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page, Groups pane
 
-- Shows what put a person in each group: a rule, a direct add, or an app.
+- Shows what put someone in each group (rule, direct, `Imported from <source>`) and imported groups the rule reads.
 
 **Code:** `src/sidepanel/components/users/GroupMembershipsList.tsx`, `src/sidepanel/components/users/membershipVerdict.ts`
 
@@ -395,7 +395,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Groups tab, group page, Members pane
 
-- Shows who is in a group and what put each person there; search and filter the roster.
+- Shows who is in a group and why; search and filter the roster. Imported groups are read-only.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupMembersSection.tsx`, `src/sidepanel/components/members/MemberExplorer.tsx`
 
@@ -443,7 +443,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Groups tab, group page, Rules pane
 
-- Shows the rules that fill the group and the rules that read it in a condition.
+- Shows the rules that fill the group and those that read it, marking imported groups `From <source>`.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`
 

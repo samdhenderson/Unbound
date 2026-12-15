@@ -235,6 +235,27 @@ describe('GroupRulesSection', () => {
     expect(references.queryByText(/00gFAKE1/)).not.toBeInTheDocument();
   });
 
+  it('marks an imported group a condition reads with its source, and an Okta group with none', () => {
+    render(
+      <GroupRulesSection
+        {...base}
+        referencingRules={[
+          rule({
+            id: 'r9',
+            name: 'Contractors gate',
+            conditionExpression: 'isMemberOfAnyGroup("00gFAKE1", "00gFAKE2")',
+            allGroupNamesMap: { '00gFAKE1': 'Engineering-EU', '00gFAKE2': 'Design-Guild' },
+          }),
+        ]}
+        resolveGroupSource={(id) => (id === '00gFAKE1' ? 'Corp AD' : undefined)}
+      />,
+    );
+
+    const references = listUnder(REFERENCES);
+    expect(references.getByText('From Corp AD')).toBeInTheDocument();
+    expect(references.getAllByText(/^From /)).toHaveLength(1);
+  });
+
   /* The inline answer must not grow a control the section cannot back. */
   it('adds no control alongside the inline condition', () => {
     render(<GroupRulesSection {...base} />);

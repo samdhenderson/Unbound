@@ -39,6 +39,8 @@ export interface MemberExplorerProps {
   oktaOrigin?: string | null;
   /** Per-member membership source. Absent ⇒ no meter and no source pills. */
   memberSource?: MemberSourceContext;
+  /** The app an imported group comes from, for each row's caption; absent reads "an app". */
+  sourceAppName?: string;
   /**
    * Commentary about *this* group's split, rendered under the source strip.
    * Owned by the caller because it is about one group, not about how a roster is

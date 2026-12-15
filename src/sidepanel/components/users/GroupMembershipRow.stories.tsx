@@ -72,12 +72,20 @@ const directDeduced: GroupMembership = {
   rules: [],
 };
 
-/** The application masters its own membership. Verdict `App`. */
-const appMastered: GroupMembership = {
+/** An imported group: its app sets who is in it. Verdict `App`. */
+const imported: GroupMembership = {
   group: { id: '00gFAKE00000000000006', type: 'APP_GROUP', profile: { name: 'Salesforce Users' } },
   membershipType: 'RULE_BASED',
   attribution: 'exact',
   rules: [],
+};
+
+/** A rule that reads an imported group by id. Verdict `Rule`. */
+const readsImported: GroupMembership = {
+  group: { id: '00gFAKE00000000000011', type: 'OKTA_GROUP', profile: { name: 'VPN-Users' } },
+  membershipType: 'RULE_BASED',
+  attribution: 'exact',
+  rules: [rule('0prFAKErule00011', 'VPN access', 'isMemberOfAnyGroup("00gFAKE00000000000010")')],
 };
 
 /** Never classified — the rules it would be checked against never loaded. Verdict `Unresolved`. */
@@ -216,9 +224,35 @@ export const VerdictDirectDeduced: Story = {
   args: { membership: directDeduced },
 };
 
-/** `App` — the application masters the group, which is the whole explanation. */
-export const VerdictAppMastered: Story = {
-  args: { membership: appMastered },
+/** `App` before the snapshot names the source: the caption says "an app". */
+export const VerdictImported: Story = {
+  args: { membership: imported },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Imported from an app')).toBeInTheDocument();
+  },
+};
+
+/** `App` with its source app named from the snapshot. */
+export const VerdictImportedNamed: Story = {
+  args: { membership: imported, resolveGroupSource: () => 'Corp AD' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Imported from Corp AD')).toBeInTheDocument();
+  },
+};
+
+/** The credited rule reads an imported group by id: one `Reads` line with its source. */
+export const ReadsImportedGroup: Story = {
+  args: {
+    membership: readsImported,
+    resolveGroupName: (id: string) =>
+      id === '00gFAKE00000000000010' ? 'Engineering-EU' : undefined,
+    resolveGroupSource: (id: string) => (id === '00gFAKE00000000000010' ? 'Corp AD' : undefined),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Reads')).toBeInTheDocument();
+    await expect(canvas.getByText('Corp AD')).toBeInTheDocument();
+  },
 };
 
 /** `Unresolved` — never classified. Not "direct", and not a failure of the group. */

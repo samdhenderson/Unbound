@@ -128,6 +128,7 @@ export type {
   RuleExpressionTextProps,
   RuleExpressionTone,
   GroupNameResolver,
+  GroupSourceResolver,
 } from './RuleExpressionText';
 export type { ClauseLedgerProps } from './ClauseLedger';
 export type { ClauseLedgerBranchProps, ClauseTreeNodeViewProps } from './ClauseLedgerBranch';
