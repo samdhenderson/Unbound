@@ -8,6 +8,8 @@
  * - Two of them are pinned as named "hero" users for the comparison scene, which needs a
  *   pair whose differences are worth looking at. A third, `DEMO_ONBOARDING_USER`, is
  *   pinned with a mis-typed department.
+ * - Everyone is Okta-owned except two: one whose profile comes from an HR app and one whose
+ *   profile and password come from a directory ({@link DEMO_SOURCED_USERS}).
  *
  * @see docs/component-explorer.md
  */
@@ -117,6 +119,7 @@ function buildUsers(): OktaUser[] {
         status === 'ACTIVE' || status === 'PASSWORD_EXPIRED'
           ? isoDaysAgo(isDormant ? rng.int(120, 400) : rng.int(0, 21))
           : null,
+      credentials: { provider: { type: 'OKTA', name: 'OKTA' } },
       profile: {
         login,
         email: login,
@@ -222,4 +225,34 @@ if (heroOnboarding) {
   heroOnboarding.created = isoDaysAgo(3);
   heroOnboarding.activated = isoDaysAgo(2);
   heroOnboarding.lastLogin = isoDaysAgo(1);
+}
+
+/**
+ * The two people whose profile Okta does not own. `appId` is the profile-source app in
+ * `demoApps`; `label` is what the user page names as the source.
+ */
+export const DEMO_SOURCED_USERS = {
+  /** Profile mastered by an HR app; the account is still Okta's. */
+  hr: { userId: fakeId('00u', 41), appId: fakeId('0oa', 2), label: 'Workday' },
+  /** Profile and password mastered by a directory. */
+  directory: { userId: fakeId('00u', 42), appId: fakeId('0oa', 13), label: 'Corp AD' },
+} as const;
+
+const sourcedHr = demoUsersById.get(DEMO_SOURCED_USERS.hr.userId);
+if (sourcedHr) sourcedHr.status = 'ACTIVE';
+
+const sourcedDirectory = demoUsersById.get(DEMO_SOURCED_USERS.directory.userId);
+if (sourcedDirectory) {
+  sourcedDirectory.status = 'ACTIVE';
+  sourcedDirectory.credentials = {
+    provider: { type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' },
+  };
+}
+
+/** The profile-source app a demo user's profile comes from, or `undefined` when Okta owns it. */
+export function demoProfileSourceAppId(userId: string): string | undefined {
+  const { hr, directory } = DEMO_SOURCED_USERS;
+  if (userId === hr.userId) return hr.appId;
+  if (userId === directory.userId) return directory.appId;
+  return undefined;
 }
