@@ -90,8 +90,13 @@ A gate is a check that must pass before a change merges.
 - **Husky + lint-staged** (Git hooks that run checks on the files you are committing) run `eslint --fix`, `prettier --write` and
   `vitest related --run --project unit` on staged `*.{ts,tsx}`. The `unit` scope keeps the
   pre-commit browser-free.
-- **CI runs two jobs on every pull request and on pushes to `main`**
-  (`.github/workflows/ci.yml`), and green CI is required to merge. In the `verify` job these
+- **CI runs on every pull request** (`.github/workflows/ci.yml`), and green CI is required
+  to merge. **CI tiers:** every push runs format, lint, type-check and the cheap `lint:*`
+  checks; lint and type-check skip a docs-only PR. The heavy tier (coverage, build, knip,
+  cycles and the `storybook` job) runs only once the PR is out of draft, and only for the
+  areas it changes (`scripts/ci-changes.mjs`). Work in draft, then mark the PR ready. A new
+  push cancels the run it replaces, title edits rerun only `pr-meta.yml`, and a weekly run
+  covers `main`. In the `verify` job these
   block: `npm run format:check`, `npm run lint` (0 errors required), `npm run type-check`,
   `npm run test:coverage` (thresholds in `vitest.config.ts`), `npm run build` (the production
   bundle, the same build `release.yml` runs), `npm run knip:circular` (import cycles, modules that import each other in a loop),

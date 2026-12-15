@@ -343,7 +343,9 @@ and the rules for contributors are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Quality gates & CI
 
-Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Draft PRs get only the
+fast checks; the tests, build and Storybook run once a PR is ready for review, and only for the areas it
+changes ([`scripts/ci-changes.mjs`](scripts/ci-changes.mjs)). The checks:
 
 Hard gates (a failure fails the CI run):
 

@@ -57,9 +57,12 @@ to what you changed. Staged JSON, CSS and Markdown get Prettier.
 
 ## What CI checks
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`.
-[docs/development.md](./docs/development.md) states that green CI is required to
-merge.
+`.github/workflows/ci.yml` runs on every pull request. It runs in tiers so a
+draft stays fast: a draft PR gets only format, lint, type-check and the cheap
+checks, and the unit tests, build and Storybook run once the PR is ready for
+review, only for the areas it changes (`scripts/ci-changes.mjs`). Open your PR
+as a draft while you iterate. [docs/development.md](./docs/development.md)
+states that green CI is required to merge.
 
 **Blocking.** A failure in any of these fails the run:
 

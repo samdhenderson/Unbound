@@ -1,17 +1,77 @@
 name: CI
 
+# Tiers, so iterating on a PR stays fast (docs/development.md, "CI tiers"):
+#   - Every push: format, lint, type-check and the cheap house checks. Lint and
+#     type-check are skipped when no code changed (a docs-only PR).
+#   - Heavy (unit tests + coverage, production build, dead code, cycles, and the
+#     Storybook job): only once the PR is ready for review, i.e. not a draft,
+#     and only for the areas the PR touches (scripts/ci-changes.mjs).
+# A new push cancels the run it replaces. Title edits rerun only pr-meta.yml.
+# A weekly scheduled run and the manual "Run workflow" button run everything.
+#
+# `verify`, `storybook` and `pr-title` are required checks on main. Gating is
+# done with job and step `if:`s, never a workflow `paths:` filter: a skipped
+# job counts as passing, but a workflow that never starts leaves the check
+# pending forever.
+
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '23 10 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  # Which areas the PR touches, and whether the heavy tier runs. No install.
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.areas.outputs.code }}
+      stories: ${{ steps.areas.outputs.stories }}
+      site: ${{ steps.areas.outputs.site }}
+      heavy: ${{ steps.heavy.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Changed areas
+        id: areas
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            node scripts/ci-changes.mjs "$BASE_SHA" "$HEAD_SHA"
+          else
+            node scripts/ci-changes.mjs --all
+          fi
+
+      - name: Heavy tier
+        id: heavy
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          if [ "$IS_PR" = true ] && [ "$DRAFT" = true ]; then
+            echo "heavy=false" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "heavy=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    needs: changes
+    runs-on: ubuntu-latest
+    env:
+      CODE: ${{ needs.changes.outputs.code == 'true' }}
+      HEAVY: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.heavy == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,12 +90,17 @@ jobs:
         run: npm run format:check
 
       - name: Lint
+        if: env.CODE == 'true'
         run: npm run lint
 
       - name: Type-check
+        if: env.CODE == 'true'
         run: npm run type-check
 
+      # ---- Heavy tier: ready-for-review PRs that change code. ----
+
       - name: Test + coverage gate
+        if: env.HEAVY == 'true'
         # Runs the jsdom unit project with the coverage thresholds enforced
         # (thresholds live in vitest.config.ts, and nowhere else). Replaces the old bare
         # `test:run`.
@@ -45,6 +110,7 @@ jobs:
       # fails to build (manifest, chunking, MV3 entry points) fails the PR
       # instead of the release. Nothing is uploaded.
       - name: Production build
+        if: env.HEAVY == 'true'
         run: npm run build
 
       # Dead-code detection. Reports unused files, exports and dependencies that
@@ -55,6 +121,7 @@ jobs:
       # (see docs/development.md). Promote to a hard gate — drop the
       # `continue-on-error` — once that backlog reaches zero.
       - name: Dead code (knip)
+        if: env.HEAVY == 'true'
         continue-on-error: true
         run: npm run knip
 
@@ -66,11 +133,15 @@ jobs:
       # Advisory by design, never a gate: some exports legitimately exist as testing
       # seams. Human review decides.
       - name: Dead code — production reachability (advisory)
+        if: env.HEAVY == 'true'
         continue-on-error: true
         run: npm run knip:production
 
       - name: Circular dependencies
+        if: env.HEAVY == 'true'
         run: npm run knip:circular
+
+      # ---- Cheap house checks: every run. ----
 
       # A literal control byte in a source file makes it *binary* to grep(1), so
       # every grep-based scan — CI greps, knip, and any human or agent searching
@@ -102,11 +173,16 @@ jobs:
       - name: No tracked file names the agent files
         run: npm run lint:agent-cites
 
-  # Component explorer build gate. Runs in parallel with `verify` (no
-  # `needs:`), so it never delays the fast lint/type/test feedback. A broken or
-  # mis-imported story fails the PR.
+  # Component explorer build gate. Runs in parallel with `verify`, so it never
+  # delays the fast lint/type/test feedback. A broken or mis-imported story
+  # fails the PR. Heavy tier only, and only when the PR touches what the
+  # explorer or the guide is built from; skipped otherwise (counts as passing).
   storybook:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true' && (needs.changes.outputs.stories == 'true' || needs.changes.outputs.site == 'true')
     runs-on: ubuntu-latest
+    env:
+      STORIES: ${{ needs.changes.outputs.stories }}
     steps:
       - uses: actions/checkout@v4
 
@@ -139,55 +215,12 @@ jobs:
       # VITEST_BROWSER_EXECUTABLE is intentionally unset here so Playwright uses the
       # browser installed below (the pinned-sandbox path only exists locally).
       - name: Install Playwright Chromium
+        if: env.STORIES == 'true'
         run: npx playwright install chromium --with-deps
 
       - name: Story browser tests
+        if: env.STORIES == 'true'
         run: npm run test:storybook
-
-  # The title becomes the commit subject when the PR is squash-merged, so it
-  # is held to the same format. The title is attacker-controlled text; it
-  # reaches the script through the environment and is never interpolated into
-  # a shell command.
-  pr-title:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: PR title is type(scope), a description
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/check-pr-title.mjs
-
-  # Labels the PR by the type in its title so generated release notes can group
-  # it (.github/release.yml). Skipped for forks: their token is read-only.
-  pr-label:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Label the PR with its type
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          case "${PR_TITLE%%[(:]*}" in
-            feat) LABEL="type: feature" ;;
-            fix) LABEL="type: bug" ;;
-            docs) LABEL="type: docs" ;;
-            refactor) LABEL="type: refactor" ;;
-            *) LABEL="type: chore" ;;
-          esac
-          gh pr edit "$PR_NUMBER" --add-label "$LABEL"
 
   # The optional agent files on the `agents` branch cite paths on main, and
   # scripts/setup-agents.mjs assembles them. This tells a PR that renames a cited
@@ -195,6 +228,8 @@ jobs:
   # It runs the agents branch's own checks (code from this repository, not the PR)
   # with the read-only token.
   agents-drift:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:

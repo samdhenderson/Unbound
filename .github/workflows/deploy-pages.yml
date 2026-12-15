@@ -11,6 +11,18 @@ name: Deploy docs site
 on:
   push:
     branches: [main]
+    # Only what the site is built from. This is not a required check, so a
+    # workflow-level filter is safe here.
+    paths:
+      - 'src/**'
+      - 'docs/**'
+      - '.storybook/**'
+      - '*.md'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'typedoc.json'
+      - 'vite.guide.config.ts'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:

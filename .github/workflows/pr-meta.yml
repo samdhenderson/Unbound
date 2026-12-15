@@ -1,0 +1,63 @@
+name: PR title
+
+# The title checks live apart from ci.yml so that editing a PR's title or body
+# reruns only these seconds-long jobs, not the whole suite.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-meta-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The title becomes the commit subject when the PR is squash-merged, so it
+  # is held to the same format. The title is attacker-controlled text; it
+  # reaches the script through the environment and is never interpolated into
+  # a shell command.
+  # It reruns on every push because the required check attaches to the head
+  # commit.
+  pr-title:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: PR title is type(scope), a description
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-pr-title.mjs
+
+  # Labels the PR by the type in its title so generated release notes can group
+  # it (.github/release.yml). Skipped for forks (their token is read-only) and
+  # on pushes, which cannot change the title.
+  pr-label:
+    if: github.event.action != 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Label the PR with its type
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          case "${PR_TITLE%%[(:]*}" in
+            feat) LABEL="type: feature" ;;
+            fix) LABEL="type: bug" ;;
+            docs) LABEL="type: docs" ;;
+            refactor) LABEL="type: refactor" ;;
+            *) LABEL="type: chore" ;;
+          esac
+          gh pr edit "$PR_NUMBER" --add-label "$LABEL"
