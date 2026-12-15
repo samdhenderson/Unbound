@@ -399,6 +399,42 @@ export const Loading: Story = {
   args: { isLoading: true },
 };
 
+/** An Okta-owned password: the row shows for every user, not only directory-backed ones. */
+export const PasswordCheckedByOkta: Story = {
+  args: { passwordProvider: { value: 'Okta' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Password checked by')).toBeInTheDocument();
+    await expect(canvas.getByText('Okta')).toBeInTheDocument();
+  },
+};
+
+/** A directory-backed password names the directory, not the profile source. */
+export const PasswordCheckedByDirectory: Story = {
+  args: { passwordProvider: { value: 'corp.example.com' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('corp.example.com')).toBeInTheDocument();
+  },
+};
+
+/** Federation and social providers read as a role, never a printed name. */
+export const PasswordCheckedByIdentityProvider: Story = {
+  args: { passwordProvider: { value: 'An identity provider' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('An identity provider')).toBeInTheDocument();
+  },
+};
+
+/** An imported hash is Okta's to check; the note says how it got there. */
+export const PasswordImportedAsHash: Story = {
+  args: { passwordProvider: { value: 'Okta', note: 'Password imported as a hash' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Password imported as a hash'),
+    ).toBeInTheDocument();
+  },
+};
+
 /** The 360px floor: the long login and street address wrap in full rather than clipping. */
 export const Narrow: Story = {
   parameters: { viewport: { value: 'sidepanelCompact' } },

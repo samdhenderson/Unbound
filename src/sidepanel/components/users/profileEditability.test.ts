@@ -202,6 +202,32 @@ describe('attributeEditability', () => {
       });
     });
 
+    it('names the directory the row names, so the lock label and the Profile row agree', () => {
+      const verdict = attributeEditability(
+        login(),
+        makeUser({ type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' }),
+      );
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        source: 'corp.example.com',
+        explanation: 'Password checked by corp.example.com',
+      });
+    });
+
+    it('says an identity provider for a federated login, whatever name Okta sent', () => {
+      const verdict = attributeEditability(
+        login(),
+        makeUser({ type: 'FEDERATION', name: 'FEDERATION' }),
+      );
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        explanation: 'Password checked by An identity provider',
+      });
+    });
+
     it('says an IMPORT provider is an imported password hash, not a directory', () => {
       const verdict = attributeEditability(login(), makeUser({ type: 'IMPORT' }));
 

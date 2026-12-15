@@ -54,3 +54,39 @@ describe('hostile ids reach the request as one encoded segment', () => {
     ).toBe('/api/v1/users/x%2Flifecycle%2Fdeactivate');
   });
 });
+
+describe('password provider columns', () => {
+  const column = (id: string) => userColumns.find((c) => c.id === id);
+  const row = exportUserSchema.parse({
+    id: '00uFAKE1',
+    credentials: {
+      password: {},
+      recovery_question: { question: 'Pet?' },
+      provider: { type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' },
+    },
+  });
+
+  it('are off by default and read the raw provider fields', () => {
+    expect(column('passwordProviderType')).toMatchObject({
+      label: 'Password provider type',
+      defaultEnabled: false,
+    });
+    expect(column('passwordProviderName')).toMatchObject({
+      label: 'Password provider name',
+      defaultEnabled: false,
+    });
+    expect(column('passwordProviderType')?.accessor(row)).toBe('ACTIVE_DIRECTORY');
+    expect(column('passwordProviderName')?.accessor(row)).toBe('corp.example.com');
+  });
+
+  it('are empty, not throwing, when the row carries no provider', () => {
+    const bare = exportUserSchema.parse({ id: '00uFAKE2' });
+    expect(column('passwordProviderType')?.accessor(bare)).toBeUndefined();
+  });
+
+  it('keep the provider through the row schema and drop the rest of credentials', () => {
+    expect(row.credentials).toEqual({
+      provider: { type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' },
+    });
+  });
+});

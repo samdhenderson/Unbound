@@ -37,6 +37,12 @@ export const exportUserSchema = z
       })
       .passthrough()
       .optional(),
+    // Only the provider is kept: Okta also sends password and recovery-question members here.
+    credentials: z
+      .object({
+        provider: z.object({ type: z.string().nullish(), name: z.string().nullish() }).optional(),
+      })
+      .optional(),
   })
   .passthrough();
 
@@ -128,5 +134,19 @@ export const userColumns: ExportColumn<ExportUser>[] = [
     group: 'profile',
     defaultEnabled: false,
     accessor: (u) => u.profile?.manager,
+  },
+  {
+    id: 'passwordProviderType',
+    label: 'Password provider type',
+    group: 'base',
+    defaultEnabled: false,
+    accessor: (u) => u.credentials?.provider?.type,
+  },
+  {
+    id: 'passwordProviderName',
+    label: 'Password provider name',
+    group: 'base',
+    defaultEnabled: false,
+    accessor: (u) => u.credentials?.provider?.name,
   },
 ];
