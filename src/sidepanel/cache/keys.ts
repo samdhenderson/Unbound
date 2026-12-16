@@ -139,13 +139,6 @@ export const cacheKeys = {
   groupName: (groupId: string): EntityKey => ['groupName', groupId],
 
   /**
-   * One app group read by id for its source app and directory fields, when the
-   * detail page was opened from a live-search hit that carries neither. Held at
-   * {@link TTL_LONG}: a group's source and directory name change rarely.
-   */
-  groupSourceRecord: (groupId: string): EntityKey => ['groupSourceRecord', groupId],
-
-  /**
    * One user's application assignments, as `userOperations.getUserApps` reports
    * them. The cached value is the whole {@link UserAppsResult}, not just its rows:
    * a partial walk is a different fact from a short list, and caching only the

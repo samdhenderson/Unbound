@@ -11,6 +11,7 @@
  */
 import React from 'react';
 import { formatDateShort, getRelativeTime } from '../../../shared/utils/dateFormat';
+import { Fact, FactList } from './FactList';
 
 /** One timestamp. */
 export interface TimestampFact {
@@ -36,22 +37,19 @@ const TimestampFacts: React.FC<TimestampFactsProps> = ({ facts }) => {
   if (shown.length === 0) return null;
 
   return (
-    <dl className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
+    <FactList layout="tiles">
       {shown.map((fact) => (
-        <div key={fact.label}>
-          <dt className="text-xs font-medium text-neutral-600">{fact.label}</dt>
-          <dd className="mt-0.5 text-sm text-neutral-900">
-            {formatDateShort(fact.date)}
-            {fact.recency && (
-              <span className="text-neutral-600">
-                {' '}
-                <span aria-hidden="true">·</span> {fact.ago}
-              </span>
-            )}
-          </dd>
-        </div>
+        <Fact key={fact.label} label={fact.label}>
+          {formatDateShort(fact.date)}
+          {fact.recency && (
+            <span className="text-neutral-600">
+              {' '}
+              <span aria-hidden="true">·</span> {fact.ago}
+            </span>
+          )}
+        </Fact>
       ))}
-    </dl>
+    </FactList>
   );
 };
 

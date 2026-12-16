@@ -57,7 +57,7 @@ import { useMemberMfaScan } from '../../../hooks/useMemberMfaScan';
 import { useGroupMembersSection } from './useGroupMembersSection';
 import { useRemoveDeprovisioned } from './useRemoveDeprovisioned';
 import { useFeedingRuleHandoff } from './useFeedingRuleHandoff';
-import { useGroupSourceApp } from './useGroupSourceApp';
+import { groupSourceApp } from './groupSourceApp';
 import { invalidate } from '../../../cache/entityCache';
 import { cacheKeys } from '../../../cache/keys';
 
@@ -137,14 +137,8 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     onResult: results.onResult,
   });
 
-  // Where an app group comes from, for About this group: free from the walk, one read from live search.
-  const sourceApp = useGroupSourceApp({
-    group,
-    getGroupById: api.getGroupById,
-    targetTabId,
-    oktaOrigin,
-    isActive,
-  });
+  // Where an app group comes from, for About this group: on the summary, no request.
+  const sourceApp = useMemo(() => groupSourceApp(group), [group]);
 
   const membersSection = useGroupMembersSection(
     group,

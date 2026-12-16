@@ -22,6 +22,7 @@ import {
 } from './memberSourceBuckets';
 import { pluralNoun } from '../../../shared/utils/plural';
 import { groupTypeWord } from './groupIdentity';
+import type { BadgeVariant } from '../shared';
 
 /**
  * How many rules the compact row meter names before the tail aggregates into
@@ -31,27 +32,26 @@ import { groupTypeWord } from './groupIdentity';
  */
 export const COMPACT_RULE_SEGMENTS = 3;
 
-/** A short badge with its Odyssey token classes. */
+/** A group type's `Badge`: its word and its variant. */
 export interface GroupTypeBadge {
   /** Badge text: the type's one word (`Okta` / `App` / `Built-in`), from `groupTypeWord`. */
   label: string;
-  /** Background/text/border token classes for the badge. */
-  className: string;
+  variant: BadgeVariant;
 }
 
 /** Per-type badge presentation, keyed by Okta's group type. */
 const TYPE_BADGES: Record<GroupType, GroupTypeBadge> = {
   OKTA_GROUP: {
     label: groupTypeWord('OKTA_GROUP'),
-    className: 'bg-primary-light text-primary-text border-primary-highlight',
+    variant: 'primary',
   },
   APP_GROUP: {
     label: groupTypeWord('APP_GROUP'),
-    className: 'bg-warning-light text-warning-text border-warning-light',
+    variant: 'warning',
   },
   BUILT_IN: {
     label: groupTypeWord('BUILT_IN'),
-    className: 'bg-neutral-50 text-neutral-700 border-neutral-200',
+    variant: 'neutral',
   },
 };
 
@@ -122,7 +122,7 @@ export interface GroupRowModel {
 /**
  * The badge for an Okta group type.
  *
- * @returns Its label plus token classes; falls back to the built-in badge for an
+ * @returns Its label and variant; falls back to the built-in badge for an
  *   unrecognized type rather than rendering nothing.
  */
 export function groupTypeBadge(type: GroupType): GroupTypeBadge {

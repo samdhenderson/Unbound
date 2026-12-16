@@ -43,6 +43,7 @@ export { default as ActionBar } from './ActionBar';
 export { default as Rung } from './Rung';
 export { default as Badge } from './Badge';
 export { default as HeaderSummary } from './HeaderSummary';
+export { Fact, FactList } from './FactList';
 export { default as TimestampFacts } from './TimestampFacts';
 export { default as EntityLink } from './EntityLink';
 export { default as FilterToggle } from './FilterToggle';

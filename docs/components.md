@@ -49,7 +49,10 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
 - Primitives with a written contract in component-primitives.md: `EntityLink` (reference an entity),
   `RuleExpressionText`, `TextLink`, `WashButton`, `StretchedButton`, `StableWidth`, `Tooltip`, `Menu` + `MenuButton`,
   `Popover`, `Tabs`, `PageHeader`, `HeaderSummary`, `ListRow`.
-- `TimestampFacts` states an entity's Okta dates in a rung body (label over date, with how long ago
+- `FactList` is the one label-and-value list: a `dl` of `Fact label="…"` children, `layout` `rows`
+  (label beside value, the default, right for one fact alone) or `tiles` (label over value, wrapping).
+  Leave out a fact Okta did not report rather than stating a stand-in.
+- `TimestampFacts` states an entity's Okta dates in a rung body as `FactList` tiles (with how long ago
   when `recency` is set), since the page header states none; a date Okta did not report is left out.
 - Controls with their own shape: `ChoiceCard` (one of a few exclusive choices, as a card with a radio
   dot), `DisclosureRow` (a chevron and a label that fold a region), `ProportionRow` (a row filled to a

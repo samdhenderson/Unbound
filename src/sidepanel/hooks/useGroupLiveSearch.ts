@@ -6,21 +6,38 @@
  * - Owns the live search query, its results, and the searching spinner for the Groups tab.
  * - When `searchMode` is `live`, each query change is debounced and sent straight to the
  *   content script's `searchGroups` action.
+ * - A hit is mapped exactly as a walk row is, and its source app is named from the stored
+ *   app inventory, which costs no request.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { GroupSummary } from '../../shared/types';
-import { liveSearchToGroupSummary, type RawOktaGroup } from '../components/groups/groupSummary';
+import {
+  appLabelsById,
+  toGroupSummary,
+  withSourceAppName,
+  type RawOktaGroup,
+} from '../components/groups/groupSummary';
+import { useOrgSnapshot } from '../cache/useOrgSnapshot';
 import { useDebouncedValue } from './useDebouncedValue';
 import { useOktaApi } from './useOktaApi';
 import { readFailureOf, type ReadFailure } from '../../shared/readFailure';
-import { oktaGroupListItemSchema, parseOktaList } from '../../shared/schemas/okta';
+import {
+  oktaGroupListItemSchema,
+  parseOktaList,
+  type OktaAppListItem,
+} from '../../shared/schemas/okta';
 
 /** Inputs to {@link useGroupLiveSearch}. */
 interface UseGroupLiveSearchOptions {
   /** Tab id of the Okta session to search against, or `null` when disconnected. */
   targetTabId: number | null;
+  /**
+   * The connected org, whose stored app inventory names a hit's source app.
+   * Omitted, a hit carries the source app's id alone.
+   */
+  oktaOrigin?: string | null;
   /** Only debounces/fires while this is `live`. */
   searchMode: 'live' | 'cached';
   /** The shell's single error setter: three producers write it, so it stays there. */
@@ -58,13 +75,14 @@ interface UseGroupLiveSearchOptions {
  */
 export function useGroupLiveSearch({
   targetTabId,
+  oktaOrigin,
   searchMode,
   setError,
   onFailure,
   enabled = true,
 }: UseGroupLiveSearchOptions) {
   const [liveSearchQuery, setLiveSearchQuery] = useState('');
-  const [liveSearchResults, setLiveSearchResults] = useState<GroupSummary[]>([]);
+  const [hits, setHits] = useState<GroupSummary[]>([]);
   const [isLiveSearching, setIsLiveSearching] = useState(false);
   const debouncedQuery = useDebouncedValue(liveSearchQuery, 300);
 
@@ -81,7 +99,7 @@ export function useGroupLiveSearch({
       }
 
       if (!query.trim()) {
-        setLiveSearchResults([]);
+        setHits([]);
         return;
       }
 
@@ -104,17 +122,17 @@ export function useGroupLiveSearch({
             response.data ?? [],
             'GET /groups?q (live search)',
           ) as RawOktaGroup[];
-          const results = groups.map(liveSearchToGroupSummary);
-          setLiveSearchResults(results);
+          const results = groups.map(toGroupSummary);
+          setHits(results);
         } else {
           setError(response.error || 'Failed to search groups');
           onFailure?.(readFailureOf(response));
-          setLiveSearchResults([]);
+          setHits([]);
         }
       } catch (err) {
         setError((err as Error).message || 'Failed to communicate with Okta tab');
         onFailure?.(readFailureOf(err));
-        setLiveSearchResults([]);
+        setHits([]);
       } finally {
         setIsLiveSearching(false);
       }
@@ -132,9 +150,19 @@ export function useGroupLiveSearch({
     }
   }, [debouncedQuery, searchMode, handleLiveSearch, enabled]);
 
+  // Read only, never synced: the Groups list owns the walk that fills the inventory.
+  const { rows: apps } = useOrgSnapshot<OktaAppListItem>('apps', oktaOrigin, targetTabId, {
+    enabled: false,
+  });
+  const appLabels = useMemo(() => appLabelsById(apps), [apps]);
+  const liveSearchResults = useMemo(
+    () => hits.map((hit) => withSourceAppName(hit, appLabels)),
+    [hits, appLabels],
+  );
+
   const resetLiveSearch = useCallback(() => {
     setLiveSearchQuery('');
-    setLiveSearchResults([]);
+    setHits([]);
   }, []);
 
   /** Run the settled query again now (a failed search's Retry). */

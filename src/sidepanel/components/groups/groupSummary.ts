@@ -3,13 +3,12 @@
  * @description Pure mappers from raw Okta group responses to the app's `GroupSummary`.
  *
  * @remarks
- * - {@link toGroupSummary} handles full `/api/v1/groups` payloads, including the source of an
- *   app group and its directory profile fields.
- * - {@link liveSearchToGroupSummary} is a narrower variant for live-search hits.
- * - Neither attributes group rules. The loader applies that separately.
+ * - {@link toGroupSummary} maps a `/api/v1/groups` row, from the walk or a live search alike,
+ *   including the source of an app group and its directory profile fields.
+ * - It does not attribute group rules. The loader applies that separately.
  */
 import type { GroupSummary, GroupType } from '../../../shared/types';
-import { readGroupDirectoryProfile } from '../../../shared/schemas/okta';
+import { readGroupDirectoryProfile, type OktaAppListItem } from '../../../shared/schemas/okta';
 
 /**
  * Raw Okta group as returned by the API: a superset of the typed `OktaGroup`
@@ -45,7 +44,7 @@ function readMemberCount(group: RawOktaGroup): number | null {
 }
 
 /**
- * Map a raw Okta group (from `getAllGroups`) to a {@link GroupSummary}.
+ * Map a raw Okta group (a walk row or a live-search hit) to a {@link GroupSummary}.
  *
  * Does NOT attribute group rules: `hasRules`/`ruleCount`/`usedInRuleCount` are
  * left at their defaults and the loader applies `annotateGroupsWithRuleCounts` in
@@ -61,14 +60,18 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
   let directory: GroupSummary['directory'];
 
   if (group.type === 'APP_GROUP') {
-    if (group._links?.apps?.href) {
-      const appIdMatch = group._links.apps.href.match(/\/apps\/([^/]+)/);
+    // These keys ride a passthrough schema, so their types are checked here.
+    const href: unknown = group._links?.apps?.href;
+    if (typeof href === 'string') {
+      const appIdMatch = href.match(/\/apps\/([^/]+)/);
       if (appIdMatch) sourceAppId = appIdMatch[1];
     }
-    if (group.source) {
-      sourceAppId = group.source.id;
-      if (group.source.name && group.source.name !== group.source.id) {
-        sourceAppName = group.source.name;
+    const source: unknown = group.source;
+    if (typeof source === 'object' && source !== null) {
+      const { id, name } = source as { id?: unknown; name?: unknown };
+      if (typeof id === 'string' && id !== '') {
+        sourceAppId = id;
+        if (typeof name === 'string' && name !== '' && name !== id) sourceAppName = name;
       }
     }
     directory = readGroupDirectoryProfile(group.profile);
@@ -96,26 +99,29 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
 }
 
 /**
- * Map a raw Okta group from the live-search content-script response.
- *
- * NARROWER than {@link toGroupSummary}: it omits `sourceAppId`/`sourceAppName`
- * and `directory`, and rule attribution is never applied to live results. Not interchangeable.
+ * App id → the label to show for it, from the stored app inventory: `label`,
+ * falling back to `name`.
  */
-export function liveSearchToGroupSummary(group: RawOktaGroup): GroupSummary {
-  return {
-    id: group.id,
-    name: group.profile?.name || group.id,
-    description: group.profile?.description,
-    type: group.type,
-    memberCount: readMemberCount(group),
-    lastUpdated: group.lastUpdated ? new Date(group.lastUpdated) : undefined,
-    lastMembershipUpdated: group.lastMembershipUpdated
-      ? new Date(group.lastMembershipUpdated)
-      : undefined,
-    created: group.created ? new Date(group.created) : undefined,
-    hasRules: false,
-    ruleCount: 0,
-    usedInRuleCount: 0,
-    selected: false,
-  };
+export function appLabelsById(apps: readonly OktaAppListItem[]): Map<string, string> {
+  const byId = new Map<string, string>();
+  for (const app of apps) {
+    const label = app.label || app.name;
+    if (app.id && label) byId.set(app.id, label);
+  }
+  return byId;
+}
+
+/**
+ * Name an app group's source from {@link appLabelsById} when Okta's own
+ * `source.name` did not. A label that is only the id names nothing.
+ *
+ * @returns The group itself when there is nothing to add.
+ */
+export function withSourceAppName(
+  group: GroupSummary,
+  appLabels: ReadonlyMap<string, string>,
+): GroupSummary {
+  if (group.sourceAppName || !group.sourceAppId) return group;
+  const appName = appLabels.get(group.sourceAppId);
+  return appName && appName !== group.sourceAppId ? { ...group, sourceAppName: appName } : group;
 }

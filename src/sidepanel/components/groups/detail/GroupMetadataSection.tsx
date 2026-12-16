@@ -18,7 +18,7 @@ import React from 'react';
 import { CopyButton } from '../../shared';
 import { formatDate, getRelativeTime } from '../../../../shared/utils/dateFormat';
 import GroupSourceBlock from './GroupSourceBlock';
-import type { GroupSourceApp } from './useGroupSourceApp';
+import type { GroupSourceApp } from './groupSourceApp';
 
 /** Props for {@link GroupMetadataSection}. */
 interface GroupMetadataSectionProps {

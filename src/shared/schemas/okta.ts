@@ -301,15 +301,6 @@ export const groupDirectoryProfileSchema = z.object({
   objectSid: directoryField,
 });
 
-/** An app group's `source` app reference and raw `profile`, read off a single-group response. */
-export const oktaGroupSourceRefSchema = z.object({
-  source: z
-    .object({ id: z.string().min(1) })
-    .optional()
-    .catch(undefined),
-  profile: z.unknown(),
-});
-
 /** A validated {@link groupDirectoryProfileSchema}, with only the fields present. */
 export type GroupDirectoryProfile = z.infer<typeof groupDirectoryProfileSchema>;
 

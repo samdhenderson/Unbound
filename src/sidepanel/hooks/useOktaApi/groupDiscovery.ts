@@ -10,14 +10,7 @@ import type { CoreApi } from './core';
 import type { OktaGroup, FormattedRule } from '../../../shared/types';
 import { loadOrgRules, resolveRulesOrigin } from '../fetchGroupRulesRequest';
 import { fetchAllPages, OKTA_PAGE_SIZE } from '@/shared/utils/oktaPagination';
-import {
-  oktaGroupHitSchema,
-  oktaGroupListItemSchema,
-  oktaGroupSourceRefSchema,
-  parseOktaList,
-  readGroupDirectoryProfile,
-  type GroupDirectoryProfile,
-} from '@/shared/schemas/okta';
+import { oktaGroupHitSchema, oktaGroupListItemSchema, parseOktaList } from '@/shared/schemas/okta';
 import { createLogger } from '../../../shared/utils/logger';
 
 const log = createLogger('useOktaApi');
@@ -171,19 +164,11 @@ export function createGroupDiscoveryOperations(coreApi: CoreApi, oktaOrigin?: st
    *
    * @param groupId - Group id to look up.
    * @returns A lightweight `{ id, name, description, type }` record, or `null` if
-   * not found / on error. An app group adds `sourceAppId` and `directory` when
-   * the response carries them.
+   * not found / on error.
    */
   const getGroupById = async (
     groupId: string,
-  ): Promise<{
-    id: string;
-    name: string;
-    description: string;
-    type: string;
-    sourceAppId?: string;
-    directory?: GroupDirectoryProfile;
-  } | null> => {
+  ): Promise<{ id: string; name: string; description: string; type: string } | null> => {
     try {
       const response = await coreApi.makeApiRequest(
         `/api/v1/groups/${encodeURIComponent(groupId)}`,
@@ -195,17 +180,11 @@ export function createGroupDiscoveryOperations(coreApi: CoreApi, oktaOrigin?: st
         const parsed = oktaGroupHitSchema.safeParse(response.data);
         if (!parsed.success) return null;
         const group = parsed.data;
-        const ref =
-          group.type === 'APP_GROUP' ? oktaGroupSourceRefSchema.safeParse(response.data) : null;
-        const sourceAppId = ref?.success ? ref.data.source?.id : undefined;
-        const directory = ref?.success ? readGroupDirectoryProfile(ref.data.profile) : undefined;
         return {
           id: group.id,
           name: group.profile?.name || group.id,
           description: group.profile?.description || '',
           type: group.type || 'OKTA_GROUP',
-          ...(sourceAppId ? { sourceAppId } : {}),
-          ...(directory ? { directory } : {}),
         };
       }
       return null;
