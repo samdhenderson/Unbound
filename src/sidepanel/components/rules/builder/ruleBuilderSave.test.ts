@@ -5,8 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  builderCardMarks,
   builderEntryLabel,
   builderSaveGate,
+  copyLeads,
   conditionEntryLabel,
   newRuleEntry,
   type BuilderSaveGateInput,
@@ -64,6 +66,17 @@ describe('builderSaveGate — an existing rule', () => {
     ).toEqual({ offered: true, activate: false });
   });
 
+  it('withholds an untouched rule as unchanged, not as an unverified PUT', () => {
+    expect(builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, changed: false }))).toEqual({
+      offered: false,
+      reason: 'unchanged',
+    });
+    expect(builderSaveGate(existing({ facts: withPut(false), changed: false }))).toEqual({
+      offered: false,
+      reason: 'unchanged',
+    });
+  });
+
   it('names the unverified PUT before the parse state', () => {
     expect(
       builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, parseState: 'invalid' })),
@@ -109,6 +122,39 @@ describe('builderSaveGate — a new rule', () => {
       offered: false,
       reason: 'unparseable',
     });
+  });
+});
+
+describe('copy-only marks follow a changed condition', () => {
+  const marksFor = (over: Partial<BuilderSaveGateInput>) => {
+    const gate = builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, ...over }));
+    const marks = builderCardMarks({
+      gate,
+      isNew: false,
+      name: 'Sales',
+      groupIds: ['00gFAKE1'],
+      parseState: 'valid',
+    });
+    return { gate, copyOnly: marks.condition.copyOnly, leads: copyLeads(gate) };
+  };
+
+  it('marks nothing on an untouched rule, and nothing leads', () => {
+    const { gate, copyOnly, leads } = marksFor({ changed: false, expressionChanged: false });
+    expect(gate.offered).toBe(false);
+    expect(copyOnly).toBeNull();
+    expect(leads).toBe(false);
+  });
+
+  it('marks nothing on a name-only edit, and offers Save', () => {
+    const { gate, copyOnly } = marksFor({ changed: true, expressionChanged: false });
+    expect(gate.offered).toBe(true);
+    expect(copyOnly).toBeNull();
+  });
+
+  it('marks Copy only on a condition edit, and Copy leads', () => {
+    const { copyOnly, leads } = marksFor({ changed: true, expressionChanged: true });
+    expect(copyOnly).toBe('put-unverified');
+    expect(leads).toBe(true);
   });
 });
 

@@ -94,7 +94,10 @@ runs the shared write flow through `VerbRunner`, with no confirm-then-close moda
 At most one `primary` per strip, and both questions must answer yes. Is its object the
 whole page, not a selection, a filter or a section? Does pressing it act, by opening a
 modal or performing the operation? Opening the modal counts. `GroupActionBar`'s **Add** is the reference. A fetch is never `primary`, and
-neither is a toggle that opens a read-only panel.
+neither is a toggle that opens a read-only panel. A strip whose write is withheld may lead with the one
+verb left that acts on the page: the rule builder's **Copy expression** is `primary` while Save
+or Create is withheld for a cause. On an unchanged rule nothing leads, and otherwise Copy follows
+the write, `secondary` ([rule-builder.md](./rule-builder.md#saving)).
 
 A read-only check that leads to a fetch (_Check user_ on the rule and group rungs) sits in
 the row and is never `primary`. It opens the picker and reads nothing, so its `title` says

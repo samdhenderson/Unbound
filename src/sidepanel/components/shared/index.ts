@@ -143,6 +143,7 @@ export type { ClauseLedgerClauseProps } from './ClauseLedgerClause';
 export type { GroupReferenceChipProps } from './GroupReferenceChip';
 export type { RawExpressionWellProps } from './RawExpressionWell';
 export type { SelectionSummaryButtonProps } from './SelectionSummaryButton';
+export type { ChipState } from './SelectionChips';
 export type { KeyMarkProps } from './KeyMark';
 export type {
   BrandMarkProps,

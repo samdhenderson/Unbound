@@ -185,20 +185,6 @@ describe('RuleBuilderView — visual mode', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit in Text' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^More actions for/ })).toBeNull();
-    expect(screen.getByText('Does not parse')).toBeInTheDocument();
-  });
-
-  it('shows the raw expression read-only behind the footer disclosure', async () => {
-    const user = userEvent.setup();
-    render(<Harness source={'user.title == "Lead"'} />);
-    const footer = screen.getByRole('button', { name: 'Expression · 20 chars' });
-    expect(footer).toHaveAttribute('aria-expanded', 'false');
-    await user.click(footer);
-    expect(footer).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Parses')).toBeInTheDocument();
-    expect(document.getElementById(footer.getAttribute('aria-controls') ?? '')).toHaveTextContent(
-      'user.title == "Lead"',
-    );
   });
 
   it('names what an unparseable condition gets wrong inside its island', () => {

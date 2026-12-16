@@ -54,11 +54,12 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   deleting. Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z and Ctrl+Y (`useUndoShortcuts`) replace the browser's
   undo in the text area. Discard and a landed save clear the history. The envelope (name,
   targets) is not in it.
-- **Text mode is the `Textarea` alone** (8 rows), with its completions and the lint list. A parse
-  status shows only on failure, as the field's error with a line and character. The sentence is
+- **Text mode is the `Textarea`** (8 rows), completions right under it, then the lint list. A
+  parse status shows only on failure, once, as the field’s error with line and character, held
+  while completions are open: the lint does not list `parse-error` or `too-long` (`LINT_PLACEMENT`),
+  and the `==` fix sits beside the error (`fieldFix`). The sentence is
   keyed by `ParseErrorKind` (`shared/rules/parseErrorKind.ts`, classified once by
-  `parseFailureDetail`) and worded in `ruleBuilderCopy.parseFailureText`, so no gate reads a
-  message string.
+  `parseFailureDetail`) and worded in `ruleBuilderCopy.parseFailureText`; no gate reads it.
 - **Text that does not parse blocks Visual.** `useConditionMode.setMode` refuses `visual` while the text is
   `invalid`, and the tab says why (`TabItem.unavailableReason`). **Restore the last version that parsed** writes the draft's last parsing text back
   as one undo entry. Save stays withheld by `builderSaveGate`.
@@ -74,8 +75,10 @@ already holds (`useRuleLintContext`): the schema, the loaded rules, and the snap
 (from the background's saved copy of the org) **only when its walk completed** (a walk reads every page
 of the list), because pinning a name-based reference to ids is exact only
 over every group. A field the context lacks makes its lints silent, never clean. Envelope
-findings (`name-*`, `targets-*`) show beside the envelope's fields, and the rest under the
-condition (`RuleLintList`).
+findings (`name-*`, `targets-*`) show on their own cards, and the rest under the condition
+(`RuleLintList`). Placement is the code's (`LINT_PLACEMENT`): a **problem** is
+listed and counted in **N issues**, a **note** (advice) waits behind **N notes**, and `empty`,
+`parse-error` and `too-long` are unlisted, said once elsewhere.
 
 Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
 hands its `population` (a finished preview's candidates, tied to the text that read them, or a
@@ -209,31 +212,37 @@ Nothing else writes a condition.
 
 - **The gate is `builderSaveGate`** (`ruleBuilderSave.ts`). It reads codes only: whether a tab is
   connected, the rule's status, `putAcceptsExpressionChange`, the parse state, whether the draft
-  differs from what Okta holds, and the admin-group preflight's findings (the read made before a write). The fact gates only a
-  changed condition, so a draft that changes only the name or targets saves while it is pending.
+  differs from what Okta holds, and the admin-group preflight's findings. The fact gates only a
+  changed condition: a name or target change saves while it is pending, and an untouched rule is
+  `unchanged`, not **Copy only**.
   A new rule rests on no pending fact and needs a name and at least one target group.
-- **A withheld verb is omitted, never disabled.** The Condition section's description states the
-  first reason that holds (`saveWithheldText`), once. The exception is `not-connected`: with no
-  Okta tab the rung says so in one warning `AlertMessage` at its top (`DISCONNECTED_NOTICE`). **Copy expression** is always on the strip and copies unparseable
-  text exactly as written.
-- **Unparseable text never saves. A condition the evaluator cannot answer may.** Its confirm then
-  says who it adds is not predicted, and why.
-- **Ranking.** Save or Create is the `primary` and Copy is `secondary`. **Undo edit** and **Redo
+- **A withheld verb is omitted, never disabled; its reason sits on the card that causes it**
+  (`SAVE_WITHHELD_HOME`). `not-connected`, `broken` and the unverified or refused PUT are the
+  Condition card's **Copy only** badge, its sentence on the mark; `unparseable` is the field's
+  error; `admin-target` is the finding on **Added to**. A new rule's empty fields are each
+  marked **Required** at once (`builderCardMarks`). **Copy expression** copies unparseable text
+  exactly as written.
+- **Unparseable text never saves. A condition the evaluator cannot answer may**, its confirm
+  saying who it adds is not predicted, and why.
+- **Ranking.** Save or Create is the `primary` and Copy follows it, `secondary`. Withheld for a
+  cause, Copy leads (`copyLeads`); `unchanged` leaves it `secondary`. **Undo edit** and **Redo
   edit** are reversible row verbs, each omitted while it has no entry to step to. **Save &
   activate**, **Create & activate** and **Discard draft** have no symmetric undo, so they sit
-  behind **More**, and **Discard draft** confirms in a `Modal` that it drops the condition, name,
-  targets and edit history. Every write opens the verb's confirm first.
+  behind **More**, and **Discard draft** confirms in a `Modal` that lists each change it drops as a
+  row (name, condition, groups added and removed). Every write opens the verb's confirm first.
 
 - **Group pickers search through `useRuleGroupSearch`.** Once the org snapshot's groups walk has
   finished for the connected org (`OrgEntityIndex.origin` equals `oktaOrigin`, and
   `groups.complete` is set), it matches anywhere in the name, case-insensitively, from one
   character, capped at 20, at zero requests. Until then it uses Okta's `q=` search, which
   matches only the start of a name and needs two characters (`GroupSearch.minQuery`).
-- **The envelope is edited in the rung** (`RuleEnvelopeSection`). **Name** has a live `n/50`
-  counter. **Assign to** holds the targets as removable chips with an `n/100` counter. **Except**
-  counts the rule's excluded users and lists them on **Review**, read-only, warning from 90 of
-  Okta's 100. Staged values live in the draft's `envelope` (`useRuleEnvelope`). Removing a
-  target states its consequence beside the chips and in the confirm (`removalConsequence`).
+- **Four cards, one order for new and existing rules** (`RuleEnvelopeSection`): **Name**,
+  **Condition**, **Added to**, **Except**. Badges sit in each header's trailing slot
+  (`CardMarks`). **Name** counts to 50. **Added to** counts to 100 and shows each target chip's
+  change: added, removed (struck, **Put back**), or not found (a held target the completed
+  groups walk lacks). **Except** lists excluded users on **Review**, **Read-only**, warning from
+  90 of 100. Staged values live in the draft's `envelope`. The confirm states a removal's
+  consequence (`removalConsequence`).
 - **Admin-group preflight.** Only targets the draft **adds** are read, and only at the verb's
   preflight, never per pick: `GET /api/v1/groups/{id}/roles`, one per added group, in one
   `runOperation` (`useAdminTargetCheck`). A group with admin roles refuses the confirm, shows

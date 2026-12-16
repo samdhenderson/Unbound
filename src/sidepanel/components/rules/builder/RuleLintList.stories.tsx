@@ -129,7 +129,7 @@ const zeroMatches: Finding = {
 /** Rule chips are `EntityLink`s, which need a navigation host to be openable. */
 const navigationHandlers = { rule: fn(), group: fn(), user: fn(), app: fn(), policy: fn() };
 
-/** The condition builder's lint findings, grouped by severity, each with its location and fix. */
+/** The condition builder's lint findings: problems shown, notes behind a disclosure, each with its location and fix. */
 const meta = {
   title: 'Components/App screens/Rules/Builder/RuleLintList',
   component: RuleLintList,
@@ -139,11 +139,13 @@ const meta = {
     docs: {
       description: {
         component:
-          'The builder’s findings beneath the condition editor: **Problems**, then **Warnings**, ' +
-          'then **Notes**. Each row states the finding plainly, shows its location as ' +
+          'The builder’s findings beneath the condition editor: its problems, shown, then its ' +
+          'notes (advice) behind an **N notes** disclosure. Which list a finding joins is its ' +
+          'code’s (`LINT_PLACEMENT`). Each row states the finding plainly, shows its location as ' +
           '`line:column` (a button that selects the span in the editor), names any other rule ' +
           'it is about as an openable chip, and carries its fix as one button.\n\n' +
-          'The region is static. One polite status line says how many issues there are, and ' +
+          'The region is static. One polite status line says how many issues and notes there ' +
+          'are (“3 issues, 1 note”, the issue count matching the card’s badge), and ' +
           'says nothing at zero — a lint whose input has not loaded is silent, so no findings ' +
           'is never asserted as a clean draft. While the reader is still typing, locations and ' +
           'fixes wait until the findings match the text again.',
@@ -188,18 +190,25 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * One finding of each severity: a refused function (problem), an unknown attribute
- * and a counted name reference (warnings), and a downstream cascade
- * (note). The status line counts them; the location button and fix call back with
- * the finding.
+ * One finding of each severity: a refused function (danger), an unknown attribute and a
+ * counted name reference (warnings), shown as problems, and a downstream cascade, a note
+ * behind **1 note**. The status line counts both; the location button and fix call back
+ * with the finding.
  */
 export const EverySeverity: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toHaveTextContent('4 issues');
-    await expect(canvas.getByRole('heading', { name: 'Problems · 1' })).toBeInTheDocument();
-    await expect(canvas.getByRole('heading', { name: 'Warnings · 2' })).toBeInTheDocument();
-    await expect(canvas.getByRole('heading', { name: 'Notes · 1' })).toBeInTheDocument();
+    await expect(canvas.getByRole('status')).toHaveTextContent('3 issues, 1 note');
+    await expect(
+      within(canvas.getByRole('list', { name: 'Problems' })).getAllByRole('listitem'),
+    ).toHaveLength(3);
+    const notes = canvas.getByRole('button', { name: '1 note' });
+    await expect(notes).toHaveAttribute('aria-expanded', 'false');
+    await expect(canvas.queryByRole('button', { name: /^Open rule/ })).toBeNull();
+    await userEvent.click(notes);
+    await expect(
+      within(canvas.getByRole('list', { name: 'Notes' })).getAllByRole('listitem'),
+    ).toHaveLength(1);
 
     await userEvent.click(canvas.getByRole('button', { name: 'Use user.department' }));
     await expect(args.onFix).toHaveBeenCalledWith(unknownAttribute);
@@ -232,11 +241,12 @@ export const UncountedNameReference: Story = {
   },
 };
 
-/** One-hop cascades in both directions, each naming the other rule as a chip that opens it. */
+/** One-hop cascades in both directions, notes each naming the other rule as a chip that opens it. */
 export const Cascades: Story = {
   args: { findings: [cascadeUpstream, cascadeDownstream] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: '2 notes' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Open rule Leads from title' }));
     await expect(navigationHandlers.rule).toHaveBeenCalledWith(RULE_UP);
     await expect(
@@ -264,12 +274,12 @@ export const UnevaluableClause: Story = {
   args: { findings: [unevaluable] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: '1 note' }));
     await expect(
       canvas.getByText(
         /^The preview cannot answer for this clause\. Calls a function this panel cannot evaluate\.$/,
       ),
     ).toBeInTheDocument();
-    await expect(canvas.getByRole('heading', { name: 'Notes · 1' })).toBeInTheDocument();
   },
 };
 

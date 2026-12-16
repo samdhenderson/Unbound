@@ -64,6 +64,10 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
   Leave out a fact Okta did not report rather than stating a stand-in.
 - `ReasonMark` is a short word or `Badge` that carries its cause (`Not stated`, `Cancelled`): a
   focusable mark, the reason in a tooltip and read once as its description. Never a `title`.
+- `SelectionChips` shows a multi-select's picks as removable chips. `getState` marks a pending
+  change on each (`added`, `removed` with a visible **Put back**, `missing`), each with a glyph or
+  stroke and a hidden word as well as its tone, so none rests on colour alone. A `missing` chip's
+  reason (`getReason`) sits on its alert mark as a `ReasonMark`. Remove and Put back are 24px targets.
 - `TimestampFacts` states an entity's Okta dates in a rung body as `FactList` tiles (with how long ago
   when `recency` is set), since the page header states none; a date Okta did not report is left out.
 - Controls with their own shape: `ChoiceCard` (one of a few exclusive choices, as a card with a radio

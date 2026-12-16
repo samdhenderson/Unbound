@@ -211,8 +211,8 @@ launchpad's spine of sections (the Menu button grown down into every section), n
 get copied and the keyboard handling gets left behind.
 
 - **`TabItem.unavailableReason`** says why a tab cannot be selected now. The tab stays in the tab order
-  with `aria-disabled` and the reason as its description, and selecting it does nothing. It is never
-  natively `disabled`, which would hide the reason from the keyboard.
+  with `aria-disabled`, its reason its description and `Tooltip`; selecting it does nothing.
+  Never natively `disabled`, which hides the reason from keyboards. The `underline` ring is inset.
 - **`TabItem.countDisplay`** is `always` (default), which badges a `0` and suits a count that states a
   size, or `nonzero`, which suppresses it for a count that states a finding. `nonzero` also holds the
   badge's slot open at two digits (`StableWidth`), because such a count arrives with a fetch and three

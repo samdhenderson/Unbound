@@ -48,6 +48,19 @@ describe('Condition card — Text mode', () => {
     );
   });
 
+  it('offers the == fix beside the field’s error, and applies it as one edit', async () => {
+    const user = userEvent.setup();
+    render(<Harness source={'user.department = "Sales"'} />);
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    const fix = await screen.findByRole('button', { name: 'Use == to compare' });
+    // Reachable by keyboard: it is a real button in the tab order.
+    fix.focus();
+    await user.keyboard('{Enter}');
+    expect(field().value).toBe(SOURCE);
+    expect(field()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('button', { name: 'Use == to compare' })).toBeNull();
+  });
+
   it('stands the Visual tab down with its reason, and leaves Text selected on a click', async () => {
     const user = userEvent.setup();
     render(<Harness />);
@@ -59,7 +72,6 @@ describe('Condition card — Text mode', () => {
     await user.click(visualTab());
     expect(screen.getByRole('tab', { name: 'Text' })).toHaveAttribute('aria-selected', 'true');
     expect(field()).toBeInTheDocument();
-    expect(screen.getByText('Visual comes back once the text parses.')).toBeInTheDocument();
   });
 
   it('brings Visual back once the text parses again', async () => {
@@ -90,6 +102,6 @@ describe('Condition card — Text mode', () => {
     render(<Harness source={'user.department == "Sales'} />);
     expect(field()).toHaveAttribute('aria-invalid', 'true');
     expect(restore()).toBeNull();
-    expect(screen.getByText('Visual comes back once the text parses.')).toBeInTheDocument();
+    expect(visualTab()).toHaveAttribute('aria-disabled', 'true');
   });
 });

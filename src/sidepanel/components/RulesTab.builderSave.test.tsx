@@ -204,15 +204,50 @@ describe('RulesTab condition builder — saving', { timeout: 20_000 }, () => {
     expect(screen.getAllByText(conditionSaveNotice() ?? '', { exact: false })).toHaveLength(1);
   });
 
+  it('marks Copy only only while the condition differs from what Okta holds', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByRole('button', { name: 'open r1' }));
+    await user.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await builderReady();
+    const copyOnly = () => screen.queryByRole('button', { name: 'Copy only' });
+    const name = () => screen.getByRole('textbox', { name: 'Name' });
+
+    // Untouched: nothing to mark.
+    expect(copyOnly()).toBeNull();
+    expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
+
+    // A name-only edit does not rest on the condition PUT: Save is offered and leads.
+    await user.type(name(), ' 2');
+    expect(copyOnly()).toBeNull();
+    expect(within(strip()).getAllByRole('button')[0]).toHaveAccessibleName('Save');
+
+    // A condition edit does: Copy only, and Copy expression leads.
+    await user.type(editor(), ' AND user.title=="Lead"');
+    expect(copyOnly()).not.toBeNull();
+    expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(within(strip()).getAllByRole('button')[0]).toHaveAccessibleName('Copy expression');
+
+    // Reverting both drops the mark again.
+    await user.clear(editor());
+    await user.type(editor(), CONDITION);
+    await user.clear(name());
+    await user.type(name(), 'Engineering Rule');
+    expect(copyOnly()).toBeNull();
+    expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
   it('with the fact verified, saves through the confirm and drops the draft', async () => {
     renderTab(VERIFIED);
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
     await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
 
-    // Nothing typed yet: the text is what Okta holds, so there is nothing to save.
+    // Nothing typed yet: the text is what Okta holds, so there is nothing to save. Copy is the
+    // strip's first verb, and the condition is not marked Copy only.
     expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.getByText(/so there is nothing to save/)).toBeInTheDocument();
+    expect(within(strip()).getAllByRole('button')[0]).toHaveAccessibleName('Copy expression');
+    expect(screen.queryByRole('button', { name: 'Copy only' })).toBeNull();
 
     await userEvent.type(editor(), ' AND user.title=="Lead"');
     await userEvent.click(within(strip()).getByRole('button', { name: 'Save' }));
@@ -251,7 +286,8 @@ describe('RulesTab condition builder — saving', { timeout: 20_000 }, () => {
     await user.type(editor(), ' &&');
 
     expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.getByText(/This text does not parse, so it is not saved/)).toBeInTheDocument();
+    // Why is the field's own error, at its location.
+    expect(editor()).toHaveAttribute('aria-invalid', 'true');
 
     await user.click(within(strip()).getByRole('button', { name: 'Copy expression' }));
     expect(writeText).toHaveBeenCalledWith(`${CONDITION} &&`);

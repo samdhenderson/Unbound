@@ -46,6 +46,7 @@ const Harness = ({ draft }: { draft: RuleDraft }) => {
 };
 
 const strip = () => screen.getByTestId('rule-builder-action-bar');
+const card = (name: string) => screen.getByRole('region', { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,13 +68,14 @@ beforeEach(() => {
 });
 
 describe('RuleBuilderView — creating a rule', () => {
-  it('omits Create for a draft with no name or target group, and says what is missing', () => {
+  it('omits Create for a draft with no name or target group, and marks what is missing', () => {
     render(<Harness draft={{ source: EXPRESSION, mode: 'text' }} />);
 
     expect(within(strip()).queryByRole('button', { name: 'Create' })).toBeNull();
-    expect(
-      screen.getByText(/A new rule needs a name and at least one target group\./),
-    ).toBeInTheDocument();
+    expect(within(card('Name')).getByText('Required')).toBeInTheDocument();
+    expect(within(card('Added to')).getByText('Required')).toBeInTheDocument();
+    // The condition is written, so its card is not marked.
+    expect(within(card('Condition')).queryByText('Required')).toBeNull();
     expect(within(strip()).getByRole('button', { name: 'Copy expression' })).toBeEnabled();
   });
 

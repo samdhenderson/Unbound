@@ -22,10 +22,12 @@ import {
 import { useExpressionSuggestions } from '../../../../sidepanel/components/rules/builder/useExpressionSuggestions';
 import { useConditionMode } from '../../../../sidepanel/components/rules/builder/useConditionMode';
 import {
+  builderCardMarks,
   builderSaveGate,
-  saveWithheldText,
+  type CardMark,
 } from '../../../../sidepanel/components/rules/builder/ruleBuilderSave';
 import { parseProblem } from '../../../../sidepanel/components/rules/builder/ruleBuilderCopy';
+import { LINT_PLACEMENT } from '../../../../sidepanel/components/rules/builder/lintPlacement';
 import type { FormattedRule } from '../../../../shared/types';
 import { parseRuleSource } from '../../../../shared/rules/ruleParser';
 import { createDoc } from '../../../../shared/rules/builder/document';
@@ -127,15 +129,20 @@ function caretAfter(patches: readonly TextPatch[]): number {
 export function useGuideLint(work: GuideBuilder, ctx: LintContext): RuleLint {
   const { source } = work.builder;
   const { selectInText, edit } = work.mode;
+  const all = useMemo(() => lint(createDoc(source), ctx), [source, ctx]);
   const findings = useMemo(
     () =>
-      lint(createDoc(source), ctx).filter(
-        (finding) => finding.code !== 'empty' && !ENVELOPE_CODES.has(finding.code),
+      all.filter(
+        (finding) =>
+          LINT_PLACEMENT[finding.code] !== 'unlisted' && !ENVELOPE_CODES.has(finding.code),
       ),
-    [source, ctx],
+    [all],
   );
+  const fieldFix =
+    all.find((finding) => LINT_PLACEMENT[finding.code] === 'unlisted' && finding.fix) ?? null;
   return {
     findings,
+    fieldFix,
     current: true,
     lintedSource: source,
     locate: (finding) => {
@@ -149,8 +156,8 @@ export function useGuideLint(work: GuideBuilder, ctx: LintContext): RuleLint {
   };
 }
 
-/** The save gate's notice for an existing rule's draft, as the rung computes it. */
-export function editNotice(work: GuideBuilder): string | null {
+/** The Condition card's marks for an existing rule's draft, as the rung computes them. */
+export function editMarks(work: GuideBuilder): CardMark {
   const { builder } = work;
   const gate = builderSaveGate({
     rule: work.rule,
@@ -161,5 +168,11 @@ export function editNotice(work: GuideBuilder): string | null {
     envelope: builder.envelope,
     facts: FACTS,
   });
-  return gate.offered ? null : saveWithheldText(gate.reason, FACTS);
+  return builderCardMarks({
+    gate,
+    isNew: false,
+    name: builder.envelope?.name ?? work.rule?.name ?? '',
+    groupIds: builder.envelope?.groupIds ?? work.rule?.groupIds ?? [],
+    parseState: builder.state,
+  }).condition;
 }

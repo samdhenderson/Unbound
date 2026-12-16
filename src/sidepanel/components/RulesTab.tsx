@@ -178,7 +178,11 @@ const RulesTab: React.FC<RulesTabProps> = ({
   // rung", rather than four.
   const identity =
     rulesNav.onBuilder && builderEntry
-      ? ruleBuilderIdentity(rulesNav.builderRule, builderEntry.draftKey)
+      ? ruleBuilderIdentity(
+          rulesNav.builderRule,
+          builderEntry.draftKey,
+          drafts.get(builderEntry.draftKey) !== undefined,
+        )
       : openRule
         ? ruleIdentity(openRule)
         : null;

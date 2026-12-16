@@ -50,7 +50,7 @@ that template stands.
   strip still docks flush.
 - Labels must explain themselves without a tooltip (`assigning rules` and `rule references`,
   not two `rules` told apart by `title`).
-- A builder decides one notice. A rule builder on a Broken rule shows the draft notice; the
-  Broken mark still leads.
+- A builder decides one notice. A rule builder on a Broken rule keeps the rule's own Broken
+  notice, and a **Draft** trait marks a draft that differs from the saved rule.
 - Every count and status word is plain text in reading order, so a screen reader hears the
   whole summary with no cell labels to skip.

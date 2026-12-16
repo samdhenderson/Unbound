@@ -12,7 +12,8 @@
  *   use** rows.
  * - Groups indent `MAX_INDENT_DEPTH` levels. A deeper one folds to one tile and opens on its
  *   own, with a breadcrumb back out, so a 360px panel never scrolls sideways.
- * - One line at the foot says what the last edit did.
+ * - The keyboard help and the line saying what the last edit did are for assistive tech, so
+ *   they are visually hidden.
  *
  * @see docs/rule-builder.md
  */
@@ -82,6 +83,8 @@ export interface SentenceEditorProps {
   lint?: SentenceLint;
   /** The attribute a profile mapping writes, named in the eyebrow. **Untrusted.** */
   mappingTarget?: string;
+  /** Show the eyebrow. Off where a host's heading already names the condition. Defaults to `true`. */
+  eyebrow?: boolean;
 }
 
 /** The root line: "Users who match [all ▾] of:", or "Match" in a focused view. */
@@ -119,6 +122,7 @@ const SentenceEditor: React.FC<SentenceEditorProps> = ({
   rootRef,
   lint,
   mappingTarget,
+  eyebrow = true,
 }) => {
   const lookup = useMemo(() => attributeLookup(schema, attributes), [schema, attributes]);
   const editing = useSentenceEditing(
@@ -197,13 +201,13 @@ const SentenceEditor: React.FC<SentenceEditorProps> = ({
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-(--sp-field)">
       <SentenceContext.Provider value={context}>
-        <Eyebrow as="div">{eyebrowText(surface, mappingTarget)}</Eyebrow>
+        {eyebrow && <Eyebrow as="div">{eyebrowText(surface, mappingTarget)}</Eyebrow>}
         {focused && <FocusBreadcrumb sentence={sentence} focused={focused} onOpen={back} />}
         {body}
         {problem && sentence.shape === 'unparseable' && (
           <p className="text-xs text-danger-text">{problem}</p>
         )}
-        <p id={helpId} className="text-xs text-neutral-600">
+        <p id={helpId} className="sr-only">
           {SENTENCE_TEXT.keyboardHelp}
         </p>
         <StatusLine text={editing.status} />
