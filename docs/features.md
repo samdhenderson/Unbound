@@ -152,6 +152,15 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Code:** `src/sidepanel/components/users/UserActivityPane.tsx`, `src/sidepanel/components/entityActivity/EntityActivitySection.tsx`
 
+### Where a user comes from
+
+**Status:** Shipped
+**Where:** Users tab, user page header
+
+- Says which outside app owns a person's profile (`From Workday`), one line per source; a person Okta owns shows nothing.
+
+**Code:** `src/sidepanel/components/users/userIdentity.ts`
+
 ### A person's apps
 
 **Status:** Shipped

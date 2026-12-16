@@ -141,6 +141,10 @@ const meta = {
       description:
         'How many apps the user has; `undefined` omits the metric rather than zeroing it.',
     },
+    profileSources: {
+      description:
+        'Apps that own the profile; `undefined` (unread or unfinished walk) and an empty map both add no trait.',
+    },
     isActive: {
       description:
         'Whether the Users tab is the visible one, so a hidden panel publishes no `--header-h`.',
@@ -186,6 +190,31 @@ export const DetailWithAppsMetric: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('apps')).toBeInTheDocument();
+  },
+};
+
+/** One outside app owns the profile: a `From Workday` trait follows the sign-in. */
+export const DetailFromOneSource: Story = {
+  args: { appCount: 7, profileSources: new Map([['0oaFAKE1', 'Workday']]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('From Workday')).toBeInTheDocument();
+  },
+};
+
+/** Two sources give two traits. */
+export const DetailFromTwoSources: Story = {
+  args: {
+    appCount: 7,
+    profileSources: new Map([
+      ['0oaFAKE1', 'Workday'],
+      ['0oaFAKE2', 'Corp AD'],
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('From Workday')).toBeInTheDocument();
+    await expect(canvas.getByText('From Corp AD')).toBeInTheDocument();
   },
 };
 
