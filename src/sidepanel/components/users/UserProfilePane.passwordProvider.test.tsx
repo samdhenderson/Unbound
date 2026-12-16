@@ -20,13 +20,13 @@ const CONFIG: ProfileDisplayConfig = {
 };
 
 describe('UserProfilePane password provider row', () => {
-  it('shows the provider and its quiet note', () => {
+  it('shows the provider and its note', () => {
     render(
       <UserProfilePane
         attributes={[]}
         config={CONFIG}
         ruleReads={undefined}
-        passwordProvider={{ value: 'Okta', note: 'Password imported as a hash' }}
+        passwordProvider={{ kind: 'import', value: 'Okta', note: 'Password imported as a hash' }}
       />,
     );
 

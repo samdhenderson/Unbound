@@ -663,7 +663,7 @@ export function useUsersTabState({
     rules,
     oktaOrigin,
     mastering: panes.mastering,
-    sourcesSettled: panes.masteringSettled,
+    profileSourceRead: panes.profileSourceRead,
     targetTabId,
     enabled: isActive && panes.pane === 'profile',
     onUserUpdated: setSelectedUser,

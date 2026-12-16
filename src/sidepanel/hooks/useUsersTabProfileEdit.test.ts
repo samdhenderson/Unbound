@@ -23,7 +23,10 @@ import type { DraftChange } from '../components/users/profileDraft';
 import type { UndoOutcome } from './useUndoAction';
 import { getUndoHistory } from '../../shared/undoManager';
 import type { AttributeDescriptor } from '../components/users/profileAttributes';
-import type { AttributeEditability } from '../components/users/profileEditability';
+import type {
+  AttributeEditability,
+  ProfileSourceRead,
+} from '../components/users/profileEditability';
 import type { AlertAction, AlertMessageData } from '../components/shared/AlertMessage';
 import type { OktaUser } from '../../shared/types';
 import type { UndoAction } from '../../shared/undoTypes';
@@ -178,7 +181,7 @@ interface Published {
 /** Render the hook, recording everything it publishes to the tab's banner. */
 function setup(
   attributes: AttributeDescriptor[] = [writable('department')],
-  sourcesSettled = false,
+  profileSourceRead: ProfileSourceRead = 'pending',
 ) {
   const published: Published[] = [];
   const lifted: OktaUser[] = [];
@@ -192,7 +195,7 @@ function setup(
       rules: { status: 'unresolved' },
       targetTabId: 7,
       enabled: true,
-      sourcesSettled,
+      profileSourceRead,
       onUserUpdated: (next) => lifted.push(next),
       onMembershipsChanged: (next) => refreshed.push(next),
       onResult: (message, action) => published.push({ message, action }),
@@ -249,41 +252,45 @@ describe('the Edit affordance', () => {
 // ---------------------------------------------------------------------------
 
 describe('read-mode locks', () => {
-  const sourceLock = {
-    editable: false,
-    reason: 'externally-mastered',
-    explanation: 'Locked · Workday',
-    source: 'Workday',
-  } as const;
-  const notLoaded = {
-    editable: false,
-    reason: 'externally-mastered',
-    explanation: 'Locked · profile source not loaded',
-    missing: 'profile-sources',
-  } as const;
-
   beforeEach(() => {
     editState.verdicts = new Map<string, AttributeEditability>([
-      ['department', sourceLock],
-      ['title', notLoaded],
+      [
+        'department',
+        {
+          editable: false,
+          reason: 'externally-mastered',
+          explanation: 'Locked · Workday',
+          source: 'Workday',
+          basis: 'profile-source',
+        },
+      ],
+      [
+        'title',
+        {
+          editable: false,
+          reason: 'externally-mastered',
+          explanation: 'Locked · profile source not loaded',
+          basis: 'profile-sources-unread',
+        },
+      ],
       ['created', { editable: false, reason: 'read-only', explanation: 'Read-only.' }],
       ['nickName', { editable: true, control: 'text', required: false }],
     ]);
   });
 
-  it('names only ownership locks, and withholds one held for an unsettled read', () => {
-    const { result } = setup();
-    expect(result.current.locks).toEqual({ department: sourceLock });
+  it('names only ownership locks, never an unread profile source', () => {
+    const { result } = setup(undefined, 'not-loaded');
+    expect(result.current.locks).toEqual({ department: 'Locked · Workday' });
   });
 
-  it('names the not-loaded lock once the read has settled', () => {
-    const { result } = setup(undefined, true);
-    expect(result.current.locks).toEqual({ department: sourceLock, title: notLoaded });
+  it('passes the profile-source read through for the pane’s fact', () => {
+    expect(setup(undefined, 'not-loaded').result.current.profileSourceRead).toBe('not-loaded');
+    expect(setup().result.current.profileSourceRead).toBe('pending');
   });
 
   it('is empty in edit mode, where the cells carry every verdict', () => {
     editState.isEditing = true;
-    const { result } = setup(undefined, true);
+    const { result } = setup(undefined, 'loaded');
     expect(result.current.locks).toEqual({});
   });
 });

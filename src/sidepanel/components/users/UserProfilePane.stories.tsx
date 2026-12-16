@@ -401,7 +401,7 @@ export const Loading: Story = {
 
 /** An Okta-owned password: the row shows for every user, not only directory-backed ones. */
 export const PasswordCheckedByOkta: Story = {
-  args: { passwordProvider: { value: 'Okta' } },
+  args: { passwordProvider: { kind: 'okta', value: 'Okta' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Password checked by')).toBeInTheDocument();
@@ -411,7 +411,7 @@ export const PasswordCheckedByOkta: Story = {
 
 /** A directory-backed password names the directory, not the profile source. */
 export const PasswordCheckedByDirectory: Story = {
-  args: { passwordProvider: { value: 'corp.example.com' } },
+  args: { passwordProvider: { kind: 'directory', value: 'corp.example.com' } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('corp.example.com')).toBeInTheDocument();
   },
@@ -419,7 +419,7 @@ export const PasswordCheckedByDirectory: Story = {
 
 /** Federation and social providers read as a role, never a printed name. */
 export const PasswordCheckedByIdentityProvider: Story = {
-  args: { passwordProvider: { value: 'An identity provider' } },
+  args: { passwordProvider: { kind: 'identity-provider', value: 'An identity provider' } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('An identity provider')).toBeInTheDocument();
   },
@@ -427,11 +427,46 @@ export const PasswordCheckedByIdentityProvider: Story = {
 
 /** An imported hash is Okta's to check; the note says how it got there. */
 export const PasswordImportedAsHash: Story = {
-  args: { passwordProvider: { value: 'Okta', note: 'Password imported as a hash' } },
+  args: {
+    passwordProvider: { kind: 'import', value: 'Okta', note: 'Password imported as a hash' },
+  },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText('Password imported as a hash'),
     ).toBeInTheDocument();
+  },
+};
+
+/**
+ * The profile-source read settled without a complete app list: one fact says so, below the
+ * password row, rather than a lock on every field a source might own.
+ */
+export const ProfileSourceNotLoaded: Story = {
+  args: {
+    passwordProvider: { kind: 'okta', value: 'Okta' },
+    profileSourceRead: 'not-loaded',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Profile source')).toBeInTheDocument();
+    await expect(canvas.getByText('Not loaded')).toBeInTheDocument();
+    await expect(canvas.queryByText(/^Locked · /)).toBeNull();
+  },
+};
+
+/** While the read is in flight the pane says nothing about it. */
+export const ProfileSourcePending: Story = {
+  args: { profileSourceRead: 'pending' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByText('Profile source')).toBeNull();
+  },
+};
+
+/** A completed read: nothing to report. */
+export const ProfileSourceLoaded: Story = {
+  args: { profileSourceRead: 'loaded' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByText('Profile source')).toBeNull();
   },
 };
 
@@ -544,5 +579,20 @@ export const Customizing: Story = {
     ).not.toBeInTheDocument();
     // The read-mode list is gone; the editor's verbs are on screen instead.
     await expect(canvas.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+  },
+};
+
+/** Customize mode hides the facts about the user: the editor arranges the display, nothing else. */
+export const CustomizingHidesFacts: Story = {
+  args: {
+    customize: { ...CUSTOMIZE_CONTROLS, isCustomizing: true },
+    passwordProvider: { kind: 'directory', value: 'corp.example.com' },
+    profileSourceRead: 'not-loaded',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    await expect(canvas.queryByText('Password checked by')).toBeNull();
+    await expect(canvas.queryByText('Profile source')).toBeNull();
   },
 };

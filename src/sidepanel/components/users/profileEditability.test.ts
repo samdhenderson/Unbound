@@ -117,7 +117,7 @@ describe('attributeEditability', () => {
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
         expect(verdict.explanation).toBe('Locked · profile source not loaded');
-        expect(verdict.missing).toBe('profile-sources');
+        expect(verdict.basis).toBe('profile-sources-unread');
       }
     });
 
@@ -127,7 +127,11 @@ describe('attributeEditability', () => {
         user,
       );
 
-      expect(verdict).toMatchObject({ editable: false, reason: 'externally-mastered' });
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'externally-mastered',
+        basis: 'master-type',
+      });
     });
 
     it('leaves an OKTA-mastered attribute editable', () => {
@@ -226,7 +230,10 @@ describe('attributeEditability', () => {
       expect(verdict).toMatchObject({
         editable: false,
         explanation: 'Password checked by an identity provider',
+        basis: 'identity-provider',
       });
+      // The article-led phrase is a label, not a source name.
+      expect(verdict).not.toHaveProperty('source');
     });
 
     it('says an IMPORT provider is an imported password hash, not a directory', () => {
@@ -238,7 +245,7 @@ describe('attributeEditability', () => {
         explanation: 'Password imported as a hash',
       });
       expect(verdict).not.toHaveProperty('source');
-      expect(verdict).not.toHaveProperty('missing');
+      expect(verdict).toHaveProperty('basis', 'password-import');
     });
 
     it('locks login for any provider it does not recognize', () => {
@@ -253,7 +260,7 @@ describe('attributeEditability', () => {
       expect(verdict).toMatchObject({
         editable: false,
         reason: 'account-mastered',
-        missing: 'password-provider',
+        basis: 'password-provider-unreported',
       });
     });
 
@@ -518,6 +525,7 @@ describe('attributeEditability', () => {
       expect(attributeEditability(overridden, user, profileMastering([], true))).toMatchObject({
         editable: false,
         reason: 'externally-mastered',
+        basis: 'master-type',
       });
     });
 

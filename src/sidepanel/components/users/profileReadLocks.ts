@@ -1,41 +1,38 @@
 /**
  * @module sidepanel/components/users/profileReadLocks
- * @description Which locked attributes the Profile pane names outside edit mode: only those an
- * outside source owns, and only once the reads behind that claim have settled. See docs/claims.md.
+ * @description Which locked attributes the Profile pane names outside edit mode, and how: only
+ * those an outside source owns, decided by the verdict's `basis`. See docs/claims.md.
  */
-import type { AttributeEditability, LockReason, LockedEditability } from './profileEditability';
-
-/** The reasons that say who owns a value. The rest lock on every user and would be noise. */
-const OWNERSHIP_REASONS: ReadonlySet<LockReason> = new Set([
-  'externally-mastered',
-  'account-mastered',
-]);
+import type { AttributeEditability } from './profileEditability';
 
 /**
- * The read-mode lock for one verdict, or `undefined` for no chip.
+ * The read-mode chip label for one verdict, or `undefined` for no chip.
  *
- * @param sourcesSettled - Whether the user's profile-source read has finished, done or failed.
- *   Until then a lock held for want of it is withheld rather than shown.
+ * A master type alone, an imported hash (Okta checks it) and every unread fact earn none: the
+ * first two name no outside owner, and the pane states an unread profile source once, not per row.
  */
-export function readModeLock(
-  editability: AttributeEditability,
-  sourcesSettled: boolean,
-): LockedEditability | undefined {
-  if (editability.editable || !OWNERSHIP_REASONS.has(editability.reason)) return undefined;
-  // No provider reported: the pane's "Password checked by" row is absent too.
-  if (editability.missing === 'password-provider') return undefined;
-  if (editability.missing === 'profile-sources' && !sourcesSettled) return undefined;
-  return editability;
+export function readModeLock(editability: AttributeEditability): string | undefined {
+  if (editability.editable) return undefined;
+  switch (editability.basis) {
+    case 'profile-source':
+      return editability.explanation;
+    case 'password-provider':
+      // The pane's "Password checked by" row already says who; the chip says it is locked.
+      return editability.source === undefined ? undefined : `Locked · ${editability.source}`;
+    case 'identity-provider':
+      return 'Locked · an identity provider';
+    default:
+      return undefined;
+  }
 }
 
-/** Attribute name → read-mode lock, for every verdict that earns a chip. */
+/** Attribute name → read-mode chip label, for every verdict that earns one. */
 export function readModeLocks(
   verdicts: ReadonlyMap<string, AttributeEditability>,
-  sourcesSettled: boolean,
-): Readonly<Record<string, LockedEditability>> {
-  const locks: Record<string, LockedEditability> = {};
+): Readonly<Record<string, string>> {
+  const locks: Record<string, string> = {};
   for (const [name, editability] of verdicts) {
-    const lock = readModeLock(editability, sourcesSettled);
+    const lock = readModeLock(editability);
     if (lock !== undefined) locks[name] = lock;
   }
   return locks;

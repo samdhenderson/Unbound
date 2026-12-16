@@ -34,7 +34,11 @@ import {
   allProfileAttributes,
   type AttributeDescriptor,
 } from '../components/users/profileAttributes';
-import { profileMastering, type ProfileMastering } from '../components/users/profileEditability';
+import {
+  profileMastering,
+  type ProfileMastering,
+  type ProfileSourceRead,
+} from '../components/users/profileEditability';
 import { profileRuleReads, type ProfileRuleReads } from '../components/users/profileRuleReads';
 import { useOktaApi } from './useOktaApi';
 import { useProfileDisplayConfig } from './useProfileDisplayConfig';
@@ -127,11 +131,11 @@ export interface UseUserDetailPanesReturn {
    *
    * Empty (`{}`) until the Profile pane's app walk has finished, which reads as
    * "cannot say" and leaves every externally-mastered attribute locked, the
-   * conservative direction.
+   * conservative direction. Also `{}` while the cached read still belongs to the previous user.
    */
   mastering: ProfileMastering;
-  /** Whether the read behind `mastering` has finished, with data or an error. */
-  masteringSettled: boolean;
+  /** Where the read behind `mastering` stands for this user. */
+  profileSourceRead: ProfileSourceRead;
 }
 
 /**
@@ -213,13 +217,32 @@ export function useUserDetailPanes({
     { enabled: enabled && pane === 'profile' && Boolean(userId) },
   );
 
+  // The query resyncs to a new key in an effect, so on the render where the user
+  // changes it still holds the previous user's result. Note whose read each result
+  // is, adjusted during render, and use only this user's.
+  const { data: appsData, error: appsError } = masteringApps;
+  const [appsRead, setAppsRead] = useState({ data: appsData, error: appsError, userId });
+  if (appsRead.data !== appsData || appsRead.error !== appsError) {
+    setAppsRead({ data: appsData, error: appsError, userId });
+  }
+  const ownRead = appsRead.userId === userId;
+
   // An incomplete walk is discarded rather than trusted: the gate's only question
   // is whether a mastering app is *absent*, and a truncated list answers "absent"
   // for every app it never reached.
   const mastering = useMemo(
-    () => profileMastering(masteringApps.data?.apps, masteringApps.data?.complete ?? false),
-    [masteringApps.data],
+    () =>
+      ownRead
+        ? profileMastering(appsData?.apps, appsData?.complete ?? false)
+        : profileMastering(undefined, false),
+    [ownRead, appsData],
   );
+  const profileSourceRead: ProfileSourceRead =
+    !ownRead || (appsData === null && appsError === null)
+      ? 'pending'
+      : mastering.profileSources === undefined
+        ? 'not-loaded'
+        : 'loaded';
 
   const attributes = useMemo(
     () => (user ? allProfileAttributes(user, schemaQuery.data) : []),
@@ -267,6 +290,6 @@ export function useUserDetailPanes({
     updateProfileConfig,
     ruleReads,
     mastering,
-    masteringSettled: masteringApps.data !== null || masteringApps.error !== null,
+    profileSourceRead,
   };
 }

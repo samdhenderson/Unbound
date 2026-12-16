@@ -49,7 +49,7 @@ import UserProfilePaneHeader, {
 } from './UserProfilePaneHeader';
 import ProfileDisplayEditor from './ProfileDisplayEditor';
 import type { AttributeEditCell } from '../../hooks/useProfileEdit';
-import type { LockedEditability } from './profileEditability';
+import type { ProfileSourceRead } from './profileEditability';
 
 /** Props for {@link UserProfilePane}. */
 export interface UserProfilePaneProps {
@@ -88,8 +88,13 @@ export interface UserProfilePaneProps {
    * renders read-only.
    */
   cells?: Readonly<Record<string, AttributeEditCell>>;
-  /** Attribute Okta name → the ownership lock named in read mode. A cell wins over it. */
-  locks?: Readonly<Record<string, LockedEditability>>;
+  /** Attribute Okta name → the ownership chip label for read mode. A cell wins over it. */
+  locks?: Readonly<Record<string, string>>;
+  /**
+   * Where the user's profile-source read stands. `not-loaded` adds one `Profile source` fact;
+   * `pending` and `loaded` add nothing.
+   */
+  profileSourceRead?: ProfileSourceRead;
   /**
    * Who checks this user's password, from `passwordProviderFact`. Absent renders no row: Okta
    * reported no provider type, which is not a claim. Shown in read and edit mode alike.
@@ -115,12 +120,15 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
   edit,
   cells,
   locks,
+  profileSourceRead,
   passwordProvider,
 }) => {
   const [filter, setFilter] = useState('');
   const [onlyRuleRead, setOnlyRuleRead] = useState(false);
 
   const isCustomizing = customize?.isCustomizing ?? false;
+  // Stated once here rather than as a lock on every field a source might own.
+  const sourcesNotLoaded = profileSourceRead === 'not-loaded';
 
   /**
    * Whether the rules were consulted at all. With no map there is nothing to
@@ -182,15 +190,19 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
         edit={edit}
       />
 
-      {passwordProvider && (
+      {/* Facts about the user, not the display: the display editor has no use for them. */}
+      {!isCustomizing && (passwordProvider || sourcesNotLoaded) && (
         <div className="px-(--sp-card) pb-(--sp-field)">
           <FactList>
-            <Fact label="Password checked by">
-              {passwordProvider.value}
-              {passwordProvider.note && (
-                <span className="ml-2 text-xs text-neutral-600">{passwordProvider.note}</span>
-              )}
-            </Fact>
+            {passwordProvider && (
+              <Fact label="Password checked by">
+                {passwordProvider.value}
+                {passwordProvider.note && (
+                  <span className="ml-2 text-xs text-neutral-600">{passwordProvider.note}</span>
+                )}
+              </Fact>
+            )}
+            {sourcesNotLoaded && <Fact label="Profile source">Not loaded</Fact>}
           </FactList>
         </div>
       )}
