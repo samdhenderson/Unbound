@@ -145,11 +145,6 @@ export const ASSIGNED_APPS_TEXT = {
   running: 'Reading the apps assigned to the target groups.',
 } as const;
 
-/** The pinned user is being read. */
-export function pinnedLoadingText(name: string): string {
-  return `Reading ${name} and their groups.`;
-}
-
 /** The section's standing description. */
 export const SECTION_DESCRIPTION =
   'Read from Okta and decided by the rule evaluator. Nothing is written.';
@@ -232,36 +227,6 @@ export function undecidedLossLine(reasons: readonly MemberLossUndeterminedReason
   const first = reasons[0];
   const lead = `${pluralize(reasons.length, 'member')} not decided`;
   return first === undefined ? lead : `${lead}: ${LOSS_UNDETERMINED_TEXT[first]}`;
-}
-
-/** The pinned user's prompt. Their name is tenant data, rendered by React. */
-export function pinnedPrompt(name: string): string {
-  return `${name} is open in the Okta tab. Check this draft against them.`;
-}
-
-/** Why the pinned user could not be loaded. */
-export const PINNED_FAILURE_TEXT = {
-  'user-not-found': 'Okta did not return this user.',
-  'groups-failed': 'Their group list could not be read, so no check was run.',
-  'no-tab': 'No Okta tab is connected.',
-} as const;
-
-/** The pinned verdict's mark and sentence. */
-export const PINNED_VERDICT = {
-  match: { label: 'Matches', sentence: 'This draft condition matches them.' },
-  'no-match': { label: 'Does not match', sentence: 'This draft condition does not match them.' },
-  excluded: {
-    label: 'Excluded',
-    sentence: 'The rule’s exclusion list passes them over, whatever the condition says.',
-  },
-  unevaluable: { label: 'Not determined', sentence: 'Whether the condition matches is not known:' },
-} as const;
-
-/** The pinned user's status-scope note, for a match whose status a rule does not plainly reach. */
-export function pinnedStatusNote(status: string, scope: 'out' | 'unverified'): string {
-  return scope === 'out'
-    ? `Okta rules do not add users whose status is ${status}, so the rule would not place them.`
-    : `Whether Okta rules reach a user whose status is ${status} has not been verified.`;
 }
 
 /** The snapshot's age line. `age` is `getRelativeTime`'s word ("today", "3 days ago"). */

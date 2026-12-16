@@ -17,7 +17,7 @@ import { GROUP_SCOPE_QUOTE, type ScopeGroup } from '../../../../hooks/useGroupSc
 import type { PreviewOutcome, ScopeCoverage, StepDownShown, TargetTiles } from './previewOutcome';
 import type { PreviewImpact } from './impactModel';
 import type { PinnedUserView } from './usePinnedUserCheck';
-import { PINNED_USER_QUOTE } from './usePinnedUserCheck';
+import type { StatusScope } from '../../../qualification/qualificationText';
 
 /** The target group. */
 export const FAKE_GROUP = '00gFAKE0000000000001';
@@ -257,23 +257,26 @@ export const fakeImpact: PreviewImpact = {
 /** No impact block (a new rule with no targets). */
 export const noImpact: PreviewImpact = { groups: [], snapshotAt: null };
 
-/** The pinned user, decided by the real engine against the fake draft. */
-export function pinnedVerdict(department: string): NonNullable<PinnedUserView> {
-  const user = fakeUser(0, department);
+/** The test user, decided by the real engine against the fake draft. */
+export function pinnedVerdict(
+  department: string,
+  status: UserStatus = 'ACTIVE',
+  statusScope: StatusScope = 'in',
+): NonNullable<PinnedUserView> {
+  const user = fakeUser(0, department, status);
   const draft = { ...fakeRule, conditionExpression: FAKE_EXPRESSION };
   return {
-    kind: 'verdict',
-    name: `${user.profile.firstName} ${user.profile.lastName}`,
-    user,
-    groupContext: [],
+    chosen: { userId: user.id, name: `${user.profile.firstName} ${user.profile.lastName}` },
+    subject: { status: 'loaded', userId: user.id, user, groups: [], groupContext: [] },
     verdict: assessRuleForUser(draft, { user, groupContext: [] }),
-    statusScope: 'in',
+    statusScope,
   };
 }
 
-/** The pinned user before it is checked. */
+/** The test user chosen (the one open in the Okta tab) and not yet read. */
 export const pinnedOffer: NonNullable<PinnedUserView> = {
-  kind: 'offer',
-  name: 'Ada Example0',
-  quote: PINNED_USER_QUOTE,
+  chosen: { userId: '00uFAKE0000000000000', name: 'Ada Example0' },
+  subject: { status: 'idle' },
+  verdict: null,
+  statusScope: null,
 };

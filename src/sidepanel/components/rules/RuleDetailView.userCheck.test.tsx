@@ -2,9 +2,9 @@
  * The rule rung's "Check user" verb, mocked at the `useOktaApi`
  * facade: the search rides `makeApiRequest`, the subject rides
  * `loadQualificationSubject`. What these pin is the rung's contract — the verb
- * is omitted without a tab, the section shows no verdict while the subject
- * loads, the verdict and ledger appear once it has, Clear drops it, and a rule
- * change retracts it without a call.
+ * is omitted without a tab, a pick chooses the user and reads nothing, Check
+ * reads them, the section shows no verdict while the subject loads, the verdict
+ * and ledger appear once it has, and a rule change retracts it without a call.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
@@ -91,6 +91,12 @@ async function pickSubject(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByText('Ada Lovelace'));
 }
 
+/** Pick the user, then press Check: the read the quote on Check pays for. */
+async function checkSubject(user: ReturnType<typeof userEvent.setup>) {
+  await pickSubject(user);
+  await user.click(screen.getByRole('button', { name: 'Check' }));
+}
+
 beforeEach(() => {
   api.makeApiRequest.mockReset();
   api.loadQualificationSubject.mockReset();
@@ -105,28 +111,68 @@ describe('RuleDetailView — Check user', () => {
     expect(screen.queryByRole('heading', { name: 'Check user' })).not.toBeInTheDocument();
   });
 
-  it('shows no verdict while the subject loads, then the headline and ledger once it has', async () => {
+  it('a pick chooses the user and reads nothing; Check reads them', async () => {
     const user = userEvent.setup();
-    const pending = deferredSubject();
     render(view(rule(), 1));
 
     await pickSubject(user);
 
+    expect(screen.getByRole('heading', { name: 'Check user' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'User Ada Lovelace' })).toBeInTheDocument();
+    expect(api.loadQualificationSubject).not.toHaveBeenCalled();
+    expect(screen.queryByText('Rule matches this user')).not.toBeInTheDocument();
+  });
+
+  it('shows no verdict while the subject loads, then the ledger once it has', async () => {
+    const user = userEvent.setup();
+    const pending = deferredSubject();
+    render(view(rule(), 1));
+
+    await checkSubject(user);
+
     expect(api.loadQualificationSubject).toHaveBeenCalledWith(subjectUser.id);
     expect(screen.getByRole('heading', { name: 'Check user' })).toBeInTheDocument();
     expect(screen.getByText(/Reading the user and their groups/)).toBeInTheDocument();
-    // The picker's row is never evaluated: no headline until the whole user lands.
-    expect(screen.queryByText('Qualifies')).not.toBeInTheDocument();
+    // The picker's row is never evaluated: no verdict until the whole user lands.
     expect(screen.queryByText('Rule matches this user')).not.toBeInTheDocument();
 
     await act(async () => {
       pending.resolve({ ok: true, user: subjectUser, groups: [] });
     });
 
-    expect(screen.getByText('Qualifies')).toBeInTheDocument();
     expect(screen.getByText('Rule matches this user')).toBeInTheDocument();
-    expect(screen.getByText('ada@example.com', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'User Ada Lovelace' })).toHaveAttribute(
+      'title',
+      'ada@example.com',
+    );
     expect(screen.getByText('Not a member')).toBeInTheDocument();
+  });
+
+  it('keeps focus on Check through a read pressed from the keyboard, and reads once', async () => {
+    const user = userEvent.setup();
+    const pending = deferredSubject();
+    render(view(rule(), 1));
+    await pickSubject(user);
+
+    const check = screen.getByRole('button', { name: 'Check' });
+    check.focus();
+    await user.keyboard('{Enter}');
+
+    // Spinning: still focused, and a second press does not read again. A browser drops focus
+    // from a natively disabled button, which jsdom does not, so the native state is pinned too.
+    expect(check).toHaveFocus();
+    expect(check).not.toBeDisabled();
+    expect(check).toHaveAttribute('aria-disabled', 'true');
+    expect(check).toHaveAttribute('aria-busy', 'true');
+    await user.keyboard('{Enter}');
+    expect(api.loadQualificationSubject).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve({ ok: true, user: subjectUser, groups: [] });
+    });
+
+    expect(screen.getByText('Rule matches this user')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check' })).toHaveFocus();
   });
 
   it('states a failed load and shows no verdict', async () => {
@@ -138,28 +184,16 @@ describe('RuleDetailView — Check user', () => {
     });
     render(view(rule(), 1));
 
-    await pickSubject(user);
+    await checkSubject(user);
 
     expect(await screen.findByText('The user did not load.')).toBeInTheDocument();
     expect(screen.getByText('The request did not reach Okta.')).toBeInTheDocument();
-    expect(screen.queryByText('Qualifies')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rule matches this user')).not.toBeInTheDocument();
 
     // Retry reads the same user again.
     api.loadQualificationSubject.mockResolvedValue({ ok: true, user: subjectUser, groups: [] });
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Qualifies')).toBeInTheDocument();
-  });
-
-  it('Clear drops the section', async () => {
-    const user = userEvent.setup();
-    api.loadQualificationSubject.mockResolvedValue({ ok: true, user: subjectUser, groups: [] });
-    render(view(rule(), 1));
-
-    await pickSubject(user);
-    expect(await screen.findByText('Qualifies')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.queryByRole('heading', { name: 'Check user' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Rule matches this user')).toBeInTheDocument();
   });
 
   it('retracts the subject when the rule changes, without another load', async () => {
@@ -167,8 +201,8 @@ describe('RuleDetailView — Check user', () => {
     api.loadQualificationSubject.mockResolvedValue({ ok: true, user: subjectUser, groups: [] });
     const { rerender } = render(view(rule(), 1));
 
-    await pickSubject(user);
-    expect(await screen.findByText('Qualifies')).toBeInTheDocument();
+    await checkSubject(user);
+    expect(await screen.findByText('Rule matches this user')).toBeInTheDocument();
 
     rerender(view(rule({ id: '0prFAKE0000000002', name: 'Another rule' }), 1));
 

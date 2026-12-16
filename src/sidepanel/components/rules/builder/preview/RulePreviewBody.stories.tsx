@@ -41,7 +41,7 @@ const meta = {
           'Every count is stated or withheld with its reason — never `0` for absent, never an ' +
           'estimate. Today the status-scope fact is pending, so most counts below **matches** ' +
           'are withheld; the verified story shows the full arithmetic. The one-hop impact and ' +
-          'the pinned user sit beneath the state.\n\n' +
+          'the test user sit beneath the state.\n\n' +
           '**Related internals:** [Hooks](?path=/docs/internals-hooks--docs)',
       },
     },
@@ -60,14 +60,16 @@ const meta = {
   argTypes: {
     view: { description: 'Where the preview stands; one branch of `BuilderPreviewView`.' },
     impact: { description: 'The one-hop impact on the target groups, from the org snapshot.' },
-    pinned: { description: 'The user open in the Okta tab; `null` omits the block.' },
+    pinned: { description: 'The test user; `null` (no Okta tab) omits the block.' },
     onRun: { description: 'Run the armed preview, or retry a failed one.' },
     searchGroups: { description: 'Live group search for the scope picker; absent omits it.' },
     onPickScope: { description: 'Pick the group to preview within.' },
     onWalkScope: { description: 'Walk the picked group, or re-read the held one.' },
     onClearScope: { description: 'Back to the group picker.' },
     onCancel: { description: 'Stop whatever is running.' },
-    onCheckPinned: { description: 'Load the pinned user.' },
+    onChoosePinned: { description: 'Open the test user’s picker.' },
+    onCheckPinned: { description: 'Read the chosen test user.' },
+    onRetryPinned: { description: 'Read a failed test user again.' },
   },
   args: {
     view: { kind: 'armed', quote: fakePreviewQuote },
@@ -79,7 +81,9 @@ const meta = {
     onWalkScope: fn(),
     onClearScope: fn(),
     onCancel: fn(),
+    onChoosePinned: fn(),
     onCheckPinned: fn(),
+    onRetryPinned: fn(),
     resolveGroupName: fakeGroupName,
   },
 } satisfies Meta<typeof RulePreviewBody>;
@@ -265,7 +269,7 @@ export const NotConnected: Story = {
   args: { view: { kind: 'withheld', reason: 'not-connected' }, impact: noImpact },
 };
 
-/** A user is open in the Okta tab: the check is offered with its cost. */
+/** A user is open in the Okta tab: they are the default choice, and Check carries the cost. */
 export const WithPinnedUserOffer: Story = {
   args: { pinned: pinnedOffer },
 };

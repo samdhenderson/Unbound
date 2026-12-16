@@ -554,7 +554,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Needs refinement
 **Where:** Groups tab, group page, More, Create feeding rule; Rules tab; Home, Build a group rule
 
-- Start a rule with the group already chosen, write the condition in blocks or text, and preview who it would add before it is created.
+- Start a rule with the group already chosen, write the condition in blocks or text, and preview who it adds, or test any user, before it is created.
 - Create it, or create and activate it.
 
 **Gaps**
@@ -579,7 +579,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 - Checks one person against a rule, clause by clause. A link can open the rule with the check already run.
 
-**Code:** `src/sidepanel/components/rules/RuleUserCheckSection.tsx`, `src/sidepanel/components/qualification/UserPickerModal.tsx`
+**Code:** `src/sidepanel/components/rules/RuleUserCheckSection.tsx`, `src/sidepanel/components/qualification/UserCheckPicker.tsx`
 
 ### Find a rule
 

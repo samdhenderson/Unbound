@@ -62,9 +62,9 @@ export const Choreography: Story = {
 export const RawExpressionShown: Story = {
   play: async ({ canvasElement }) => {
     const canvas = readerCanvas(canvasElement);
-    const [toggle] = await canvas.findAllByRole('button', { name: 'Raw expression' });
+    const [toggle] = await canvas.findAllByRole('switch', { name: 'Raw expression' });
     await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
   },
 };
 

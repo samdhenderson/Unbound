@@ -215,8 +215,8 @@ const subjectUser = {
 };
 
 /**
- * *Check user* picked and loaded: the "Check user" section between "When"
- * and "Then add to groups", the headline over the ledger, one row per target,
+ * *Check user* picked and checked: the "Check user" section between "When"
+ * and "Then add to groups", the picker row over the ledger, one row per target,
  * and the raw well's footer now stating the condition's verdict.
  */
 export const CheckedUser: Story = {
@@ -239,8 +239,9 @@ export const CheckedUser: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Check user' }));
     await userEvent.type(body.getByPlaceholderText('Search users...'), 'ada');
     await userEvent.click(await body.findByText('Ada Lovelace'));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Check' }));
 
-    await expect(await canvas.findByText('Qualifies')).toBeInTheDocument();
+    await expect(await canvas.findByText('Rule matches this user')).toBeInTheDocument();
     await expect(canvas.getByRole('heading', { name: 'Check user' })).toBeInTheDocument();
     await expect(canvas.getByText('Member')).toBeInTheDocument();
     await expect(canvas.getByText('Not a member')).toBeInTheDocument();

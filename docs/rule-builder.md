@@ -168,9 +168,12 @@ withheld as `status-scope-unverified`.
 
 - **"Would leave" is withheld** until `conditionEditRemovesNonMatching` is verified, Okta credits
   the membership to this rule, and no other active rule on the group matches them.
-- **Impact and the pinned user.** The one-hop impact comes from the org snapshot, and its app
-  list covers only Group Push apps, the only apps the snapshot walks assignments for. The pinned test user is the user open in the Okta tab, loaded on a press with
-  its cost stated and read clause by clause (`PinnedUserCheck`).
+- **Impact and the test user.** The one-hop impact comes from the org snapshot, and its app
+  list covers only Group Push apps, the only apps the snapshot walks assignments for. The test
+  user is any user the admin picks, the one open in the Okta tab by default. Picking reads
+  nothing; **Check** reads them and carries its cost inside the button. The answer is the rule
+  page's own `RuleUserReport` over the draft, without the rule's status and with the user's
+  status scope (`PinnedUserCheck`, `usePinnedUserCheck`).
 
 ## Saving
 

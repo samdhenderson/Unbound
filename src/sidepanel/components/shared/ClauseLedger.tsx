@@ -8,14 +8,22 @@
  * - A clause the evaluator could not resolve renders neutrally with a plain-language reason,
  *   never the `danger` treatment reserved for a clause that resolved to `false`. The raw view
  *   likewise prints the reason rather than rounding "cannot tell" to `false`.
+ * - The **Raw expression** switch sits on the root's line, beside the root's connective, or
+ *   "Condition" when the root is one clause or unreadable. The line stays, label and all, when
+ *   the raw view replaces the tree, so the switch never moves and always reads as the list's.
+ * - The summary line keeps the counts on one line at the left and pins the verdict chip
+ *   top-right; qualifier badges sit left of the chip and drop beneath it when the line is full.
  * - `expression` and every value the tree carries are untrusted tenant data, rendered through
  *   React's escaping only. This module logs nothing.
  */
 import React from 'react';
 import StableWidth from './StableWidth';
-import FilterPill from './FilterPill';
-import { ClauseTreeNodeView } from './ClauseLedgerBranch';
+import Switch from './Switch';
+import Eyebrow from './Eyebrow';
+import ClauseLedgerBranch, { ClauseTreeNodeView } from './ClauseLedgerBranch';
+import { CONNECTIVE_LABEL } from './clauseConnectiveLabel';
 import RawExpressionWell from './RawExpressionWell';
+import { UNDETERMINED_WORD } from './verdictWords';
 import { useClauseLedger } from './useClauseLedger';
 import type { GroupNameResolver } from './RuleExpressionText';
 import type { RuleExplanationSummary } from '../../../shared/rules/explainExpression';
@@ -47,44 +55,78 @@ export interface ClauseLedgerProps {
   resolveGroupName?: GroupNameResolver;
   /** Initial state of the raw/tree toggle. Defaults to `false` (tree view). */
   defaultShowRaw?: boolean;
+  /**
+   * Marks that qualify the verdict, set before the chip on the summary line: what a
+   * caller knows that the condition cannot (the rule is inactive, the user is excluded).
+   */
+  badges?: React.ReactNode;
 }
 
 /** Whole-expression verdict → its chip label and token classes. */
 const resultPresentation = {
   match: { label: 'Rule matches this user', chipClass: 'bg-success-light text-success-text' },
   'no-match': { label: 'Rule does not match', chipClass: 'bg-danger-light text-danger-text' },
-  unevaluable: { label: 'Cannot be determined', chipClass: 'bg-neutral-100 text-neutral-700' },
+  unevaluable: { label: UNDETERMINED_WORD, chipClass: 'bg-neutral-100 text-neutral-700' },
 } as const;
 
 const WIDEST_RESULT = Object.values(resultPresentation).reduce((a, b) =>
   b.label.length > a.label.length ? b : a,
 );
 
+/** The label on the root's line when the root has no connective to name. */
+const SINGLE_ROOT_LABEL = 'Condition';
+
 /** The counts line above the tree, plus the authoritative whole-rule verdict. */
-const LedgerSummary: React.FC<{ summary: RuleExplanationSummary }> = ({ summary }) => {
+const LedgerSummary: React.FC<{ summary: RuleExplanationSummary; badges?: React.ReactNode }> = ({
+  summary,
+  badges,
+}) => {
   const result = resultPresentation[summary.result.outcome];
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="min-w-0 flex-1 text-xs text-neutral-600">
-        {summary.evaluatedClauses} of {summary.totalClauses} clause
-        {summary.totalClauses === 1 ? '' : 's'} evaluated
-        {summary.notEvaluatedClauses > 0 && <> · {summary.notEvaluatedClauses} not evaluated</>}
-        {summary.needsGroupContext > 0 && <> ({summary.needsGroupContext} needs group context)</>}
-      </p>
-      <StableWidth
-        reserve={
-          <span className="rounded-md px-2 py-0.5 text-xs font-medium">{WIDEST_RESULT.label}</span>
-        }
-        align="end"
-        className="shrink-0"
-      >
-        <span
-          className={`rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${result.chipClass}`}
-        >
-          {result.label}
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* Each part holds together; the line breaks only between parts, and only when one part
+          alone is wider than the card. */}
+      <p className="max-w-full shrink-0 py-0.5 text-xs text-neutral-600">
+        <span className="whitespace-nowrap">
+          {summary.evaluatedClauses} of {summary.totalClauses} clause
+          {summary.totalClauses === 1 ? '' : 's'} evaluated
         </span>
-      </StableWidth>
+        {summary.notEvaluatedClauses > 0 && (
+          <>
+            {' '}
+            <span className="whitespace-nowrap">· {summary.notEvaluatedClauses} not evaluated</span>
+          </>
+        )}
+        {summary.needsGroupContext > 0 && (
+          <>
+            {' '}
+            <span className="whitespace-nowrap">
+              ({summary.needsGroupContext} needs group context)
+            </span>
+          </>
+        )}
+      </p>
+      {/* Reversed, so the chip is first from the right and qualifiers wrap beneath it; never
+          narrower than the chip, so the chip drops whole below a long count. */}
+      <div className="flex min-w-min flex-1 flex-row-reverse flex-wrap items-center gap-(--sp-inline)">
+        <StableWidth
+          reserve={
+            <span className="rounded-md px-2 py-0.5 text-xs font-medium">
+              {WIDEST_RESULT.label}
+            </span>
+          }
+          align="end"
+          className="shrink-0"
+        >
+          <span
+            className={`rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${result.chipClass}`}
+          >
+            {result.label}
+          </span>
+        </StableWidth>
+        {badges}
+      </div>
     </div>
   );
 };
@@ -101,6 +143,7 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
   maxClauses,
   resolveGroupName,
   defaultShowRaw,
+  badges,
 }) => {
   const {
     explanation,
@@ -114,14 +157,17 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
     defaultShowRaw,
   });
 
+  const { tree } = explanation;
+  const rootLabel = tree.node === 'connective' ? CONNECTIVE_LABEL[tree.kind] : SINGLE_ROOT_LABEL;
+
   return (
     <div className="space-y-2">
-      <LedgerSummary summary={explanation.summary} />
+      <LedgerSummary summary={explanation.summary} badges={badges} />
 
-      <div className="flex justify-end">
-        <FilterPill active={showRaw} onClick={toggleRaw}>
-          Raw expression
-        </FilterPill>
+      {/* One line, in both views, so the switch keeps its place and its focus. */}
+      <div className="flex items-center justify-between gap-2">
+        <Eyebrow>{rootLabel}</Eyebrow>
+        <Switch label="Raw expression" checked={showRaw} onChange={toggleRaw} />
       </div>
 
       {showRaw ? (
@@ -130,17 +176,21 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
           result={explanation.summary.result}
           resolveGroupName={mergedResolveGroupName}
         />
-      ) : explanation.tree.node === 'leaf' && explanation.tree.expressionText === '' ? (
+      ) : tree.node === 'leaf' && tree.expressionText === '' ? (
         // An unparsed or empty condition roots at a leaf with no text; a blank
         // <code> block beside the chip says nothing, so name the state instead.
         <div className="space-y-1 text-xs text-neutral-600">
           <p>This condition could not be read clause by clause.</p>
-          {explanation.tree.reasonCode !== undefined && (
-            <p>{UNEVALUABLE_REASON_TEXT[explanation.tree.reasonCode]}</p>
-          )}
+          {tree.reasonCode !== undefined && <p>{UNEVALUABLE_REASON_TEXT[tree.reasonCode]}</p>}
         </div>
+      ) : tree.node === 'connective' ? (
+        <ClauseLedgerBranch
+          node={tree}
+          resolveGroupName={mergedResolveGroupName}
+          showLabel={false}
+        />
       ) : (
-        <ClauseTreeNodeView node={explanation.tree} resolveGroupName={mergedResolveGroupName} />
+        <ClauseTreeNodeView node={tree} resolveGroupName={mergedResolveGroupName} />
       )}
     </div>
   );

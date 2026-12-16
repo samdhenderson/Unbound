@@ -10,8 +10,9 @@
  * - The row holds *Preview impact*, which writes nothing and is `primary`. A rule that targets no
  *   groups has no population to compute a change for, so the verb is omitted and the strip has no
  *   `primary`.
- * - *Check user* is read-only, so it sits in the row. It fetches a subject, which is two requests,
- *   so it is never `primary` and names its cost in its `title`. With no tab to read from it is
+ * - *Check user* is read-only, so it sits in the row. It opens the user picker and reads nothing;
+ *   the section's own **Check** fetches the subject and carries that cost. Because it leads to a
+ *   fetch it is never `primary`, and its `title` says what gets answered. With no tab to read from it is
  *   omitted, never disabled.
  * - *Edit groups* and **Edit condition** are not strip verbs: each one's object is one section's
  *   data, so each sits in that section's `DetailSection.actions` slot (`RuleTargetsEditor`,
@@ -37,7 +38,7 @@ export interface RuleActionBarProps {
   onPreviewImpact?: () => void;
   /**
    * Open the user picker for a qualification check. Omitted when no Okta tab
-   * can serve the two requests a subject costs.
+   * can serve the reads a subject costs.
    */
   onCheckUser?: () => void;
   /** Whether the disclosure tier is open. Owned by the tab, so it collapses on a rung change. */
@@ -105,8 +106,7 @@ const RuleActionBar: React.FC<RuleActionBarProps> = ({
             icon: 'user',
             priority: 'flex',
             onClick: onCheckUser,
-            title:
-              'Pick a user and see whether this rule qualifies them. Reads the user and their groups — two requests, writes nothing.',
+            title: 'Pick a user and check whether this rule would add them. Writes nothing.',
           } satisfies ActionDescriptor,
         ]
       : []),

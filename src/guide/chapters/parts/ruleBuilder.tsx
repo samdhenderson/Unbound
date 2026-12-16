@@ -200,7 +200,7 @@ export const PreviewScene: React.FC = () => (
         text: `Every count is exact, or withheld with its reason; nothing is estimated. ${MATCH_LINE} Who would join needs the target group's members, which Preview reads and a group walk reads only for the group it walked.`,
       },
       {
-        text: "Under the counts: the apps that push this group and the other rules that target it, one hop out, from the org snapshot. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it is the user open in your Okta tab, loaded only when you press for it.",
+        text: "Under the counts: the apps that push this group and the other rules that target it, one hop out, from the org snapshot. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it starts on the user open in your Okta tab, you can pick anyone else, and nothing is read until you press Check.",
       },
     ]}
     outro="A finished Preview answers for the text it read and is dropped on the next edit; a held group is decided again on every edit, at no cost, while it holds every attribute the edit reads. Who would leave is withheld unless three things hold: what Okta does with people who stop matching has been checked, Okta credits their membership to this rule, and no other active rule on the group matches them."

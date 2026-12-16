@@ -68,7 +68,7 @@ export const AgainstARule: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Check rule: Engineers into SecOps')).toBeInTheDocument();
-    await expect(canvas.getByText('Qualifies')).toBeInTheDocument();
+    await expect(canvas.getByText('Rule matches this user')).toBeInTheDocument();
   },
 };
 
@@ -92,7 +92,7 @@ export const WhyNotInAGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Check group: SecOps')).toBeInTheDocument();
-    await expect(canvas.getByText(/An active rule qualifies this user/)).toBeInTheDocument();
+    await expect(canvas.getByText('Okta applies rules asynchronously.')).toBeInTheDocument();
   },
 };
 
@@ -102,7 +102,7 @@ export const PendingMemberships: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Waiting for the user's memberships/)).toBeInTheDocument();
-    await expect(canvas.queryByText('Qualifies')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Rule matches this user')).not.toBeInTheDocument();
   },
 };
 

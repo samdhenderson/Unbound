@@ -83,8 +83,8 @@ full text in `title`. Joined facts take a middot, the one that matters first. A 
 truncates, so a row wraps its badges. A number a reader came for is
 `font-medium` or heavier. A non-answer is `italic text-neutral-600`, never `neutral-400`.
 
-Use no arbitrary type values (`text-[11px]`) and no unsized primary line: an unsized `font-semibold`
-renders at 16px next to a peer's 14px. Bordered rows separate with `space-y-3`, which is what
+Use no arbitrary type values (`text-[11px]`; `Button`'s 10px `sublabel` excepted) and no
+unsized primary line, which renders at 16px beside 14px peers. Bordered rows separate with `space-y-3`, which is what
 `ScrollableList` and the list `Skeleton` emit. A dense table-like surface (`ComparisonAttributesTab`,
 `ProfileDisplayEditor`, `RuleImpactModal`) uses `divide-y divide-neutral-100` in one bordered container
 with `frame="flush"` rows. Use no `divide-neutral-200` or per-row `border-b last:border-b-0` on a list of

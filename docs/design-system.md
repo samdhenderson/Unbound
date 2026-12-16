@@ -77,7 +77,8 @@ component.
 `--font-primary` and `--font-heading` are Inter. `--font-mono` is Roboto Mono (ids, tokens, code). The
 scale is `text-xs` (chips, meta), `text-sm` (body), `text-base` (emphasis) and `text-lg` (modal and
 section titles), with `font-medium` for secondary and `font-semibold` for primary text and headings.
-Field labels (label above value) are `text-xs font-medium text-neutral-600`.
+Field labels (label above value) are `text-xs font-medium text-neutral-600`. The one step below `text-xs`
+is 10px, and only `Button`'s `sublabel` uses it.
 
 **There is exactly one eyebrow recipe**, `text-xs font-semibold uppercase tracking-wide text-neutral-600`,
 in the shared `Eyebrow` component (`components/shared/Eyebrow.tsx`). An eyebrow is the small uppercase label

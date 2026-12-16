@@ -25,15 +25,15 @@ const meta = {
     docs: {
       description: {
         component:
-          "One rule × one user: the **qualification** headline, then the evidence — the rule's status when inactive, how the rule excludes the user when it does, the clause ledger, and a row per target group saying whether the user already holds it.\n\n" +
-          "The ledger's own chip is the *condition*; the headline is the *qualification*. They legitimately differ (a match under an exclusion, a match on an inactive rule) and neither is rewritten to agree with the other.",
+          'One rule × one user: the clause ledger, whose chip says whether the *condition* matches, with a badge beside it for each fact the condition cannot carry (the rule is inactive, the user is excluded, the rule has no condition), then a row per target group saying whether the user already holds it.\n\n' +
+          'The chip and the badges legitimately differ (a match under an exclusion, a match on an inactive rule) and neither is rewritten to agree with the other. `compact` (inside a group report) folds the ledger, so the qualification headline leads.',
       },
     },
   },
   decorators: [
     (Story) => (
       <NavigationProvider handlers={{ group: fn() }}>
-        <div className="max-w-md p-4">
+        <div className="max-w-[440px] p-4">
           <Story />
         </div>
       </NavigationProvider>
@@ -45,12 +45,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Active rule, condition matches: the chip alone is the answer, with no qualifying badge. */
 export const Qualifies: Story = {
   args: { verdict: grantsVerdict },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Qualifies')).toBeInTheDocument();
     await expect(canvas.getByText('Rule matches this user')).toBeInTheDocument();
+    await expect(canvas.queryByText('Inactive')).not.toBeInTheDocument();
     await expect(canvas.getByText('Not a member')).toBeInTheDocument();
   },
 };
@@ -69,13 +70,12 @@ export const DoesNotMatch: Story = {
   args: { verdict: doesNotMatchVerdict },
 };
 
-/** The headline says excluded; the ledger still says the condition matches. */
+/** The badge says excluded; the ledger still says the condition matches. */
 export const ExcludedByUser: Story = {
   args: { verdict: excludedByUserVerdict },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Excluded')).toBeInTheDocument();
-    await expect(canvas.getByText("Named on the rule's exclusion list.")).toBeInTheDocument();
+    await expect(canvas.getByText('On exclusion list')).toBeInTheDocument();
     await expect(canvas.getByText('Rule matches this user')).toBeInTheDocument();
   },
 };
@@ -83,9 +83,7 @@ export const ExcludedByUser: Story = {
 export const ExcludedByGroup: Story = {
   args: { verdict: excludedByGroupVerdict },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText('A member of a group the rule excludes.'),
-    ).toBeInTheDocument();
+    await expect(within(canvasElement).getByText('In excluded group')).toBeInTheDocument();
   },
 };
 
@@ -94,17 +92,15 @@ export const Undetermined: Story = {
   args: { verdict: undeterminedVerdict },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Not determined')).toBeInTheDocument();
-    await expect(canvas.queryByText('Does not match')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Cannot be determined')).toBeInTheDocument();
+    await expect(canvas.queryByText('Rule does not match')).not.toBeInTheDocument();
   },
 };
 
 export const NoCondition: Story = {
   args: { verdict: noConditionVerdict },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText('This rule has no condition expression to explain.'),
-    ).toBeInTheDocument();
+    await expect(within(canvasElement).getByText('No condition')).toBeInTheDocument();
   },
 };
 
@@ -133,5 +129,39 @@ export const Compact: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Engineers into SecOps')).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: /Condition/ })).toBeInTheDocument();
+  },
+};
+
+/** Compact on an inactive rule: what the condition says, then the status beside it. */
+export const CompactInactive: Story = {
+  args: { verdict: inactiveVerdict, compact: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Matches')).toBeInTheDocument();
+    await expect(canvas.getByText('Inactive')).toBeInTheDocument();
+  },
+};
+
+/** Compact and excluded: one badge, naming the route, in the headline's place. */
+export const CompactExcluded: Story = {
+  args: { verdict: excludedByGroupVerdict, compact: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('In excluded group')).toBeInTheDocument();
+    await expect(canvas.queryByText('Excluded')).toBeNull();
+  },
+};
+
+/**
+ * At 360px with a qualifier: the counts hold one line, the chip stays top-right, and the
+ * badge drops beneath it when the line is full.
+ */
+export const ExcludedByGroup360: Story = {
+  args: { verdict: excludedByGroupVerdict },
+  parameters: { viewport: { value: 'sidepanelCompact' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('In excluded group')).toBeInTheDocument();
+    await expect(canvas.getByText('Rule matches this user')).toBeInTheDocument();
   },
 };

@@ -55,7 +55,7 @@ export interface RuleDetailViewProps {
   /** Open the read-only impact preview. Omitted when the rule targets no groups. */
   onPreviewImpact?: () => void;
   /**
-   * The tab whose content script serves a qualification check's two requests.
+   * The tab whose content script serves a qualification check's reads.
    * `null` (the default) offers no *Check user* verb at all.
    */
   targetTabId?: number | null;
@@ -233,12 +233,14 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
         onDiscardDraft={onDiscardConditionDraft}
       />
 
-      {check.subject.status !== 'idle' && (
+      {check.chosen && check.openPicker && (
         <RuleUserCheckSection
+          chosen={check.chosen}
           subject={check.subject}
           verdict={check.verdict}
           resolveGroupName={resolveGroupName}
-          onClear={check.clear}
+          onChoose={check.openPicker}
+          onCheck={check.check}
           onRetry={check.retry}
         />
       )}
@@ -318,11 +320,7 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
         </DetailSection>
       )}
 
-      <UserPickerModal
-        picker={check.picker}
-        title="Check user"
-        hint="Reads the user and their groups — two requests, writes nothing."
-      />
+      <UserPickerModal picker={check.picker} title="Check user" />
 
       <RuleMovePicker {...move.picker} />
 

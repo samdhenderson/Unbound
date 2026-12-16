@@ -53,6 +53,7 @@ export const PreviewFrame: React.FC = () => {
             onWalkScope={noop}
             onClearScope={noop}
             onCancel={noop}
+            onChoosePinned={noop}
             onCheckPinned={noop}
             resolveGroupName={nameGroup}
           />

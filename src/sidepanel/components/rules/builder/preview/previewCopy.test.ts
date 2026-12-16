@@ -21,11 +21,6 @@ import {
   NOT_CONNECTED_TEXT,
   notEvaluatedLine,
   ONE_HOP_TEXT,
-  PINNED_FAILURE_TEXT,
-  PINNED_VERDICT,
-  pinnedLoadingText,
-  pinnedPrompt,
-  pinnedStatusNote,
   progressText,
   PUSH_APPS_SCOPE_TEXT,
   SECTION_DESCRIPTION,
@@ -87,14 +82,6 @@ const sentences: Array<[string, string]> = [
   ...Object.entries(FAILURE_TEXT).map(([k, v]) => [`failure:${k}`, v] as [string, string]),
   ...Object.entries(IMPACT_WITHHELD_TEXT).map(([k, v]) => [`impact:${k}`, v] as [string, string]),
   ...Object.entries(IMPACT_NONE_TEXT).map(([k, v]) => [`impact-none:${k}`, v] as [string, string]),
-  ...Object.entries(PINNED_FAILURE_TEXT).map(([k, v]) => [`pinned:${k}`, v] as [string, string]),
-  ...Object.entries(PINNED_VERDICT).flatMap(
-    ([k, v]) =>
-      [
-        [`verdict:${k}:label`, v.label],
-        [`verdict:${k}:sentence`, v.sentence],
-      ] as Array<[string, string]>,
-  ),
   ['idle', IDLE_TEXT],
   ['not-connected', NOT_CONNECTED_TEXT],
   ['one-hop', ONE_HOP_TEXT],
@@ -170,10 +157,6 @@ const sentences: Array<[string, string]> = [
     'undecided',
     undecidedLossLine(['membership-attribution-unknown'] as MemberLossUndeterminedReason[]),
   ],
-  ['pinned:prompt', pinnedPrompt('Ada Example')],
-  ['pinned:loading', pinnedLoadingText('Ada Example')],
-  ['pinned:status-out', pinnedStatusNote('SUSPENDED', 'out')],
-  ['pinned:status-unverified', pinnedStatusNote('SUSPENDED', 'unverified')],
   ['snapshot:age', snapshotAgeText('3 days ago')],
   ['snapshot:never', snapshotAgeText(null)],
 ];

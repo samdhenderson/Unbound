@@ -1,15 +1,21 @@
 /**
  * @module sidepanel/components/qualification/RuleUserReport
- * @description One rule × one user: the qualification headline, then the evidence for it. The
- * evidence is the rule's status when inactive, how the rule excludes the user when it does,
- * the clause ledger, and one row per target group saying whether the user already holds it.
+ * @description One rule × one user: the clause ledger, whose chip says whether the condition
+ * matches, with a badge for each fact the condition cannot carry (the rule is inactive, the user
+ * is excluded, the rule has no condition), then one row per target group saying whether the user
+ * already holds it.
  *
  * @remarks
- * - The ledger's own chip is the condition line of evidence; the headline above it is the
- *   qualification. They legitimately differ, for a condition that matches under an exclusion
- *   or on an inactive rule, and neither is rewritten to agree with the other
- *   (`docs/claims.md`).
- * - `compact` folds the ledger into a disclosure, for a list of these inside a group report.
+ * - The ledger's chip and the badges beside it are the verdict. They legitimately differ, for a
+ *   condition that matches under an exclusion or on an inactive rule, and neither is rewritten to
+ *   agree with the other (`docs/claims.md`). `checkQualifiers` decides the badges from the typed
+ *   verdict.
+ * - `compact` folds the ledger into a disclosure, for a list of these inside a group report, so
+ *   the qualification headline leads instead: what the condition says, then each fact beside it
+ *   (`compactPresentation`). An exclusion shows its route in the headline's place.
+ * - The verdict sits in one slot everywhere: the right end of the first line.
+ * - `draft` is the builder's check of a condition being written: the rule's status is not part
+ *   of the answer, the user's status scope is, and no target rows are listed.
  *
  * @see docs/claims.md
  */
@@ -28,8 +34,14 @@ import {
   type GroupNameResolver,
 } from '../shared';
 import MissingGroupChip from '../rules/MissingGroupChip';
-import { ruleStatusBadge } from '../../../shared/ruleUtils';
-import { exclusionSentence, headlinePresentation, undeterminedSentence } from './qualificationText';
+import QualificationBadge from './QualificationBadge';
+import {
+  checkQualifiers,
+  compactPresentation,
+  qualifierPresentation,
+  type CheckQualifier,
+  type QualifierContext,
+} from './qualificationText';
 
 /** Props for {@link RuleUserReport}. */
 export interface RuleUserReportProps {
@@ -40,8 +52,10 @@ export interface RuleUserReportProps {
   groupContext: RuleGroupContext;
   /** Names target and clause group ids the context cannot. */
   resolveGroupName?: GroupNameResolver;
-  /** Fold the ledger behind a disclosure and lead with the rule's name. */
+  /** Fold the ledger behind a disclosure and lead with the rule's name and headline. */
   compact?: boolean;
+  /** The builder's draft check. See the module remarks. */
+  draft?: QualifierContext['draft'];
 }
 
 /** One target group and whether the subject holds it today. */
@@ -65,47 +79,14 @@ const TargetRow: React.FC<{ target: TargetGroupFact; resolveGroupName?: GroupNam
   </li>
 );
 
-/** The headline mark, its sentence, and the rule-level facts beneath it. */
-const Headline: React.FC<{ verdict: RuleUserVerdict }> = ({ verdict }) => {
-  const headline = headlinePresentation(verdict.headline);
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={headline.variant}>{headline.label}</Badge>
-        {!verdict.active && verdict.headline !== 'inactive-would-match' && (
-          <Badge
-            variant="warning"
-            title="The rule is not active, so its verdict places nobody today."
-          >
-            {ruleStatusBadge(verdict.status).text}
-          </Badge>
-        )}
-      </div>
-      <p className="text-sm text-neutral-700">
-        {headline.sentence}
-        {verdict.undeterminedReason && ` ${undeterminedSentence(verdict.undeterminedReason)}`}
-      </p>
-      {verdict.exclusion !== 'none' && (
-        <p className="text-xs text-neutral-600">{exclusionSentence(verdict.exclusion)}</p>
-      )}
-    </div>
-  );
-};
-
-/** The ledger, or the stated absence of a condition to explain. */
-const Evidence: React.FC<
-  Pick<RuleUserReportProps, 'verdict' | 'user' | 'groupContext' | 'resolveGroupName'>
-> = ({ verdict, user, groupContext, resolveGroupName }) =>
-  verdict.expression === '' ? (
-    <p className="text-xs text-neutral-600">This rule has no condition expression to explain.</p>
-  ) : (
-    <ClauseLedger
-      expression={verdict.expression}
-      user={user}
-      groupContext={groupContext}
-      resolveGroupName={resolveGroupName}
-    />
-  );
+/** One badge per qualifier. */
+const QualifierBadges: React.FC<{ marks: readonly CheckQualifier[] }> = ({ marks }) => (
+  <>
+    {marks.map((mark) => (
+      <QualificationBadge key={mark.kind} mark={qualifierPresentation(mark)} />
+    ))}
+  </>
+);
 
 /** One rule's qualification verdict for one user, with its evidence. */
 const RuleUserReport: React.FC<RuleUserReportProps> = ({
@@ -114,8 +95,12 @@ const RuleUserReport: React.FC<RuleUserReportProps> = ({
   groupContext,
   resolveGroupName,
   compact = false,
+  draft,
 }) => {
-  const targets = verdict.targets.length > 0 && (
+  const marks = checkQualifiers(verdict, { draft });
+  const hasCondition = verdict.expression !== '';
+
+  const targets = !draft && verdict.targets.length > 0 && (
     <div>
       <p className="text-xs font-medium text-neutral-600">Then add to groups</p>
       <ul className="mt-1 divide-y divide-neutral-100">
@@ -132,22 +117,32 @@ const RuleUserReport: React.FC<RuleUserReportProps> = ({
         className="rounded-md border border-neutral-200 bg-white p-(--sp-card)"
         aria-label={verdict.ruleName}
       >
-        <p className="text-sm font-semibold break-words text-neutral-900" title={verdict.ruleName}>
-          {verdict.ruleName}
-        </p>
-        <div className="mt-2">
-          <Headline verdict={verdict} />
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p
+            className="min-w-32 flex-1 text-sm font-semibold break-words text-neutral-900"
+            title={verdict.ruleName}
+          >
+            {verdict.ruleName}
+          </p>
+          {/* Reversed, so the headline is first from the right and qualifiers wrap beneath it. */}
+          <div className="ml-auto flex flex-row-reverse flex-wrap items-center gap-(--sp-inline)">
+            {compactPresentation(verdict).map((mark) => (
+              <QualificationBadge key={mark.label} mark={mark} />
+            ))}
+          </div>
         </div>
-        <div className="mt-2">
-          <CollapsibleSection title="Condition" defaultOpen={false}>
-            <Evidence
-              verdict={verdict}
-              user={user}
-              groupContext={groupContext}
-              resolveGroupName={resolveGroupName}
-            />
-          </CollapsibleSection>
-        </div>
+        {hasCondition && (
+          <div className="mt-2">
+            <CollapsibleSection title="Condition" defaultOpen={false}>
+              <ClauseLedger
+                expression={verdict.expression}
+                user={user}
+                groupContext={groupContext}
+                resolveGroupName={resolveGroupName}
+              />
+            </CollapsibleSection>
+          </div>
+        )}
         {targets && <div className="mt-2">{targets}</div>}
       </article>
     );
@@ -155,13 +150,19 @@ const RuleUserReport: React.FC<RuleUserReportProps> = ({
 
   return (
     <div className="space-y-4">
-      <Headline verdict={verdict} />
-      <Evidence
-        verdict={verdict}
-        user={user}
-        groupContext={groupContext}
-        resolveGroupName={resolveGroupName}
-      />
+      {hasCondition ? (
+        <ClauseLedger
+          expression={verdict.expression}
+          user={user}
+          groupContext={groupContext}
+          resolveGroupName={resolveGroupName}
+          badges={marks.length > 0 ? <QualifierBadges marks={marks} /> : undefined}
+        />
+      ) : (
+        <div className="flex flex-row-reverse flex-wrap items-center gap-(--sp-inline)">
+          <QualifierBadges marks={marks} />
+        </div>
+      )}
       {targets}
     </div>
   );

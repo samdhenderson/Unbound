@@ -308,13 +308,14 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
       >
         {/* Between the strip and the tabs: the panes are conditionally rendered,
             so a pane-local mount would die on a tab switch. */}
-        {userCheck.subject.status !== 'idle' && (
+        {userCheck.chosen && userCheck.openPicker && (
           <GroupUserCheckSection
+            chosen={userCheck.chosen}
             subject={userCheck.subject}
             check={userCheck.check}
-            groupName={group.name}
             resolveGroupName={resolveRuleGroupName}
-            onClear={userCheck.clear}
+            onChoose={userCheck.openPicker}
+            onCheck={userCheck.read}
             onRetry={userCheck.retry}
           />
         )}

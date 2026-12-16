@@ -36,8 +36,8 @@ const meta = {
           'is no Delete and no Edit condition because neither has a live handler, and no ' +
           '*Edit groups*: its object is the target-groups card, so it lives in that card’s ' +
           'header (`RuleTargetsEditor`).\n\n' +
-          '*Check user* is read-only too, so it sits in the row — but it fetches a subject ' +
-          '(two requests), so it is never `primary` and names its cost in its tooltip. With no ' +
+          '*Check user* is read-only too, so it sits in the row. It opens the user picker; the ' +
+          'section’s **Check** fetches the user and carries the cost, so this is never `primary` and its tooltip says what gets answered. With no ' +
           'Okta tab it is omitted, never disabled.',
       },
     },
@@ -119,12 +119,14 @@ export const TierWithoutAddTargetGroup: Story = {
   },
 };
 
-/** *Check user* is in the row, not `primary`, and states its cost. */
+/** *Check user* is in the row, not `primary`, and says what it answers. */
 export const CheckAUserInTheRow: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const check = canvas.getByRole('button', { name: 'Check user' });
-    await expect(check).toHaveAttribute('title', expect.stringMatching(/two requests/));
+    // Says what gets answered; the cost rides on the section's Check, which this only leads to.
+    await expect(check).toHaveAttribute('title', expect.stringMatching(/would add them/));
+    await expect(check.getAttribute('title')).not.toMatch(/request|walk/);
     await userEvent.click(check);
     await expect(args.onCheckUser).toHaveBeenCalledTimes(1);
   },

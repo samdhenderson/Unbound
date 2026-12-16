@@ -85,7 +85,7 @@ describe('RuleDetailView — arriving on a verb', () => {
     const onArrivalSpent = vi.fn();
     render(view({ arrival: { verb: 'check-user', userId: subjectUser.id }, onArrivalSpent }));
 
-    expect(await screen.findByText('Qualifies')).toBeInTheDocument();
+    expect(await screen.findByText('Rule matches this user')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Check user' })).toBeInTheDocument();
     expect(api.loadQualificationSubject).toHaveBeenCalledTimes(1);
     expect(api.loadQualificationSubject).toHaveBeenCalledWith(subjectUser.id);

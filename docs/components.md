@@ -36,6 +36,16 @@ string (`Button.tsx` is the model).
   Tailwind classes only.
 - `Input` and `Select` share one height scale (sm 30px, md 38px, lg 46px, default `md`), so pass the same
   `size` to both in a row. `Select` draws the registry `chevron-down` itself, so never style its caret.
+  That scale is not `Button`'s: an `sm` `Input` is 30px beside an `sm` `Button`'s 36px. A field that
+  sits beside a button in one row and opens a picker is a `PickerField`, which takes `Button`'s heights
+  from `controlHeight.ts`.
+- `Button`'s `sublabel` is a small second line under the label, such as the counts a read
+  spends (`costPhrase`, "1 request + 1 walk"). A two-line button holds its size's fixed height,
+  border included, and takes the label's colour so it keeps the label's contrast. The line caps
+  at 128px and truncates. `xs` cannot take one. With a `title` the line is decorative: the title
+  is the accessible description and states it in full (`costSentence`), and the name stays the
+  label ("Check"). Without one the line is part of the name. While `loading` a two-line button
+  keeps its width and its focus (`aria-disabled`, `aria-busy`, click suppressed).
 - Status names use the shared `StatusType` (`success | warning | danger | info`), never `error`.
 - **`Button`'s `ghost` and `link` are different kinds of quiet.** `ghost` is still a box that keeps its
   horizontal padding, for a toggle or disclosure trigger. `link` drops horizontal padding and underlines
@@ -64,6 +74,9 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
   is a truncating `<code>` plus a ghost icon button, for one identifier in a line of metadata.
   `CopyIconButton` is that icon button alone, for an id the surface (the place on screen) already shows another way.
 - `ClauseLedger` renders the tree from `explainRuleExpression` with its `&&`/`||` structure intact.
+  Its **Raw expression** `Switch` sits on the root's line, beside the connective or "Condition", and
+  the line stays in the raw view. `badges` sets a caller's qualifying marks left of the verdict chip,
+  wrapping beneath it.
 
 ### `BrandMark` and `KeyMark`
 
@@ -127,7 +140,10 @@ Inside `components/shared` a raw element is acceptable only where the semantics 
 `FilterToggle` is a raw `<button>` because its active wash maps onto no variant and `Button` emits
 `aria-expanded` but no `aria-pressed` ([component-primitives.md](./component-primitives.md#the-filter-row)).
 `ChoiceCard`, `DisclosureRow`, `ProportionRow`, `LegendItem` and a selectable `SpreadBar` segment are raw
-`<button>`s for the same kind of reason: each is a shape no `Button` variant draws.
+`<button>`s for the same kind of reason: each is a shape no `Button` variant draws. So are
+`PickerField` (a field that opens a picker dialog, `aria-haspopup="dialog"`) and `Switch`
+(`role="switch"` with `aria-checked`, a view setting such as the clause ledger's **Raw expression**;
+a filter toggle stays a `FilterPill`).
 `MenuItemRow` (`<div role="menuitem">` or `menuitemcheckbox`) and `PopoverOptionRow`
 (`<div role="option">`) are not buttons: a menu line needs `aria-checked` and a disabled item that stays
 visible and named, and a combobox (a text field with a pop-up list of options) option must not be interactive, because focus stays in the field

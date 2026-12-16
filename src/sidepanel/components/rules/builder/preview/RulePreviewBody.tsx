@@ -2,7 +2,7 @@
  * @module sidepanel/components/rules/builder/preview/RulePreviewBody
  * @description The body of the builder's "Who this catches" section, as a pure render of
  * {@link BuilderPreviewView}: every state the preview can be in, then the one-hop impact and
- * the pinned test user.
+ * the test user.
  *
  * @remarks
  * - Gated idle: `armed`, `needs-scope` (with its group picker) and `stale-attributes` (with
@@ -44,7 +44,7 @@ export interface RulePreviewBodyProps {
   view: BuilderPreviewView;
   /** The one-hop impact on the target groups. */
   impact: PreviewImpactModel;
-  /** The user open in the Okta tab; `null` omits the block. */
+  /** The test user; `null` (no Okta tab) omits the block. */
   pinned: PinnedUserView;
   /** Run the armed preview, or retry a failed one. */
   onRun: () => void;
@@ -58,8 +58,12 @@ export interface RulePreviewBodyProps {
   onClearScope: () => void;
   /** Stop whatever is running. */
   onCancel: () => void;
-  /** Load the pinned user. */
-  onCheckPinned: () => void;
+  /** Open the test user's picker. */
+  onChoosePinned: () => void;
+  /** Read the chosen test user. Absent omits Check. */
+  onCheckPinned?: () => void;
+  /** Read a failed test user again. */
+  onRetryPinned?: () => void;
   /** Names group ids throughout. */
   resolveGroupName?: GroupNameResolver;
   /** The impact block's full app list: its offer, progress or completion. */
@@ -70,7 +74,16 @@ export interface RulePreviewBodyProps {
 
 /** The state-dependent half: offers, progress, failure, or the outcome. */
 const PreviewState: React.FC<
-  Omit<RulePreviewBodyProps, 'impact' | 'pinned' | 'onCheckPinned' | 'appsRead' | 'onReadApps'>
+  Omit<
+    RulePreviewBodyProps,
+    | 'impact'
+    | 'pinned'
+    | 'onChoosePinned'
+    | 'onCheckPinned'
+    | 'onRetryPinned'
+    | 'appsRead'
+    | 'onReadApps'
+  >
 > = ({
   view,
   onRun,
@@ -186,7 +199,9 @@ const PreviewState: React.FC<
 const RulePreviewBody: React.FC<RulePreviewBodyProps> = ({
   impact,
   pinned,
+  onChoosePinned,
   onCheckPinned,
+  onRetryPinned,
   appsRead,
   onReadApps,
   ...state
@@ -206,10 +221,12 @@ const RulePreviewBody: React.FC<RulePreviewBodyProps> = ({
     )}
     {pinned && (
       <div className="space-y-1">
-        <Eyebrow as="h3">The user open in Okta</Eyebrow>
+        <Eyebrow as="h3">Test against</Eyebrow>
         <PinnedUserCheck
           view={pinned}
+          onChoose={onChoosePinned}
           onCheck={onCheckPinned}
+          onRetry={onRetryPinned}
           resolveGroupName={state.resolveGroupName}
         />
       </div>
