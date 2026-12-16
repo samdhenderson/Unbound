@@ -60,14 +60,18 @@ export function toGroupSummary(group: RawOktaGroup): GroupSummary {
   let directory: GroupSummary['directory'];
 
   if (group.type === 'APP_GROUP') {
-    if (group._links?.apps?.href) {
-      const appIdMatch = group._links.apps.href.match(/\/apps\/([^/]+)/);
+    // These keys ride a passthrough schema, so their types are checked here.
+    const href: unknown = group._links?.apps?.href;
+    if (typeof href === 'string') {
+      const appIdMatch = href.match(/\/apps\/([^/]+)/);
       if (appIdMatch) sourceAppId = appIdMatch[1];
     }
-    if (group.source) {
-      sourceAppId = group.source.id;
-      if (group.source.name && group.source.name !== group.source.id) {
-        sourceAppName = group.source.name;
+    const source: unknown = group.source;
+    if (typeof source === 'object' && source !== null) {
+      const { id, name } = source as { id?: unknown; name?: unknown };
+      if (typeof id === 'string' && id !== '') {
+        sourceAppId = id;
+        if (typeof name === 'string' && name !== '' && name !== id) sourceAppName = name;
       }
     }
     directory = readGroupDirectoryProfile(group.profile);

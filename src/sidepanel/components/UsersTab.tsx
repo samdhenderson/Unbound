@@ -176,6 +176,7 @@ const UsersTab: React.FC<UsersTabProps> = ({
         membershipCount={memberships?.length}
         isLoadingMemberships={isLoadingMemberships}
         appCount={panes.appCount}
+        profileSources={panes.mastering.profileSources}
         isActive={isActive}
       />
 
