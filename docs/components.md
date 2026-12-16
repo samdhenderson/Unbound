@@ -62,6 +62,8 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
 - `FactList` is the one label-and-value list: a `dl` of `Fact label="…"` children, `layout` `rows`
   (label beside value, the default, right for one fact alone) or `tiles` (label over value, wrapping).
   Leave out a fact Okta did not report rather than stating a stand-in.
+- `ReasonMark` is a short word or `Badge` that carries its cause (`Not stated`, `Cancelled`): a
+  focusable mark, the reason in a tooltip and read once as its description. Never a `title`.
 - `TimestampFacts` states an entity's Okta dates in a rung body as `FactList` tiles (with how long ago
   when `recency` is set), since the page header states none; a date Okta did not report is left out.
 - Controls with their own shape: `ChoiceCard` (one of a few exclusive choices, as a card with a radio

@@ -156,3 +156,16 @@ export const CompactPanel: Story = {
   },
   parameters: { viewport: { value: 'sidepanelCompact' } },
 };
+
+/** Nested under a row that already names it: the summary and the tree, no eyebrow or switch. */
+export const TreeOnly: Story = {
+  args: {
+    expression: 'user.department == "Engineering" && user.title != "Intern"',
+    groupContext: groups,
+    compact: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
+  },
+};

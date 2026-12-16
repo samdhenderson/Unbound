@@ -60,6 +60,11 @@ export interface ClauseLedgerProps {
    * caller knows that the condition cannot (the rule is inactive, the user is excluded).
    */
   badges?: React.ReactNode;
+  /**
+   * Drop the connective eyebrow and the Raw expression switch: the tree alone, for a ledger
+   * nested under a row that already names what it explains.
+   */
+  compact?: boolean;
 }
 
 /** Whole-expression verdict → its chip label and token classes. */
@@ -144,6 +149,7 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
   resolveGroupName,
   defaultShowRaw,
   badges,
+  compact = false,
 }) => {
   const {
     explanation,
@@ -165,12 +171,14 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
       <LedgerSummary summary={explanation.summary} badges={badges} />
 
       {/* One line, in both views, so the switch keeps its place and its focus. */}
-      <div className="flex items-center justify-between gap-2">
-        <Eyebrow>{rootLabel}</Eyebrow>
-        <Switch label="Raw expression" checked={showRaw} onChange={toggleRaw} />
-      </div>
+      {!compact && (
+        <div className="flex items-center justify-between gap-2">
+          <Eyebrow>{rootLabel}</Eyebrow>
+          <Switch label="Raw expression" checked={showRaw} onChange={toggleRaw} />
+        </div>
+      )}
 
-      {showRaw ? (
+      {showRaw && !compact ? (
         <RawExpressionWell
           expression={expression}
           result={explanation.summary.result}

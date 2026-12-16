@@ -151,8 +151,8 @@ default status set never narrows the population.
   read as unset ([ADR-0004](./adr/0004-absent-attribute-is-null.md)).
 - **Reuse.** One walk per group per builder session. A held scope is re-decided on every settled
   edit at no request cost, marked `stale` while the debounce is pending.
-- **Counts are the group's.** Org totals are withheld
-  (`ORG_TOTALS_WITHHELD_TEXT`). A target's joiners are stated only when its whole roster is held,
+- **Counts are the group's.** The group band names the group and its member count once, and no
+  org total is shown. A target's joiners are stated only when its whole roster is held,
   otherwise `members-not-read`. Leavers withhold as `rule-credit-not-read`, because the walk does
   not read which rule added each member.
 - **Lifetime.** React state only: never `entityCache`, IndexedDB, `chrome.storage` or a log
@@ -166,10 +166,35 @@ run in flight, a finished preview for the current text, a held group scope, then
 `RulePreviewBody` renders it as one `PreviewOutcome`. `defaultStatusScope` is verified, so the rows below **matches** are not
 withheld as `status-scope-unverified`.
 
-- **"Would leave" is withheld** until `conditionEditRemovesNonMatching` is verified, Okta credits
-  the membership to this rule, and no other active rule on the group matches them.
+- **Layout.** Two cards. **Who this catches** has fixed slots, so a state fills them and the
+  card keeps its shape: the read button on the header, the scope pills (**Org-wide**, **Within
+  a group**), the group band, the answer (one number of would-be members), one row per target
+  group, and **Breakdown**, folded, with the arithmetic on its line. **On the target groups**
+  follows. `previewPresentation` decides the pills and the button for each state.
+- **The read button** is **Preview** before a read, **Re-read** after (the same read again,
+  through the same scheduler path), **Retry** after a failure, each with its cost as its second
+  line and the full sentence as its description; **Cancel** while reading. A state that cannot
+  read keeps the button, stood down with `unavailableReason`, its reason on hover and focus.
+  The button holds one width and height in every state. A scope pill that cannot be chosen
+  stands down the same way. Over a held group, **Org-wide** offers **Preview** for the org when
+  a search bounds the text.
+- **One signal per fact.** A failure shows in the answer's slot as a danger mark with its typed
+  reason, and **Retry** is in the header only. A stopped walk is one badge in the band.
+- **Withheld in place.** A value that cannot be stated is a short word in its slot (`Not
+stated`, `Not predicted`), its reason on the shared `ReasonMark`: a focusable mark with the
+  reason in a tooltip and as its description. A withheld answer drops the unit. A target row
+  reads `+N` joins and `−N` leaves in two fixed columns, and the whole row expands to the
+  people, each with **Why**. A truncated list says "3 of 45". Under the slot, a thin bar and
+  its count ("1 / 3") track a read; the words go to one live region.
+- **Who would leave.** Leavers read zero when `conditionEditRemovesNonMatching` says Okta keeps
+  members, and `Not predicted` otherwise until it is verified as removal on reactivation. Then
+  a member Okta does not credit to this rule, or one another active rule on the group may
+  match, is counted on the row as `Cannot be determined`.
 - **Impact and the test user.** The one-hop impact comes from the org snapshot, and its app
-  list covers only Group Push apps, the only apps the snapshot walks assignments for. The test
+  row is labelled **Group Push apps**: the only apps the snapshot walks assignments for. The
+  **Other feeding rules** label carries the one-hop limit as its reason, and the snapshot's age
+  in the card header says when it was taken. **Read all apps** reads every app assigned each
+  target group, its cost in the button in the card header. The test
   user is any user the admin picks, the one open in the Okta tab by default. Picking reads
   nothing; **Check** reads them and carries its cost inside the button. The answer is the rule
   page's own `RuleUserReport` over the draft, without the rule's status and with the user's

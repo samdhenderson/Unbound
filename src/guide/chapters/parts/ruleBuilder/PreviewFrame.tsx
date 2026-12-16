@@ -6,9 +6,8 @@
  */
 import React, { useState } from 'react';
 import { Marker } from '../../../shell/Callout';
-import { DetailSection, FilterPill } from '../../../../sidepanel/components/shared';
+import { FilterPill } from '../../../../sidepanel/components/shared';
 import RulePreviewBody from '../../../../sidepanel/components/rules/builder/preview/RulePreviewBody';
-import { SECTION_DESCRIPTION } from '../../../../sidepanel/components/rules/builder/preview/previewCopy';
 import {
   GITHUB_EXPRESSION,
   githubImpact,
@@ -43,21 +42,19 @@ export const PreviewFrame: React.FC = () => {
     <div className="flex flex-col gap-(--sp-rung)">
       <PersonPicker person={person} onPick={setPerson} />
       <Marker n={1}>
-        <DetailSection title="Who this would catch" description={SECTION_DESCRIPTION}>
-          <RulePreviewBody
-            view={scopeView}
-            impact={githubImpact}
-            pinned={pinnedVerdict(person, GITHUB_EXPRESSION)}
-            onRun={noop}
-            onPickScope={noop}
-            onWalkScope={noop}
-            onClearScope={noop}
-            onCancel={noop}
-            onChoosePinned={noop}
-            onCheckPinned={noop}
-            resolveGroupName={nameGroup}
-          />
-        </DetailSection>
+        <RulePreviewBody
+          view={scopeView}
+          impact={githubImpact}
+          pinned={pinnedVerdict(person, GITHUB_EXPRESSION)}
+          onRun={noop}
+          onPickScope={noop}
+          onWalkScope={noop}
+          onClearScope={noop}
+          onCancel={noop}
+          onChoosePinned={noop}
+          onCheckPinned={noop}
+          resolveGroupName={nameGroup}
+        />
       </Marker>
     </div>
   );

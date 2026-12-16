@@ -8,7 +8,7 @@ import {
   outcomeVerified,
 } from './previewFixtures';
 
-/** From matches to would-be members, every row stated or withheld with its reason. */
+/** The folded breakdown: from users checked to would-be members. */
 const meta = {
   title: 'Components/App screens/Rules/PreviewStepDown',
   component: PreviewStepDown,
@@ -18,10 +18,10 @@ const meta = {
     docs: {
       description: {
         component:
-          'The preview’s step-down: matches, minus not in status scope, minus excluded, ' +
-          'equals would be members. A row without an answer names why in place of the number. ' +
-          'The user-type row is information, never subtracted. The opening line states what ' +
-          'was checked, and for a partial read exactly how far it got.',
+          'The answer’s breakdown, folded by default with the arithmetic on its line: users ' +
+          'checked, matches, minus not in status scope, minus excluded, equals would be ' +
+          'members. A row without an answer carries a withheld mark with its reason. The ' +
+          'user-type row sits below the sum with no sign: information, never subtracted.',
       },
     },
   },

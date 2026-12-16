@@ -194,16 +194,16 @@ export const LintScene: React.FC = () => (
 export const PreviewScene: React.FC = () => (
   <Scene
     title="Preview"
-    intro="Who this would catch sits under the condition. Preview runs a user search that returns everyone the condition could match, and the panel's own evaluator decides each one. A condition no search can bound gets Preview within a group instead: pick a group, and the panel reads its members, holds them in memory only, and drops them when you leave. Every count is then a count of that group, and totals for the whole org are not stated. Both say what they will spend before you press. This is a finished walk of Engineering against the GitHub rule."
+    intro="Who this catches sits under the condition. Preview runs a user search that returns everyone the condition could match, and the panel's own evaluator decides each one. A condition no search can bound gets Preview within a group instead: pick a group, and the panel reads its members, holds them in memory only, and drops them when you leave. Every count is then a count of that group, and totals for the whole org are not stated. Both say what they will spend before you press. This is a finished walk of Engineering against the GitHub rule."
     legend={[
       {
         text: `Every count is exact, or withheld with its reason; nothing is estimated. ${MATCH_LINE} Who would join needs the target group's members, which Preview reads and a group walk reads only for the group it walked.`,
       },
       {
-        text: "Under the counts: the apps that push this group and the other rules that target it, one hop out, from the org snapshot. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it starts on the user open in your Okta tab, you can pick anyone else, and nothing is read until you press Check.",
+        text: "Each target group gets one row: who would join and who would leave, and the people behind them. Breakdown holds the arithmetic. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it starts on the user open in your Okta tab, you can pick anyone else, and nothing is read until you press Check. The card below lists the apps that push each target group and the other rules that feed it, from the org snapshot.",
       },
     ]}
-    outro="A finished Preview answers for the text it read and is dropped on the next edit; a held group is decided again on every edit, at no cost, while it holds every attribute the edit reads. Who would leave is withheld unless three things hold: what Okta does with people who stop matching has been checked, Okta credits their membership to this rule, and no other active rule on the group matches them."
+    outro="A finished Preview answers for the text it read and is dropped on the next edit; a held group is decided again on every edit, at no cost, while it holds every attribute the edit reads. Who would leave is withheld until what Okta does with people who stop matching has been checked."
   >
     <PreviewFrame />
   </Scene>

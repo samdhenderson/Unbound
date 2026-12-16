@@ -24,9 +24,16 @@ export const FAKE_GROUP = '00gFAKE0000000000001';
 /** A second group the condition does not name. */
 export const FAKE_OTHER_GROUP = '00gFAKE0000000000002';
 
+/** A target group with a long name, for the narrow layout. */
+export const FAKE_LONG_GROUP = '00gFAKE0000000000005';
+
 /** Names for the fake group ids. */
 export const fakeGroupName = (id: string): string | undefined =>
-  ({ [FAKE_GROUP]: 'Engineering – All', [FAKE_OTHER_GROUP]: 'Contractors' })[id];
+  ({
+    [FAKE_GROUP]: 'Engineering – All',
+    [FAKE_OTHER_GROUP]: 'Contractors',
+    [FAKE_LONG_GROUP]: 'Engineering – Platform Infrastructure – EMEA Contractors and Vendors',
+  })[id];
 
 /** The draft condition the fixtures were decided against. */
 export const FAKE_EXPRESSION = 'user.department == "Engineering"';
@@ -252,6 +259,40 @@ export const fakeImpact: PreviewImpact = {
     },
   ],
   snapshotAt: Date.parse('2026-10-02T09:00:00.000Z'),
+};
+
+/**
+ * Two target groups, one with a long name: joiners stated, leavers not predicted, and the
+ * long-named group's joiners withheld (its members were not read).
+ */
+export const outcomeTwoTargets: PreviewOutcome = {
+  ...outcomeVerified,
+  targets: [
+    { ...verifiedTarget, lose: { state: 'withheld', reason: 'removal-unverified' } },
+    {
+      groupId: FAKE_LONG_GROUP,
+      wouldBe: verifiedTarget.wouldBe,
+      gain: { state: 'withheld', reason: 'members-not-read' },
+      lose: { state: 'withheld', reason: 'removal-unverified' },
+    },
+  ],
+  changed: {
+    sample: changes.filter((change) => change.change === 'join').slice(0, 3),
+    total: { state: 'withheld', reason: 'removal-unverified' },
+  },
+};
+
+/** The impact block for {@link outcomeTwoTargets}. */
+export const twoTargetImpact: PreviewImpact = {
+  groups: [
+    ...fakeImpact.groups,
+    {
+      groupId: FAKE_LONG_GROUP,
+      pushApps: { state: 'withheld', reason: 'apps-incomplete' },
+      otherRules: { state: 'known', items: [] },
+    },
+  ],
+  snapshotAt: fakeImpact.snapshotAt,
 };
 
 /** No impact block (a new rule with no targets). */

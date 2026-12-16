@@ -1,8 +1,8 @@
 /**
  * @module sidepanel/components/rules/builder/preview/RulePreviewSection
- * @description The builder rung's "Who this catches" section: the preview of the condition
- * in the editor, read from Okta and decided by the rule evaluator, before anything is
- * written.
+ * @description The builder rung's preview of the condition in the editor ("Who this catches"
+ * and "On the target groups"): read from Okta and decided by the rule evaluator, before
+ * anything is written.
  *
  * @remarks
  * - A container: {@link useBuilderPreview} owns the preview and the group scope,
@@ -14,14 +14,13 @@
  */
 import React, { useEffect, useMemo } from 'react';
 import { useOktaApi } from '../../../../hooks/useOktaApi';
-import { DetailSection, type GroupNameResolver } from '../../../shared';
+import type { GroupNameResolver } from '../../../shared';
 import type { FormattedRule, UserInfo } from '../../../../../shared/types';
 import { useBuilderPreview } from './useBuilderPreview';
 import { usePreviewImpact } from './usePreviewImpact';
 import { withAssignedApps } from './impactModel';
 import { usePreviewAppsRead } from './usePreviewAppsRead';
 import { usePinnedUserCheck } from './usePinnedUserCheck';
-import { SECTION_DESCRIPTION } from './previewCopy';
 import RulePreviewBody from './RulePreviewBody';
 import UserPickerModal from '../../../qualification/UserPickerModal';
 import type { PreviewSummary } from '../../../../selection/verbs/ruleConditionOutcome';
@@ -104,7 +103,7 @@ const RulePreviewSection: React.FC<RulePreviewSectionProps> = ({
   const pinned = usePinnedUserCheck({ pageUser, targetTabId, source, rule, isActive });
 
   return (
-    <DetailSection title="Who this catches" description={SECTION_DESCRIPTION}>
+    <>
       <RulePreviewBody
         view={preview.view}
         impact={impact}
@@ -123,7 +122,7 @@ const RulePreviewSection: React.FC<RulePreviewSectionProps> = ({
         resolveGroupName={resolveGroupName}
       />
       <UserPickerModal picker={pinned.picker} title="Test against" />
-    </DetailSection>
+    </>
   );
 };
 

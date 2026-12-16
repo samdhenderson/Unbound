@@ -1000,13 +1000,13 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Rule preview: who would leave
 
 **Status:** Withheld
-**Where:** Rules tab, rule builder, preview tiles
+**Where:** Rules tab, rule builder, preview target rows
 
 - Would state how many current members a changed condition removes.
 
 **Gaps**
 
-- The "Would leave" tile is withheld while `conditionEditRemovesNonMatching` is pending; the tile states why instead of a number.
+- Leavers read `Not predicted` while `conditionEditRemovesNonMatching` is pending; zero once it says Okta keeps members.
 
 **Code:** `src/sidepanel/components/rules/builder/preview/previewCopy.ts`, `src/shared/rules/ruleConditionFacts.ts`
 
