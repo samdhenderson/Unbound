@@ -225,6 +225,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 - Change profile attributes and save them after a confirm.
 - Take the change back from History.
 - See who checks the user's password, and why a sign-in name is locked.
+- See which fields an outside source owns before pressing Edit.
 
 **Code:** `src/sidepanel/components/users/UserProfilePane.tsx`, `src/sidepanel/components/users/ProfileSaveModal.tsx`
 

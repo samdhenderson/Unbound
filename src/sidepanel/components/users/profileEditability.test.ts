@@ -117,6 +117,7 @@ describe('attributeEditability', () => {
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
         expect(verdict.explanation).toBe('Locked · profile source not loaded');
+        expect(verdict.missing).toBe('profile-sources');
       }
     });
 
@@ -237,6 +238,7 @@ describe('attributeEditability', () => {
         explanation: 'Password imported as a hash',
       });
       expect(verdict).not.toHaveProperty('source');
+      expect(verdict).not.toHaveProperty('missing');
     });
 
     it('locks login for any provider it does not recognize', () => {
@@ -248,7 +250,11 @@ describe('attributeEditability', () => {
     it('locks login when the user carries no credentials at all — absence is not confirmation', () => {
       const verdict = attributeEditability(login(), makeUser());
 
-      expect(verdict).toMatchObject({ editable: false, reason: 'account-mastered' });
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        missing: 'password-provider',
+      });
     });
 
     it('still applies the ordinary gates to an OKTA-provider login', () => {

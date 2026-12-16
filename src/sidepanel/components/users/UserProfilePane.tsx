@@ -49,6 +49,7 @@ import UserProfilePaneHeader, {
 } from './UserProfilePaneHeader';
 import ProfileDisplayEditor from './ProfileDisplayEditor';
 import type { AttributeEditCell } from '../../hooks/useProfileEdit';
+import type { LockedEditability } from './profileEditability';
 
 /** Props for {@link UserProfilePane}. */
 export interface UserProfilePaneProps {
@@ -87,6 +88,8 @@ export interface UserProfilePaneProps {
    * renders read-only.
    */
   cells?: Readonly<Record<string, AttributeEditCell>>;
+  /** Attribute Okta name → the ownership lock named in read mode. A cell wins over it. */
+  locks?: Readonly<Record<string, LockedEditability>>;
   /**
    * Who checks this user's password, from `passwordProviderFact`. Absent renders no row: Okta
    * reported no provider type, which is not a claim. Shown in read and edit mode alike.
@@ -111,6 +114,7 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
   isLoading = false,
   edit,
   cells,
+  locks,
   passwordProvider,
 }) => {
   const [filter, setFilter] = useState('');
@@ -282,6 +286,7 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
                 showRuleChips={config.showRuleChips}
                 ruleReads={ruleReads}
                 cells={cells}
+                locks={locks}
               />
             </section>
           ))}

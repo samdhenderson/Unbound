@@ -29,8 +29,10 @@ import type { ProfileEditControls } from '../components/users/UserProfilePaneHea
 import type { AttributeDescriptor } from '../components/users/profileAttributes';
 import {
   attributeEditability,
+  type LockedEditability,
   type ProfileMastering,
 } from '../components/users/profileEditability';
+import { readModeLocks } from '../components/users/profileReadLocks';
 import type { RuleInventoryState } from '../../shared/membership/blastRadiusTypes';
 import type { GroupMembership, OktaUser } from '../../shared/types';
 import { getUndoHistory } from '../../shared/undoManager';
@@ -53,6 +55,8 @@ export interface UserProfileEditing {
   controls: ProfileEditControls;
   /** Attribute Okta name → its edit cell. Empty outside edit mode. */
   cells: Readonly<Record<string, AttributeEditCell>>;
+  /** Attribute Okta name → the ownership lock read mode names. Empty in edit mode. */
+  locks: Readonly<Record<string, LockedEditability>>;
   /**
    * The save confirmation's props, less `userName`. The panel already holds the
    * user, and deriving the name there is what stops the dialog naming somebody
@@ -124,6 +128,9 @@ async function recordedSave(userId: string): Promise<UndoAction | null> {
   return newest;
 }
 
+/** Shared empty map, so an editing render allocates no locks. */
+const NO_LOCKS: Readonly<Record<string, LockedEditability>> = Object.freeze({});
+
 /** Options for {@link useUsersTabProfileEdit}. */
 export interface UseUsersTabProfileEditOptions {
   /** The tab's selected user; every verb no-ops without one. */
@@ -152,6 +159,11 @@ export interface UseUsersTabProfileEditOptions {
    * mastered for *this* person; absent, every one of them stays locked.
    */
   mastering?: ProfileMastering;
+  /**
+   * Whether the read behind `mastering` has finished, done or failed. Until then read
+   * mode withholds a lock held only for want of it; edit mode stays locked regardless.
+   */
+  sourcesSettled?: boolean;
   /** Tab whose scheduler runs the write. */
   targetTabId: number | undefined;
   /**
@@ -213,6 +225,7 @@ export function useUsersTabProfileEdit({
   memberships,
   rules,
   mastering,
+  sourcesSettled = false,
   targetTabId,
   enabled,
   onUserUpdated,
@@ -246,6 +259,12 @@ export function useUsersTabProfileEdit({
   const canEdit = useMemo(
     () => (user === null ? false : hasEditableAttribute(attributes, user, mastering)),
     [attributes, user, mastering],
+  );
+
+  const { isEditing, verdicts } = edit;
+  const locks = useMemo(
+    () => (isEditing ? NO_LOCKS : readModeLocks(verdicts, sourcesSettled)),
+    [isEditing, verdicts, sourcesSettled],
   );
 
   const runUndo = useCallback(
@@ -362,6 +381,7 @@ export function useUsersTabProfileEdit({
         onSave: edit.requestSave,
       },
       cells: edit.cells,
+      locks,
       save: {
         changes: pendingSave,
         onCancel: edit.dismissSave,
@@ -390,6 +410,7 @@ export function useUsersTabProfileEdit({
       edit.cancel,
       edit.requestSave,
       edit.cells,
+      locks,
       edit.dismissSave,
       edit.isSaving,
       pendingSave,

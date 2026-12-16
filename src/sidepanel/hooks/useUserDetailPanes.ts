@@ -130,6 +130,8 @@ export interface UseUserDetailPanesReturn {
    * conservative direction.
    */
   mastering: ProfileMastering;
+  /** Whether the read behind `mastering` has finished, with data or an error. */
+  masteringSettled: boolean;
 }
 
 /**
@@ -265,5 +267,6 @@ export function useUserDetailPanes({
     updateProfileConfig,
     ruleReads,
     mastering,
+    masteringSettled: masteringApps.data !== null || masteringApps.error !== null,
   };
 }

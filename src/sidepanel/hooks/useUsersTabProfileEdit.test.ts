@@ -23,6 +23,7 @@ import type { DraftChange } from '../components/users/profileDraft';
 import type { UndoOutcome } from './useUndoAction';
 import { getUndoHistory } from '../../shared/undoManager';
 import type { AttributeDescriptor } from '../components/users/profileAttributes';
+import type { AttributeEditability } from '../components/users/profileEditability';
 import type { AlertAction, AlertMessageData } from '../components/shared/AlertMessage';
 import type { OktaUser } from '../../shared/types';
 import type { UndoAction } from '../../shared/undoTypes';
@@ -59,6 +60,7 @@ const editState = {
   hasInvalid: false,
   pendingSave: null as UseProfileEditReturn['pendingSave'],
   draftPatch: {} as Readonly<Record<string, unknown>>,
+  verdicts: new Map() as UseProfileEditReturn['verdicts'],
 };
 
 vi.mock('./useProfileEdit', () => ({
@@ -67,6 +69,7 @@ vi.mock('./useProfileEdit', () => ({
     begin: vi.fn(),
     cancel: vi.fn(),
     cells: {},
+    verdicts: editState.verdicts,
     changes: Array.from({ length: editState.changeCount }, (_, index) =>
       change(`attr${index}`, `Attr ${index}`),
     ),
@@ -173,7 +176,10 @@ interface Published {
 }
 
 /** Render the hook, recording everything it publishes to the tab's banner. */
-function setup(attributes: AttributeDescriptor[] = [writable('department')]) {
+function setup(
+  attributes: AttributeDescriptor[] = [writable('department')],
+  sourcesSettled = false,
+) {
   const published: Published[] = [];
   const lifted: OktaUser[] = [];
   const refreshed: OktaUser[] = [];
@@ -186,6 +192,7 @@ function setup(attributes: AttributeDescriptor[] = [writable('department')]) {
       rules: { status: 'unresolved' },
       targetTabId: 7,
       enabled: true,
+      sourcesSettled,
       onUserUpdated: (next) => lifted.push(next),
       onMembershipsChanged: (next) => refreshed.push(next),
       onResult: (message, action) => published.push({ message, action }),
@@ -209,6 +216,7 @@ beforeEach(() => {
   editState.hasInvalid = false;
   editState.pendingSave = null;
   editState.draftPatch = {};
+  editState.verdicts = new Map();
   mockedHistory.mockResolvedValue({ actions: [], maxSize: 50 });
   getUserRaw.mockResolvedValue(null);
 });
@@ -233,6 +241,50 @@ describe('the Edit affordance', () => {
     // button must not promise a control the cells will not build.
     const { result } = setup([writable('status'), systemField('status')]);
     expect(result.current.controls.canEdit).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Locks named in read mode
+// ---------------------------------------------------------------------------
+
+describe('read-mode locks', () => {
+  const sourceLock = {
+    editable: false,
+    reason: 'externally-mastered',
+    explanation: 'Locked · Workday',
+    source: 'Workday',
+  } as const;
+  const notLoaded = {
+    editable: false,
+    reason: 'externally-mastered',
+    explanation: 'Locked · profile source not loaded',
+    missing: 'profile-sources',
+  } as const;
+
+  beforeEach(() => {
+    editState.verdicts = new Map<string, AttributeEditability>([
+      ['department', sourceLock],
+      ['title', notLoaded],
+      ['created', { editable: false, reason: 'read-only', explanation: 'Read-only.' }],
+      ['nickName', { editable: true, control: 'text', required: false }],
+    ]);
+  });
+
+  it('names only ownership locks, and withholds one held for an unsettled read', () => {
+    const { result } = setup();
+    expect(result.current.locks).toEqual({ department: sourceLock });
+  });
+
+  it('names the not-loaded lock once the read has settled', () => {
+    const { result } = setup(undefined, true);
+    expect(result.current.locks).toEqual({ department: sourceLock, title: notLoaded });
+  });
+
+  it('is empty in edit mode, where the cells carry every verdict', () => {
+    editState.isEditing = true;
+    const { result } = setup(undefined, true);
+    expect(result.current.locks).toEqual({});
   });
 });
 

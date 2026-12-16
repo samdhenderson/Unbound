@@ -109,7 +109,18 @@ export type AttributeEditability =
       readonly explanation: string;
       /** The mastering system, named, when that is why the attribute is locked. */
       readonly source?: string;
+      /** The unread fact that holds the lock, when the lock stands only for want of it. */
+      readonly missing?: LockGap;
     };
+
+/**
+ * Why a lock stands for want of a fact: the user's profile-source apps were not read
+ * completely, or Okta reported no credential provider.
+ */
+export type LockGap = 'profile-sources' | 'password-provider';
+
+/** A verdict that refuses the edit. */
+export type LockedEditability = Extract<AttributeEditability, { editable: false }>;
 
 /**
  * The one `master.type` / `credentials.provider.type` value that means "Okta owns
@@ -250,7 +261,12 @@ function masteringLock(
   const sources = mastering?.profileSources;
   // The walk did not finish, so assume a source reaches this user.
   if (sources === undefined) {
-    return locked('externally-mastered', 'Locked · profile source not loaded');
+    return {
+      editable: false,
+      reason: 'externally-mastered',
+      explanation: 'Locked · profile source not loaded',
+      missing: 'profile-sources',
+    };
   }
 
   // A completed walk that found no profile source: Okta owns the profile.
@@ -326,7 +342,12 @@ export function attributeEditability(
   if (attribute.name === LOGIN_ATTRIBUTE) {
     const provider = user.credentials?.provider?.type;
     if (provider === undefined || provider === '') {
-      return locked('account-mastered', 'Locked · no password source reported');
+      return {
+        editable: false,
+        reason: 'account-mastered',
+        explanation: 'Locked · no password source reported',
+        missing: 'password-provider',
+      };
     }
     if (provider === 'IMPORT') {
       return locked('account-mastered', 'Password imported as a hash');
