@@ -97,6 +97,31 @@ describe('toGroupSummary', () => {
     expect(nameEqualsId.sourceAppName).toBeUndefined();
   });
 
+  it('ignores a source or href that is not the shape Okta documents, without throwing', () => {
+    const malformed = {
+      ...base,
+      type: 'APP_GROUP',
+      _links: { apps: { href: { not: 'a string' } } },
+      source: { id: { not: 'a string' }, name: 42 },
+    } as unknown as RawOktaGroup;
+
+    const summary = toGroupSummary(malformed);
+
+    expect(summary.sourceAppId).toBeUndefined();
+    expect(summary.sourceAppName).toBeUndefined();
+  });
+
+  it('keeps the href id when source is present but carries no usable id', () => {
+    const summary = toGroupSummary({
+      ...base,
+      type: 'APP_GROUP',
+      _links: { apps: { href: '/api/v1/apps/0oaFAKEhref/groups' } },
+      source: 'not-an-object',
+    } as unknown as RawOktaGroup);
+
+    expect(summary.sourceAppId).toBe('0oaFAKEhref');
+  });
+
   it('ignores _links/source for non-APP_GROUP types', () => {
     const s = toGroupSummary({
       id: 'g3',
