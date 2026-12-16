@@ -15,7 +15,7 @@ Put no content straight on the canvas. `bg-canvas` inside a card is a recessed w
 a nested app row), the only reason to repaint it.
 
 **A card that is not a click target gets no shadow**, because a shadow on every card turns a stack at
-360px into noise. A card that is a click target may carry `.lift` (`StatCard` is the reference). Never
+360px into noise. A card that is a click target may carry `.lift`. Never
 transition `box-shadow` for it: `.lift` animates the opacity of a pre-painted `::after`, which composites
 where a shadow repaints, and it carries no `translateY` so it never collides with `.press`.
 
@@ -113,11 +113,11 @@ filter applying cannot widen the button into the search field. `size` (`md` defa
 the control reports `aria-pressed`.
 
 **The badge counts axes, never pills**: `Status: Inactive` is one filter. Each panel exports one counting
-helper (`countDisclosedAppAxes`, `countActiveRuleFilters`, `countDisclosedGroupAxes`). A non-default sort
-counts, because a reader who left `Created, newest first` on has a list whose order the shut panel
-cannot explain. A panel is a set of labelled `FilterPill` rows, each with an `All` pill, and the axes
-combine. No panel offers exclusive chips that mix axes. The sort is a `SortPill` row labelled `Sort`,
-never a `Select`.
+helper (`countDisclosedAppAxes`, `countActiveRuleFilters`, `countDisclosedGroupAxes`). A sort in a panel
+counts: the shut panel cannot explain a `Created, newest first` order. Rules shows its sort on the count
+row, so it never counts. A panel is labelled `FilterPill` rows, each with an `All` pill or one yes/no
+toggle (Rules' `Conflicts`); the axes combine. No panel offers exclusive chips that mix axes. A panel's
+sort is a `SortPill` row.
 
 **A chip says what the pill said.** The chips (small labels) above an open panel name each applied axis in the pill's
 words (`Type: Okta`, `Size: 1-50`, `Push: Not pushed`) from the one option list both render from, never

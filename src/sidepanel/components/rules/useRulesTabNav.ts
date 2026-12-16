@@ -145,7 +145,7 @@ export interface RulesTabNav {
   builderRule: FormattedRule | null;
   /** The rule a local press or a deep-link asked for, highlighted in the list. */
   activeRuleId: string | null;
-  /** Ask for a rule to be opened from inside the tab (an analysis panel's View). */
+  /** Ask for a rule to be opened from inside the tab (a pushed rung's rule link). */
   focusRule: (ruleId: string | null) => void;
   /** Push a rule's rung without capturing the list scroll (from a pushed rung). */
   pushRule: (rule: FormattedRule) => void;

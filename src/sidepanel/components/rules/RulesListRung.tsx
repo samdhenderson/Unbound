@@ -1,31 +1,24 @@
 /**
  * @module sidepanel/components/rules/RulesListRung
- * @description The Rules tab's root rung: the list strip, what it discloses, the error and actor
- * notices, and the rule list itself.
+ * @description The Rules tab's root rung: the list strip, the filter pills it discloses, the
+ * error and actor notices, and the rule list itself.
  *
  * @remarks
  * - The rung is a `Rung` with the strip in its `strip` slot, the one shape a strip docks in.
- *   Everything the strip discloses renders after it.
- * - The stats grid and the current-group relations section are panels behind the strip's **More**,
- *   at most one open at a time. Each is rendered only while its own verb still has an object, so a
- *   panel cannot be left open over a subject that has gone.
+ *   Search, the filter toggle, the filter card and the verbs share that sticky band, so the
+ *   card opens where the toggle is at any scroll offset.
  * - The rung stays mounted and `hidden` behind a pushed rung, so its disclosure, selection and
  *   filter state survive the round trip.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import type { ReadFailure } from '../../../shared/readFailure';
-import { type AlertMessageData } from '../shared/AlertMessage';
-import Rung from '../shared/Rung';
+import { Rung, type AlertMessageData } from '../shared';
 import RulesAlerts from './RulesAlerts';
-import RulesMetaRow from './RulesMetaRow';
-import RulesStatsGrid from './RulesStatsGrid';
 import RulesFilterPanel, { countActiveRuleFilters } from './RulesFilterPanel';
 import RulesSearchRow from './RulesSearchRow';
-import RulesListActionBar, { type RulesPanel } from './RulesListActionBar';
+import RulesListActionBar from './RulesListActionBar';
 import RulesListPanel from './RulesListPanel';
-import CurrentGroupRuleRelations from './CurrentGroupRuleRelations';
-import type { FormattedRule, RuleStats } from '../../../shared/types';
-import { countCurrentGroupRuleRelations } from '../../../shared/rules/currentGroupRelations';
+import type { FormattedRule } from '../../../shared/types';
 import { useRungSelection } from '../../selection/useRungSelection';
 import type { ViewStackTransition } from '../../hooks/useViewStack';
 import type { RulesListState } from './useRulesListState';
@@ -41,12 +34,8 @@ interface RulesListRungProps {
   transition: ViewStackTransition;
   /** Every loaded rule. */
   rules: FormattedRule[];
-  /** The loaded rules' counts. */
-  stats: RuleStats;
   /** Search, filter and sort, and the list they produce. */
   listState: RulesListState;
-  /** API requests the last load cost, or `null` when it is not known. */
-  apiCost: number | null;
   /** Whether a rules load is in flight. */
   isLoading: boolean;
   /** Load rules from the empty-state prompt. */
@@ -57,14 +46,10 @@ interface RulesListRungProps {
   onViewDuplicates: () => void;
   /** Push the condition builder on a new rule. Omitted, the strip offers no verb for it. */
   onNewRule?: () => void;
-  /** Id of the currently detected group. */
-  currentGroupId?: string;
   /** Open the Export tab on the Group Rules descriptor; absent omits the verb. */
   onExportRules?: () => void;
   /** Push a rule's detail rung. */
   onOpenRule: (rule: FormattedRule) => void;
-  /** Ask for a rule to be opened from an analysis panel. */
-  onFocusRule: (ruleId: string | null) => void;
   /** The requested rule, highlighted in the list. */
   activeRuleId: string | null;
   /** The tab's error banner text, or `null`. */
@@ -86,18 +71,14 @@ const RulesListRung: React.FC<RulesListRungProps> = ({
   hidden,
   transition,
   rules,
-  stats,
   listState,
-  apiCost,
   isLoading,
   onLoad,
   duplicateSetCount,
   onViewDuplicates,
   onNewRule,
-  currentGroupId,
   onExportRules,
   onOpenRule,
-  onFocusRule,
   activeRuleId,
   error,
   onDismissError,
@@ -115,12 +96,18 @@ const RulesListRung: React.FC<RulesListRungProps> = ({
     setShowFilter,
     sortMode,
     setSortMode,
+    filterCounts,
   } = listState;
-  // Which analysis panel the strip has open, and whether the filter panel under the
-  // search field is disclosed. Both are properties of the strip you are looking at
-  // rather than of the rules, so neither is persisted into TabState.
-  const [activePanel, setActivePanel] = useState<RulesPanel>('none');
+  // Whether the filter card is disclosed: a property of the strip you are looking at
+  // rather than of the rules, so it is not persisted into TabState.
   const [showFilters, setShowFilters] = useState(false);
+  const filtersId = useId();
+  const toggleRef = useRef<React.ComponentRef<'button'>>(null);
+  /** Escape inside the card: close it and put focus back on the toggle. */
+  const closeFilters = useCallback(() => {
+    setShowFilters(false);
+    toggleRef.current?.focus();
+  }, []);
 
   // Backed by the shared selection basket rather than local state (`useGroupSelection`'s
   // reference conversion): a rule ticked here is the same basket entry as the same rule
@@ -132,19 +119,6 @@ const RulesListRung: React.FC<RulesListRungProps> = ({
     ruleName,
   );
 
-  // The count on the strip's *This group* verb, computed by the same helper the panel
-  // itself lists with, so the label can never promise more rows than the panel shows.
-  const currentGroupRelationCount = React.useMemo(
-    () => countCurrentGroupRuleRelations(rules, currentGroupId),
-    [rules, currentGroupId],
-  );
-
-  /** Open a panel, or close it if it is already the open one. At most one at a time. */
-  const togglePanel = useCallback(
-    (panel: RulesPanel) => setActivePanel((prev) => (prev === panel ? 'none' : panel)),
-    [],
-  );
-
   return (
     <Rung
       layout="column"
@@ -154,55 +128,38 @@ const RulesListRung: React.FC<RulesListRungProps> = ({
         <RulesListActionBar
           search={
             rules.length > 0 ? (
-              <RulesSearchRow
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                filtersOpen={showFilters}
-                onToggleFilters={() => setShowFilters((prev) => !prev)}
-                activeFilterCount={countActiveRuleFilters({ statusFilter, showFilter, sortMode })}
-              />
+              <>
+                <RulesSearchRow
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  filtersOpen={showFilters}
+                  onToggleFilters={() => setShowFilters((prev) => !prev)}
+                  activeFilterCount={countActiveRuleFilters({ statusFilter, showFilter })}
+                  filtersId={filtersId}
+                  toggleRef={toggleRef}
+                />
+                {showFilters && (
+                  <RulesFilterPanel
+                    id={filtersId}
+                    statusFilter={statusFilter}
+                    onStatusFilterChange={setStatusFilter}
+                    showFilter={showFilter}
+                    onShowFilterChange={setShowFilter}
+                    counts={filterCounts}
+                    onClear={listState.clearFilters}
+                    onClose={closeFilters}
+                  />
+                )}
+              </>
             ) : undefined
           }
-          hasRules={rules.length > 0}
           duplicateSetCount={duplicateSetCount}
           onViewDuplicates={onViewDuplicates}
           onNewRule={onNewRule}
-          hasCurrentGroup={Boolean(currentGroupId)}
-          currentGroupRelationCount={currentGroupRelationCount}
-          activePanel={activePanel}
-          onTogglePanel={togglePanel}
           onExportRules={onExportRules}
         />
       }
     >
-      {/* The toolbar zone: the disclosed filter panel and whichever analysis panel
-          the strip has open. Each is gated on the same condition that puts its verb on
-          the strip, so a panel can never outlive the control that closes it. */}
-      {rules.length > 0 && showFilters && (
-        <RulesFilterPanel
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-          showFilter={showFilter}
-          onShowFilterChange={setShowFilter}
-          conflictsCount={stats.conflicts}
-          showCurrentGroup={Boolean(currentGroupId)}
-          sortMode={sortMode}
-          onSortChange={setSortMode}
-        />
-      )}
-
-      {activePanel === 'stats' && rules.length > 0 && <RulesStatsGrid stats={stats} />}
-
-      {activePanel === 'currentGroup' && (
-        <CurrentGroupRuleRelations
-          rules={rules}
-          currentGroupId={currentGroupId}
-          onFocusRule={onFocusRule}
-        />
-      )}
-
-      <RulesMetaRow apiCost={apiCost} />
-
       <RulesAlerts
         error={error}
         onDismissError={onDismissError}
@@ -222,6 +179,9 @@ const RulesListRung: React.FC<RulesListRungProps> = ({
         selectedRuleId={activeRuleId}
         selectedRuleIds={selectedRuleIds}
         onToggleSelect={toggleRuleSelect}
+        sortMode={sortMode}
+        onSortChange={setSortMode}
+        onClearSearchAndFilters={listState.clearSearchAndFilters}
       />
     </Rung>
   );

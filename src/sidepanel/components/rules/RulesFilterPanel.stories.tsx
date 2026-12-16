@@ -2,17 +2,34 @@ import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import RulesFilterPanel from './RulesFilterPanel';
-import type { RuleSortMode } from '../../../shared/rules/similarity';
-import { ruleMatchesStatus, type RuleShowFilter, type RuleStatusFilter } from './ruleListFilters';
+import {
+  ruleFilterCounts,
+  ruleMatchesStatus,
+  type RuleFilterCounts,
+  type RuleShowFilter,
+  type RuleStatusFilter,
+} from './ruleListFilters';
+import type { FormattedRule } from '../../../shared/types';
 
-/** Fake rules for the live harness, spanning the status and conflict axes. */
+/** Fake rules for the live harness. Only active rules are checked for conflicts. */
 const sampleRules = [
-  { name: 'Engineering — all ICs', status: 'ACTIVE' as const, conflicted: false },
+  { name: 'Engineering — all ICs', status: 'ACTIVE' as const, conflicted: true },
   { name: 'Engineering Managers', status: 'ACTIVE' as const, conflicted: true },
+  { name: 'Support — Tier 1', status: 'ACTIVE' as const, conflicted: false },
   { name: 'Contractors — EMEA', status: 'INACTIVE' as const, conflicted: false },
-  { name: 'Sales — AMER', status: 'INACTIVE' as const, conflicted: true },
   { name: 'Legacy — deleted group', status: 'INVALID' as const, conflicted: false },
 ];
+
+/** The harness rules in the shape the pill counter reads. */
+const asRules = sampleRules.map(
+  (rule) => ({ status: rule.status, conflicts: rule.conflicted ? [{}] : [] }) as FormattedRule,
+);
+
+/** Counts for a loaded list: 12 rules, 8 active, 3 inactive, 1 broken. */
+const loaded = (conflicts: number | null): RuleFilterCounts => ({
+  status: { all: 12, active: 8, inactive: 3, broken: 1 },
+  conflicts,
+});
 
 /** Keeps only the rules both axes admit — they combine. */
 const applyFilter = (status: RuleStatusFilter, show: RuleShowFilter) =>
@@ -20,7 +37,7 @@ const applyFilter = (status: RuleStatusFilter, show: RuleShowFilter) =>
     (rule) => ruleMatchesStatus(rule, status) && (show !== 'conflicts' || rule.conflicted),
   );
 
-/** The Rules rung's disclosed filter panel: the Status and Show axes and the sort order. */
+/** The Rules rung's filter card: the Status pills and the Conflicts toggle. */
 const meta = {
   title: 'Components/App screens/Rules/RulesFilterPanel',
   component: RulesFilterPanel,
@@ -30,78 +47,97 @@ const meta = {
     docs: {
       description: {
         component:
-          "The Rules rung's two filter axes — Status (Active, Inactive, Broken: the row badge's " +
-          'words) and Show — and its sort pills, disclosed below the action strip by its ' +
-          '`FilterToggle`. The axes combine. Presentational: every pill reports upward, and ' +
-          'the rung owns the filtering.\n\n' +
-          'The Conflicts pill is disabled rather than omitted at zero, and keeps its `(0)` — ' +
-          '"how many rules conflict" is a finding about the loaded set, and zero is the good ' +
-          'answer, worth stating rather than leaving the reader to wonder whether the check ran.',
+          "The Rules rung's filter card, opened inside the strip's band by its `FilterToggle`. " +
+          'Status uses the row badge words; Conflicts is one toggle. Every pill carries the ' +
+          'rows pressing it would show, or no number while that is unknown. A pill at a stated ' +
+          'zero stands down unless pressed. Clear appears while a filter is on.',
       },
     },
   },
   argTypes: {
+    id: { description: "DOM id of the card: the toggle's aria-controls." },
     statusFilter: { description: 'The Status axis.' },
     onStatusFilterChange: { description: 'Called with the newly chosen status bucket.' },
-    showFilter: { description: 'The Show axis.' },
+    showFilter: { description: 'The Conflicts toggle, persisted as the Show axis.' },
     onShowFilterChange: { description: 'Called with the newly chosen Show bucket.' },
-    conflictsCount: { description: 'Conflict count shown on, and gating, the Conflicts chip.' },
-    showCurrentGroup: { description: 'Whether to offer the "Current group" pill.' },
-    sortMode: { description: 'Active list sort mode.' },
-    onSortChange: { description: 'Called with the newly chosen sort mode.' },
+    counts: { description: 'The count on each pill, or null when none can be stated yet.' },
+    onClear: { description: 'Reset both axes.' },
+    onClose: { description: 'Close the card (Escape).' },
   },
   args: {
+    id: 'rules-filter-card',
     statusFilter: 'all',
     onStatusFilterChange: fn(),
     showFilter: 'all',
     onShowFilterChange: fn(),
-    conflictsCount: 0,
-    showCurrentGroup: false,
-    sortMode: 'default',
-    onSortChange: fn(),
+    counts: loaded(0),
+    onClear: fn(),
+    onClose: fn(),
   },
 } satisfies Meta<typeof RulesFilterPanel>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** No filter applied, default order, no conflicts found. */
-export const Default: Story = {};
-
-/** Conflicts were found — the chip is live and states how many. */
-export const WithConflicts: Story = {
-  args: { conflictsCount: 3, showFilter: 'conflicts' },
+/** No filter applied and no conflicts found. */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Active (8)' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Conflicts (0)' })).toBeDisabled();
+    await expect(canvas.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+  },
 };
 
-/** A group is detected on the live Okta tab, so the "Current group" pill is offered. */
-export const WithCurrentGroup: Story = {
-  args: { showCurrentGroup: true, showFilter: 'current-group' },
+/** Conflicts on: the pill is pressed and the card offers Clear. */
+export const WithClear: Story = {
+  args: { counts: loaded(3), showFilter: 'conflicts' },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear' }));
+    await expect(args.onClear).toHaveBeenCalledTimes(1);
+  },
 };
 
-/** Both axes applied at once: the inactive rules that conflict. */
+/** Nothing counted yet: the pills carry no number rather than a 0. */
+export const CountsNotLoaded: Story = {
+  args: { counts: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Active' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Conflicts' })).toBeEnabled();
+  },
+};
+
+/** Both axes applied at once: the active rules that conflict. */
 export const CombinedAxes: Story = {
-  args: { statusFilter: 'inactive', showFilter: 'conflicts', conflictsCount: 2 },
+  args: { statusFilter: 'active', showFilter: 'conflicts', counts: loaded(2) },
 };
 
-/** The near-duplicate detector's order — one of the two things the badge counts. */
-export const SortedBySimilarity: Story = {
-  args: { sortMode: 'similarity' satisfies RuleSortMode },
+/** Inactive selected: Conflicts is unavailable and its description says why. */
+export const ConflictsUncheckedUnderInactive: Story = {
+  args: { statusFilter: 'inactive', counts: loaded(0) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = canvas.getByRole('button', { name: 'Conflicts (0)' });
+    await expect(chip).toHaveAttribute('aria-disabled', 'true');
+    await expect(chip).toHaveAccessibleDescription(/Only active rules are checked for conflicts\./);
+  },
 };
 
-/**
- * The panel wired to real state over a four-rule list, so each chip narrows the
- * list beneath it and the sort reorders it.
- */
+/** The narrow end of the panel: each row wraps on its own. */
+export const AtPanelWidth: Story = {
+  parameters: { viewport: { value: 'sidepanelCompact' } },
+  args: { counts: loaded(2) },
+};
+
+/** The card wired to real state over a five-rule list, so each pill narrows the list beneath it. */
 export const Interactive: Story = {
   render: (args) => {
     const Harness = () => {
       const [statusFilter, setStatusFilter] = useState<RuleStatusFilter>('all');
       const [showFilter, setShowFilter] = useState<RuleShowFilter>('all');
-      const [sortMode, setSortMode] = useState<RuleSortMode>('default');
-
       const visible = applyFilter(statusFilter, showFilter);
-      const ordered =
-        sortMode === 'name' ? [...visible].sort((a, b) => a.name.localeCompare(b.name)) : visible;
 
       return (
         <div className="space-y-(--sp-field)">
@@ -111,12 +147,14 @@ export const Interactive: Story = {
             onStatusFilterChange={setStatusFilter}
             showFilter={showFilter}
             onShowFilterChange={setShowFilter}
-            conflictsCount={sampleRules.filter((rule) => rule.conflicted).length}
-            sortMode={sortMode}
-            onSortChange={setSortMode}
+            counts={ruleFilterCounts(asRules, statusFilter, showFilter)}
+            onClear={() => {
+              setStatusFilter('all');
+              setShowFilter('all');
+            }}
           />
           <ul aria-label="Rules" className="space-y-1 text-sm text-neutral-700">
-            {ordered.map((rule) => (
+            {visible.map((rule) => (
               <li key={rule.name}>{rule.name}</li>
             ))}
           </ul>
@@ -130,33 +168,16 @@ export const Interactive: Story = {
     const list = canvas.getByRole('list', { name: 'Rules' });
     await expect(within(list).getAllByRole('listitem')).toHaveLength(5);
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Active' }));
-    await expect(canvas.getByRole('button', { name: 'Active' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    await userEvent.click(canvas.getByRole('button', { name: 'Active (3)' }));
+    await expect(within(list).getAllByRole('listitem')).toHaveLength(3);
 
-    // The axes combine: Active and Conflicts together leave the one active conflict.
+    // The axes combine, and each pill counts within the other.
     await userEvent.click(canvas.getByRole('button', { name: 'Conflicts (2)' }));
-    await expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    await expect(within(list).getByText('Engineering Managers')).toBeInTheDocument();
+    await expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    await expect(canvas.getByRole('button', { name: 'Inactive (0)' })).toBeDisabled();
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Inactive' }));
-    await expect(within(list).getByText('Sales — AMER')).toBeInTheDocument();
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Broken' }));
-    await userEvent.click(
-      within(canvas.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }),
-    );
-    await expect(within(list).getByText('Legacy — deleted group')).toBeInTheDocument();
-
-    await userEvent.click(
-      within(canvas.getByRole('group', { name: 'Filter by status' })).getByRole('button', {
-        name: 'All',
-      }),
-    );
-    await userEvent.click(canvas.getByRole('button', { name: 'Name' }));
-    await expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Contractors — EMEA');
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear' }));
+    await expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+    await expect(canvas.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
   },
 };

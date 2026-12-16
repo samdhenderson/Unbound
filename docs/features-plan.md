@@ -659,9 +659,8 @@ Carried forward from the A/B build (surfaced while working, none blocking):
 - **`useGroupsLoader` mount-rehydrate races `loadAllGroups`** (characterized in its
   docstring) — relevant if A2 starts triggering loads.
 - **Finish the eyebrow migration.** `Eyebrow` is the single uppercase section label,
-  but seven files outside `Eyebrow` itself still hand-roll `uppercase tracking-*`
-  (`StatCard`, `DetailSection`, `PathCombobox`, `SamlFacts`, `ComparisonHero`,
-  `CurrentGroupRuleRelations`, `RulesMetaRow`); enumerate them with
+  but four files outside `Eyebrow` itself still hand-roll `uppercase tracking-*`
+  (`DetailSection`, `PathCombobox`, `SamlFacts`, `ComparisonHero`); enumerate them with
   `grep -rl "uppercase tracking" src/sidepanel/components`. Mechanical and exempt from
   the plan-and-approval gate, but do it as its own PR: it is what stops the recipe drift
   returning, and each swap is a visual diff worth seeing on its own.

@@ -124,7 +124,6 @@ const engineering: FormattedRule = {
   userAttributes: ['department'],
   created: '2020-01-01T00:00:00.000Z',
   lastUpdated: '2024-01-01T00:00:00.000Z',
-  affectsCurrentGroup: false,
   conflicts: [],
 };
 
@@ -166,7 +165,6 @@ beforeEach(() => {
   vi.mocked(loadOrgRules).mockResolvedValue({
     rules: [engineering],
     rawRules: [],
-    stats: { total: 1, active: 1, inactive: 0, conflicts: 0 },
     conflicts: [],
     source: 'snapshot',
     obtainedAt: Date.now(),

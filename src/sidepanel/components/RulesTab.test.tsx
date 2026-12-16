@@ -77,7 +77,6 @@ function serveOrgRules(rules: FormattedRule[]): void {
   orgRulesServed.read = {
     rules,
     rawRules: [],
-    stats,
     conflicts: [],
     source: 'snapshot',
     obtainedAt: Date.now(),
@@ -137,13 +136,10 @@ function rule(over: Partial<FormattedRule> = {}): FormattedRule {
     userAttributes: ['department'],
     created: '2020-01-01T00:00:00.000Z',
     lastUpdated: '2024-01-01T00:00:00.000Z',
-    affectsCurrentGroup: false,
     conflicts: [],
     ...over,
   };
 }
-
-const stats = { total: 2, active: 1, inactive: 1, conflicts: 0 };
 
 /**
  * A raw Okta group rule. `fetchGroupRulesRequest` runs in-panel and formats these,
@@ -183,8 +179,8 @@ function renderTab(props: Partial<React.ComponentProps<typeof RulesTab>> = {}) {
   );
 }
 
-// The filter chips and the two analysis panels sit behind the rules strip's
-// **More** tier and its `Filters` toggle; these helpers do the extra press.
+// The filter pills sit behind the strip's `Filters` toggle, and a verb that does not
+// fit sits behind **More**; these helpers do the extra press.
 
 /** Open the strip's **More** tier, if it is not already open. */
 async function openMoreTier(): Promise<void> {
@@ -192,13 +188,7 @@ async function openMoreTier(): Promise<void> {
   if (more && more.getAttribute('aria-expanded') !== 'true') await userEvent.click(more);
 }
 
-/** Open one of the strip's analysis panels (Stats / This group). */
-async function openPanel(label: RegExp): Promise<void> {
-  await openMoreTier();
-  await userEvent.click(screen.getByRole('button', { name: label }));
-}
-
-/** Disclose the filter panel that holds the chips and the sort selector. */
+/** Toggle the filter card that holds the Status pills and the Conflicts toggle. */
 async function openFilters(): Promise<void> {
   await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
 }
@@ -281,7 +271,7 @@ describe('RulesTab characterization', () => {
     expect(rulesFetchCalls()).toHaveLength(0);
   });
 
-  it('loads rules via the content script and renders stats + cards', async () => {
+  it('loads rules via the content script and renders cards, with the counts on the pills', async () => {
     renderTab();
     await rulesLoaded();
 
@@ -296,12 +286,42 @@ describe('RulesTab characterization', () => {
     expect(screen.getByText('Engineering Rule')).toBeInTheDocument();
     expect(screen.getByText('Sales Rule')).toBeInTheDocument();
 
-    // Stat tiles render their values, one press in: the grid is an analysis panel.
-    await openPanel(/^Stats/);
-    expect(
-      within(screen.getByText('Total Rules').closest('div')!).getByText('2'),
-    ).toBeInTheDocument();
-    expect(within(screen.getByText('Active').closest('div')!).getByText('1')).toBeInTheDocument();
+    // The totals the stat tiles carried now ride the filter pills, one press in.
+    await openFilters();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getByRole('button', { name: 'All (2)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Active (1)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Inactive (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conflicts (0)' })).toBeInTheDocument();
+  });
+
+  it('carries no stats panel and no request-count chip on the list', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
+
+    await openMoreTier();
+    expect(screen.queryByRole('button', { name: /Stats/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /This group/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/API Requests/i)).not.toBeInTheDocument();
+  });
+
+  it('counts the filters on the closed toggle, and counts the pills within the search', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
+    await openFilters();
+    // Closed, the toggle still says a filter is narrowing the list.
+    expect(screen.getByRole('button', { name: 'Filters, 1 applied' })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByPlaceholderText(/Search rules/i), 'Sales');
+    await openFilters();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getByRole('button', { name: 'Active (0)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Inactive (1)' })).toBeInTheDocument();
   });
 
   it('serves rules from the org snapshot without a content-script fetch', async () => {
@@ -444,7 +464,7 @@ describe('RulesTab characterization', () => {
     await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
 
     await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Active' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
     expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
   });
@@ -461,17 +481,64 @@ describe('RulesTab characterization', () => {
     await waitFor(() => expect(screen.getByTestId('rule-r3')).toBeInTheDocument());
 
     await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Active' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
     expect(screen.queryByTestId('rule-r3')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Broken' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Broken (1)' }));
     expect(screen.getByTestId('rule-r3')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r1')).not.toBeInTheDocument();
 
     // Inactive and Broken are different facts, so neither pill admits the other's rule.
-    await userEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Inactive (1)' }));
     expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r3')).not.toBeInTheDocument();
+  });
+
+  it('sorts from the count row, and a sort alone counts as no filter', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    const sort = screen.getByRole('combobox', { name: 'Sort rules' });
+    await userEvent.selectOptions(sort, 'similarity');
+    expect(sort).toHaveValue('similarity');
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('offers one way out of a filtered-empty list, and keeps its count line', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
+    await userEvent.type(screen.getByPlaceholderText(/Search rules/i), 'Nothing matches this');
+    expect(await screen.findByText('No matching rules')).toBeInTheDocument();
+    expect(screen.getByTestId('rules-count-line')).toHaveTextContent('Showing 0 of 2');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(screen.getByPlaceholderText(/Search rules/i)).toHaveValue('');
+    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
+    expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('closes the filter card on Escape and returns focus to the toggle', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const cardId = toggle.getAttribute('aria-controls');
+    expect(cardId && document.getElementById(cardId)).toBeTruthy();
+
+    screen.getByRole('button', { name: 'Active (1)' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Status' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 
   it('surfaces a load failure in the error banner', async () => {
@@ -519,7 +586,6 @@ describe('RulesTab characterization', () => {
   it('opens a deep-linked rule that the persisted filter would have hidden', async () => {
     loadTabState.mockResolvedValue({
       cachedRules: [rule(), rule({ id: 'r2', name: 'Sales Rule', status: 'INACTIVE' })],
-      cachedStats: stats,
       lastFetchTime: new Date('2024-01-01').toISOString(),
       activeFilter: 'active',
     });
@@ -566,90 +632,27 @@ describe('RulesTab characterization', () => {
 });
 
 /**
- * The "Current group" pill: the relation is derived at filter time from each rule's
- * `groupIds`, never from the `affectsCurrentGroup` flag. That flag is not
- * trustworthy — the org-wide rules payload is formatted without a current group,
- * and persisted TabState freezes whatever flag was current.
+ * The current-group feature left the list. A filter saved while it was offered must
+ * not hide rules behind a pill the reader can no longer press.
  */
-describe('RulesTab current-group filter', () => {
-  it('scopes to the current group for rules served from the org-wide payload', async () => {
-    // The payload is org-wide, so every rule it serves carries a falsy
-    // affectsCurrentGroup — including r1, which does feed the current group g1.
-    serveOrgRules([
-      rule({
-        id: 'r1',
-        name: 'Feeds Current Group',
-        groupIds: ['g1'],
-        affectsCurrentGroup: false,
-      }),
-      rule({
-        id: 'r2',
-        name: 'Feeds Another Group',
-        groupIds: ['g2'],
-        affectsCurrentGroup: false,
-      }),
-    ]);
-
-    renderTab({ currentGroupId: 'g1' });
-    await rulesLoaded();
-    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
-
-    await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Current group' }));
-
-    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-  });
-
-  it('excludes a rule that does not target the current group, even if flagged', async () => {
-    // r2 carries a stale `affectsCurrentGroup: true`; membership is decided by
-    // groupIds, not the flag.
-    serveOrgRules([
-      rule({ id: 'r1', name: 'Feeds Current Group', groupIds: ['g0', 'g1'] }),
-      rule({
-        id: 'r2',
-        name: 'Stale Flag Rule',
-        groupIds: ['g2'],
-        affectsCurrentGroup: true,
-      }),
-    ]);
-
-    renderTab({ currentGroupId: 'g1' });
-    await rulesLoaded();
-    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
-
-    await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Current group' }));
-
-    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-  });
-
-  it('yields an empty list when the restored filter has no current group', async () => {
-    // A persisted 'current-group' filter can outlive the group that set it. The
-    // chip is hidden without a currentGroupId, so the restored filter must match
-    // nothing rather than throw or fall back to showing everything.
+describe('RulesTab retired current-group filter', () => {
+  it('restores a saved current-group filter as All', async () => {
     loadTabState.mockResolvedValue({
       cachedRules: [
-        rule({ id: 'r1', groupIds: ['g1'], affectsCurrentGroup: true }),
+        rule({ id: 'r1', groupIds: ['g1'] }),
         rule({ id: 'r2', name: 'Sales Rule', groupIds: ['g2'] }),
       ],
-      cachedStats: stats,
       lastFetchTime: new Date('2024-01-01').toISOString(),
       activeFilter: 'current-group',
     });
 
     renderTab();
 
-    await waitFor(() => expect(screen.getByText('No Matching Rules')).toBeInTheDocument());
-    expect(screen.queryByTestId('rule-r1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-    // No group detected → no chip to toggle it back off. Asserted with the filter
-    // panel open, or the absence would hold vacuously.
+    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
+    expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
     await openFilters();
-    const show = screen.getByRole('group', { name: 'Show' });
-    expect(within(show).getByRole('button', { name: 'All' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Current group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Current group/ })).not.toBeInTheDocument();
   });
 });
 

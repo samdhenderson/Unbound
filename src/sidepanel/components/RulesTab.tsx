@@ -44,8 +44,6 @@ import { useRuleLifecycle } from '../hooks/useRuleLifecycle';
 interface RulesTabProps {
   /** Chrome tab id of the connected Okta tab; required to fetch or mutate rules. */
   targetTabId?: number;
-  /** Id of the currently detected group; enables the "Current group" filter. */
-  currentGroupId?: string;
   /** Okta org origin passed to each {@link RuleCard} for its "View in Okta" link. */
   oktaOrigin?: string | null;
   /** Rule id to open the detail rung for when navigated here from another tab. */
@@ -90,7 +88,6 @@ interface RulesTabProps {
 
 const RulesTab: React.FC<RulesTabProps> = ({
   targetTabId,
-  currentGroupId,
   oktaOrigin,
   selectedRuleId,
   selectedRuleDestination,
@@ -125,7 +122,7 @@ const RulesTab: React.FC<RulesTabProps> = ({
     onResult: handleResult,
   });
   const data = useRulesData({ targetTabId, onError: handleError, oktaOrigin, isActive });
-  const { rules, stats, loadRules } = data;
+  const { rules, loadRules } = data;
   const lifecycle = useRuleLifecycle({
     targetTabId,
     rules,
@@ -139,10 +136,8 @@ const RulesTab: React.FC<RulesTabProps> = ({
 
   const listState = useRulesListState({
     rules,
-    stats,
     lastFetchTime: data.lastFetchTime,
     hydrate: data.hydrate,
-    currentGroupId,
     isActive,
   });
 
@@ -265,18 +260,14 @@ const RulesTab: React.FC<RulesTabProps> = ({
         hidden={!nav.isRoot}
         transition={nav.transition}
         rules={rules}
-        stats={stats}
         listState={listState}
-        apiCost={data.apiCost}
         isLoading={data.isLoading}
         onLoad={handleLoadFromEmptyState}
         duplicateSetCount={duplicateSets.length}
         onViewDuplicates={rulesNav.openDuplicates}
         onNewRule={handleNewRule}
-        currentGroupId={currentGroupId}
         onExportRules={onExportRules}
         onOpenRule={rulesNav.openRuleRung}
-        onFocusRule={rulesNav.focusRule}
         activeRuleId={rulesNav.activeRuleId}
         error={error}
         onDismissError={() => {

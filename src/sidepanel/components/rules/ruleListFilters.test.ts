@@ -5,7 +5,15 @@
  * one-chip panel the axes replaced.
  */
 import { describe, it, expect } from 'vitest';
-import { RULE_STATUS_OPTIONS, restoreRuleFilters, ruleMatchesStatus } from './ruleListFilters';
+import type { FormattedRule } from '../../../shared/types';
+import {
+  RULE_STATUS_OPTIONS,
+  conflictsUncheckedReason,
+  restoreRuleFilters,
+  ruleFilterCounts,
+  ruleMatchesShow,
+  ruleMatchesStatus,
+} from './ruleListFilters';
 
 describe('ruleMatchesStatus', () => {
   it('keeps every rule under All', () => {
@@ -55,9 +63,22 @@ describe('restoreRuleFilters', () => {
       statusFilter: 'active',
       showFilter: 'all',
     });
+    expect(restoreRuleFilters({ activeFilter: 'conflicts' })).toEqual({
+      statusFilter: 'all',
+      showFilter: 'conflicts',
+    });
+  });
+
+  it('restores the retired current-group filter as All, on either shape', () => {
+    // The list no longer offers it, so a saved one must not hide rules behind a
+    // pill the reader cannot press.
+    expect(restoreRuleFilters({ statusFilter: 'all', showFilter: 'current-group' })).toEqual({
+      statusFilter: 'all',
+      showFilter: 'all',
+    });
     expect(restoreRuleFilters({ activeFilter: 'current-group' })).toEqual({
       statusFilter: 'all',
-      showFilter: 'current-group',
+      showFilter: 'all',
     });
   });
 
@@ -78,5 +99,70 @@ describe('restoreRuleFilters', () => {
 
   it('restores nothing from an empty state', () => {
     expect(restoreRuleFilters({})).toEqual({ statusFilter: 'all', showFilter: 'all' });
+  });
+});
+
+/** A rule with only the fields the axes read. */
+const row = (status: FormattedRule['status'], conflicts: unknown[] = []) =>
+  ({ status, conflicts }) as Pick<FormattedRule, 'status' | 'conflicts'>;
+
+/** A rule whose conflicts were never worked out: the field is missing. */
+const unchecked = (status: FormattedRule['status']) =>
+  ({ status }) as Pick<FormattedRule, 'status' | 'conflicts'>;
+
+describe('ruleMatchesShow', () => {
+  it('keeps every rule under All, and only conflicting ones under Conflicts', () => {
+    expect(ruleMatchesShow(row('ACTIVE'), 'all')).toBe(true);
+    expect(ruleMatchesShow(row('ACTIVE'), 'conflicts')).toBe(false);
+    expect(ruleMatchesShow(row('ACTIVE', [{}]), 'conflicts')).toBe(true);
+  });
+});
+
+describe('ruleFilterCounts', () => {
+  // Only active rules are checked for conflicts, so only active rows carry one.
+  const rules = [
+    row('ACTIVE'),
+    row('ACTIVE', [{}]),
+    row('ACTIVE', [{}]),
+    row('INACTIVE'),
+    row('INVALID'),
+  ] as FormattedRule[];
+
+  it('counts each pill as the rows pressing it would show', () => {
+    expect(ruleFilterCounts(rules, 'all', 'all')).toEqual({
+      status: { all: 5, active: 3, inactive: 1, broken: 1 },
+      conflicts: 2,
+    });
+  });
+
+  it('counts each axis within the other, because they combine', () => {
+    // Status counts sit inside Show = Conflicts, and Conflicts inside Status = Inactive.
+    expect(ruleFilterCounts(rules, 'inactive', 'conflicts')).toEqual({
+      status: { all: 2, active: 2, inactive: 0, broken: 0 },
+      conflicts: 0,
+    });
+  });
+
+  it('withholds the conflicts count when a rule carries no conflict check', () => {
+    // Absent is not zero: a rule whose conflicts were never worked out cannot be
+    // counted as conflict-free.
+    const counts = ruleFilterCounts(
+      [row('ACTIVE'), unchecked('ACTIVE')] as FormattedRule[],
+      'all',
+      'all',
+    );
+    expect(counts.conflicts).toBeNull();
+    expect(counts.status.active).toBe(2);
+  });
+});
+
+describe('conflictsUncheckedReason', () => {
+  it('names why Conflicts is unavailable under Inactive and Broken only', () => {
+    expect(conflictsUncheckedReason('inactive')).toBe(
+      'Only active rules are checked for conflicts.',
+    );
+    expect(conflictsUncheckedReason('broken')).toBe('Only active rules are checked for conflicts.');
+    expect(conflictsUncheckedReason('all')).toBeUndefined();
+    expect(conflictsUncheckedReason('active')).toBeUndefined();
   });
 });

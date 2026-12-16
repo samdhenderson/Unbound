@@ -8,11 +8,11 @@
  *   org snapshot's `rules` collection when its walk is complete and no rule write has landed
  *   since, otherwise from one paginated walk shared under `cacheKeys.orgRules(origin)`.
  * - A rule write calls {@link noteRuleWrite} so the next read cannot be served from before it.
- * - The walk, {@link fetchGroupRulesRequest}, returns `{ success, rules, stats, conflicts }`
+ * - The walk, {@link fetchGroupRulesRequest}, returns `{ success, rules, rawRules, conflicts }`
  *   at the top level, not nested under `data`.
  */
 
-import type { OktaGroupRule, FormattedRule, RuleConflict, RuleStats } from '../../shared/types';
+import type { OktaGroupRule, FormattedRule, RuleConflict } from '../../shared/types';
 import type { CoreApi } from './useOktaApi/core';
 import { nextPageUrl } from './useOktaApi/utilities';
 import { orgSnapshotStore } from '../../shared/snapshot/orgSnapshotStore';
@@ -44,7 +44,6 @@ export interface FetchGroupRulesResult {
    * payload so raw-rule consumers never re-paginate data already in memory.
    */
   rawRules?: OktaGroupRule[];
-  stats?: RuleStats;
   conflicts?: RuleConflict[];
   error?: string;
   /**
@@ -107,7 +106,7 @@ export async function loadCachedGroupIndex(
 
 /**
  * Fetch every group rule through the scheduler, resolve referenced group names,
- * detect conflicts, and return display-formatted rules plus aggregate stats.
+ * detect conflicts, and return display-formatted rules.
  *
  * Four stages: paginate `/api/v1/groups/rules?limit=200`, validating each page; label
  * referenced group ids from the org snapshot (no API calls, an unknown id falls back to the
@@ -115,23 +114,20 @@ export async function loadCachedGroupIndex(
  * for display.
  *
  * @param makeApiRequest - `useOktaApi().makeApiRequest`, routing via the background scheduler.
- * @param currentGroupId - When provided, flags rules that target this group
- *   (`affectsCurrentGroup`).
  * @param options - `resolveGroupNames` (default `true`) controls step 2. Set it to
  *   `false` for callers that only need raw rule ids/expressions (e.g. membership
  *   analysis, which never reads a resolved name): it skips the snapshot read and
  *   leaves `groupNames`/`allGroupNamesMap` falling back to ids. `origin` is the
  *   connected org, required for step 2 to resolve anything at all.
- * @returns `{ success: true, rules, stats, conflicts }`; a failed rules page is
+ * @returns `{ success: true, rules, rawRules, conflicts }`; a failed rules page is
  *   returned verbatim, and a thrown error becomes `{ success: false, error }`.
  * @remarks Every page is validated with `oktaGroupRuleSchema` through
  *   `parseOktaList`. Validation is lenient: a malformed row is dropped rather
- *   than failing the load, so `rules`, `rawRules` and `stats` describe only the
+ *   than failing the load, so `rules` and `rawRules` describe only the
  *   rows Okta returned in a shape this extension understands.
  */
 export async function fetchGroupRulesRequest(
   makeApiRequest: MakeApiRequest,
-  currentGroupId?: string,
   options: { resolveGroupNames?: boolean; origin?: string | null } = {},
 ): Promise<FetchGroupRulesResult> {
   const { resolveGroupNames = true, origin } = options;
@@ -172,14 +168,9 @@ export async function fetchGroupRulesRequest(
     // 3+4. Detect conflicts, then format each rule against the snapshot's index —
     //      the same join the snapshot path uses, so the two sources of the org's
     //      rules cannot produce different shapes.
-    const {
-      rules: formattedRules,
-      stats,
-      conflicts,
-    } = formatSnapshotRules(rules, groupIndex, currentGroupId);
+    const { rules: formattedRules, conflicts } = formatSnapshotRules(rules, groupIndex);
 
-    log.debug('Rule stats', stats);
-    return { success: true, rules: formattedRules, rawRules: rules, stats, conflicts };
+    return { success: true, rules: formattedRules, rawRules: rules, conflicts };
   } catch (error) {
     // A narrowed message, never the caught object: the walk is now on
     // every rules read's path, and `logger.error` emits in production.
@@ -261,15 +252,14 @@ async function walkOrgRules(
   makeApiRequest: MakeApiRequest,
   origin: string | null | undefined,
 ): Promise<OrgRulesPayload> {
-  const result = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin });
-  if (!result.success || !result.rules || !result.rawRules || !result.stats) {
+  const result = await fetchGroupRulesRequest(makeApiRequest, { origin });
+  if (!result.success || !result.rules || !result.rawRules) {
     // The status rides on the error, so a surface can say why (`shared/readFailure`).
     throw failedRequestError(result, 'Failed to fetch rules');
   }
   return {
     rules: result.rules,
     rawRules: result.rawRules,
-    stats: result.stats,
     conflicts: result.conflicts ?? [],
   };
 }
@@ -291,8 +281,7 @@ async function walkOrgRules(
  * @param origin - The connected org. Absent, nothing is shared: the walk runs
  *   uncached, since an origin-less entry could be read back under another org.
  * @param options - `force` skips a held payload and re-reads its source.
- * @returns The org-wide payload, formatted without a current group, with its
- *   source and when it was obtained.
+ * @returns The org-wide payload, with its source and when it was obtained.
  * @throws When the walk fails. It never resolves to an empty payload for a read
  *   that did not happen: "no rules" must not stand in for "could not read the
  *   rules".

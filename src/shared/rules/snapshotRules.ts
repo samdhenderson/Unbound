@@ -1,7 +1,7 @@
 /**
  * @module shared/rules/snapshotRules
  * @description Turn the org's raw group rules into the display payload every rules surface
- * reads: formatted rules, the raw rows, aggregate stats, and the conflicts between them.
+ * reads: formatted rules, the raw rows, and the conflicts between them.
  *
  * @remarks
  * - One join serves every source of raw rules (the org snapshot's `rules` collection and the
@@ -9,7 +9,7 @@
  * - `detectConflicts` is quadratic in the rule count and runs exactly once per call.
  */
 
-import type { FormattedRule, OktaGroupRule, RuleConflict, RuleStats } from '../types';
+import type { FormattedRule, OktaGroupRule, RuleConflict } from '../types';
 import { detectConflicts, expressionText, formatRuleForDisplay } from '../ruleUtils';
 import { findRulesWithMissingTargets } from '../../sidepanel/components/groups/ruleOrphans';
 
@@ -39,8 +39,6 @@ export interface OrgRulesPayload {
   rules: FormattedRule[];
   /** The same rules exactly as Okta returned them. */
   rawRules: OktaGroupRule[];
-  /** Aggregate counts across {@link OrgRulesPayload.rawRules}. */
-  stats: RuleStats;
   /** Attribute/target conflicts between active rules. */
   conflicts: RuleConflict[];
 }
@@ -68,7 +66,6 @@ function formatWithGroupIndex(
   rules: readonly OktaGroupRule[],
   conflicts: RuleConflict[],
   groupIndex: CachedGroupIndex,
-  currentGroupId: string | undefined,
 ): FormattedRule[] {
   const groupNameMap = groupIndex.nameById;
 
@@ -88,7 +85,7 @@ function formatWithGroupIndex(
   );
 
   return rules.map((rule) => {
-    const base = formatRuleForDisplay(rule, currentGroupId, conflicts);
+    const base = formatRuleForDisplay(rule, conflicts);
     const groupNames = base.groupIds.map((id) => groupNameMap.get(id) || id);
     // Stamped whenever the question could be asked, so `[]` (asked, clean) stays
     // distinguishable from `undefined` (never asked).
@@ -120,31 +117,17 @@ function formatWithGroupIndex(
  *   `missingGroupIds`; an empty index is legitimate and labels ids as
  *   themselves. Absent, rules are formatted bare, for callers that read only
  *   ids and expressions, such as membership analysis.
- * @param currentGroupId - Marks `affectsCurrentGroup`. Omit for an org-wide
- *   payload: baking one group's flag into a shared payload is wrong for every
- *   other group.
- * @returns Formatted rules, the raw rows, stats, and conflicts.
+ * @returns Formatted rules, the raw rows, and conflicts.
  */
 export function formatSnapshotRules(
   rows: readonly OktaGroupRule[],
   groupIndex?: CachedGroupIndex,
-  currentGroupId?: string,
 ): OrgRulesPayload {
   const rawRules = [...rows];
   const conflicts = detectConflicts(rawRules);
   const rules = groupIndex
-    ? formatWithGroupIndex(rawRules, conflicts, groupIndex, currentGroupId)
-    : rawRules.map((rule) => formatRuleForDisplay(rule, currentGroupId, conflicts));
+    ? formatWithGroupIndex(rawRules, conflicts, groupIndex)
+    : rawRules.map((rule) => formatRuleForDisplay(rule, conflicts));
 
-  return {
-    rules,
-    rawRules,
-    stats: {
-      total: rawRules.length,
-      active: rawRules.filter((r) => r.status === 'ACTIVE').length,
-      inactive: rawRules.filter((r) => r.status === 'INACTIVE').length,
-      conflicts: conflicts.length,
-    },
-    conflicts,
-  };
+  return { rules, rawRules, conflicts };
 }

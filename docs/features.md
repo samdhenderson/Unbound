@@ -586,9 +586,9 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Rules tab
 
-- Shows rule totals (total, active, inactive, conflicts); search, filter by status, sort and open a rule.
+- Search, filter by status or conflicts, sort and open a rule. Each filter pill carries its count.
 
-**Code:** `src/sidepanel/components/rules/RulesListPanel.tsx`, `src/sidepanel/components/rules/RulesStatsGrid.tsx`
+**Code:** `src/sidepanel/components/rules/RulesListPanel.tsx`, `src/sidepanel/components/rules/RulesFilterPanel.tsx`
 
 ### Find duplicate rules
 

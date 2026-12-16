@@ -6,8 +6,7 @@
  *
  * Two kinds of case. **Characterisation**: when the shared org-rules source and the
  * snapshot agree, the inventory is the derived display shape — `detectConflicts`
- * once, then `formatRuleForDisplay` per raw row, with no `currentGroupId` because the
- * inventory is org-wide. **Disagreement**: when the two hold different rules, the
+ * once, then `formatRuleForDisplay` per raw row. **Disagreement**: when the two hold different rules, the
  * completed snapshot is the answer and the shared source is never asked.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -90,12 +89,11 @@ const staleRawRule: OktaGroupRule = {
 
 /**
  * The display shape a raw inventory derives to — the same two calls `useGroupsLoader`
- * makes: conflicts detected once across the inventory, then each row formatted with no
- * `currentGroupId`, which would be wrong for every other consumer of an org-wide list.
+ * makes: conflicts detected once across the inventory, then each row formatted.
  */
 const derive = (rawRules: OktaGroupRule[]): FormattedRule[] => {
   const conflicts = detectConflicts(rawRules);
-  return rawRules.map((rule) => formatRuleForDisplay(rule, undefined, conflicts));
+  return rawRules.map((rule) => formatRuleForDisplay(rule, conflicts));
 };
 
 /** Have the shared org-rules source answer with `rawRules`, as a held walk would. */
@@ -103,7 +101,6 @@ function primeOrgRules(rawRules: OktaGroupRule[]): void {
   vi.mocked(loadOrgRules).mockResolvedValue({
     rules: derive(rawRules),
     rawRules,
-    stats: { total: rawRules.length, active: rawRules.length, inactive: 0, conflicts: 0 },
     conflicts: [],
     source: 'walk',
     obtainedAt: WALKED_AT,
@@ -264,7 +261,6 @@ describe('useUserMemberships request order', () => {
     releaseRules({
       rules: derive([currentRawRule]),
       rawRules: [currentRawRule],
-      stats: { total: 1, active: 1, inactive: 0, conflicts: 0 },
       conflicts: [],
       source: 'walk',
       obtainedAt: WALKED_AT,

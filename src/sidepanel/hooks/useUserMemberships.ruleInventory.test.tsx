@@ -84,7 +84,7 @@ const rawRule: OktaGroupRule = {
 };
 
 /** The display shape the hook derives that raw row into. */
-const rule = formatRuleForDisplay(rawRule, undefined, detectConflicts([rawRule]));
+const rule = formatRuleForDisplay(rawRule, detectConflicts([rawRule]));
 
 /**
  * Seed the org snapshot's `rules` collection as a completed walk would. The

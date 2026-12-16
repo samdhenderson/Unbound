@@ -118,7 +118,6 @@ export const AppTabs: React.FC<AppTabsProps> = ({
         <RulesTab
           isActive={isActive}
           targetTabId={tabContext.targetTabId ?? undefined}
-          currentGroupId={tabContext.currentGroupId}
           oktaOrigin={tabContext.oktaOrigin ?? undefined}
           selectedRuleId={nav.selectedRuleId}
           selectedRuleDestination={nav.ruleDestination}

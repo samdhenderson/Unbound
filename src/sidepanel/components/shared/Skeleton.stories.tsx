@@ -61,7 +61,7 @@ export const RowCount: Story = {
   parameters: { layout: 'padded', motion: 'on' },
 };
 
-/** One stat/summary card placeholder, at `StatCard` height. */
+/** One summary card placeholder. */
 export const Card: Story = {
   args: { variant: 'card' },
   parameters: { layout: 'padded' },

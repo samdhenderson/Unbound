@@ -14,8 +14,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
    component. Use `Button`/`IconButton`/`FilterPill`/`SortPill`, `Input`, `Select`, `Textarea` or
    `Checkbox`. If a shape is missing, add a variant to the shared component instead of inlining bespoke
    classes. The only raw controls are the [documented exceptions](#documented-raw-control-exceptions).
-2. **Import from the barrel** `components/shared` (its `index.ts`, the one import point), not deep paths. Seven shared components are not in it
-   and are imported from their own files: `Icon`, `StatCard`, `ClausePhrase`, `ActionBarAction`,
+2. **Import from the barrel** `components/shared` (its `index.ts`, the one import point), not deep paths. Six shared components are not in it
+   and are imported from their own files: `Icon`, `ClausePhrase`, `ActionBarAction`,
    `ActionBarSelection`, `MenuItemRow` and `PopoverOptionRow` (the last four belong to `ActionBar`,
    `Menu` and `Popover`).
 3. **No raw hex and no ad-hoc spacing.** See [design-system.md](./design-system.md).
@@ -143,7 +143,7 @@ ESLint enforces the raw-control rule outside `components/shared`, and no file ou
 exception.
 
 Inside `components/shared` a raw element is acceptable only where the semantics fit no `Button` variant.
-`FilterToggle` is a raw `<button>` because its active wash maps onto no variant and `Button` emits
+`FilterToggle` is a raw `<button>` because its open-state wash maps onto no variant and `Button` emits
 `aria-expanded` but no `aria-pressed` ([component-primitives.md](./component-primitives.md#the-filter-row)).
 `ChoiceCard`, `DisclosureRow`, `ProportionRow`, `LegendItem` and a selectable `SpreadBar` segment are raw
 `<button>`s for the same kind of reason: each is a shape no `Button` variant draws. So are

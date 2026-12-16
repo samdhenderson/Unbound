@@ -15,7 +15,6 @@ const sampleRules: FormattedRule[] = [
     userAttributes: ['department'],
     created: '2024-01-15T09:00:00.000Z',
     lastUpdated: '2026-06-01T14:30:00.000Z',
-    affectsCurrentGroup: true,
   },
   {
     id: '00rZYXWVUT0987654321',
@@ -77,6 +76,9 @@ const meta = {
       description: "Ids ticked in the selection basket's `rule` partition.",
     },
     onToggleSelect: { description: "Toggles a rule's id in the selection basket." },
+    sortMode: { description: "The list's order, chosen on the count row." },
+    onSortChange: { description: "Change the list's order." },
+    onClearSearchAndFilters: { description: "The filtered-empty state's one way out." },
   },
   args: {
     isLoading: false,
@@ -88,6 +90,9 @@ const meta = {
     selectedRuleId: null,
     selectedRuleIds: new Set<string>(),
     onToggleSelect: fn(),
+    sortMode: 'default',
+    onSortChange: fn(),
+    onClearSearchAndFilters: fn(),
   },
 } satisfies Meta<typeof RulesListPanel>;
 
@@ -121,9 +126,33 @@ export const NoRulesLoaded: Story = {
   },
 };
 
-/** Rules are loaded, but none match the current search/filter — "no match" empty state. */
+/**
+ * Rules are loaded, but none match: the count still says how many are hidden, and
+ * the one button clears the search and filters.
+ */
 export const NoMatchingRules: Story = {
   args: { filteredRules: [] },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('rules-count-line')).toHaveTextContent(
+      `Showing 0 of ${sampleRules.length}`,
+    );
+    await expect(canvas.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear search and filters' }));
+    await expect(args.onClearSearchAndFilters).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** The sort sits on the count row and reports the chosen order. */
+export const SortOnTheCountRow: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(
+      canvas.getByRole('combobox', { name: 'Sort rules' }),
+      'similarity',
+    );
+    await expect(args.onSortChange).toHaveBeenCalledWith('similarity');
+  },
 };
 
 /** A deep-link target rule, flashing on arrival. */

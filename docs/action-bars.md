@@ -143,8 +143,8 @@ blank, never `0` and never an error message.
 
 ## The open panel says so in words
 
-A panel toggle states its own state in its label (`This group (2)` becomes `Hide this
-group`), because a descriptor carries no `aria-pressed`. An open toggle takes `priority: 'pinned'`, so the control that closes a
+A panel toggle states its own state in its label (closed it names the panel, open it reads
+`Hide …`), because a descriptor carries no `aria-pressed`. An open toggle takes `priority: 'pinned'`, so the control that closes a
 panel is never behind **More** while the panel is open; closed, it is `tier`. A verb that
 pushes a rung (the rules list's **View duplicates**, the Users list's **View refusals and
 lockouts**) is not a toggle: it is `secondary` with `priority: 'flex'`. A rung's filter panel

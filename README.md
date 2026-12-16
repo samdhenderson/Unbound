@@ -102,7 +102,7 @@ Search, inspect and act on groups:
 
 Group-rule inspection and editing:
 
-- Rule totals (total, active, inactive, conflicts), search, a status filter and sorting
+- Search, Status and Conflicts filters whose pills carry their counts, and sorting
 - Read a rule: its condition, the groups it adds to, and the conflicts it has
 - Find duplicate rules, and review a merge of one set into a single rule. The merged-away
   rules are deleted without `removeUsers`, so their members stay in the groups

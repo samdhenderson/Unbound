@@ -177,7 +177,7 @@ export const cacheKeys = {
   ],
 
   /**
-   * One org's group rules, joined for display (rules, raw rows, stats,
+   * One org's group rules, joined for display (rules, raw rows and
    * conflicts), the panel's single org-rules source, read through
    * `fetchGroupRulesRequest.loadOrgRules`. Scoped by origin so two orgs never
    * share an inventory. `null`/`undefined` is never written: an origin-less read

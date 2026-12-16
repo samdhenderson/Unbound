@@ -165,7 +165,6 @@ function seedRulesCache(rawRules: OktaGroupRule[], ageMs = 0) {
     [RULES_CACHE_KEY]: {
       rules: [],
       rawRules,
-      stats: { total: rawRules.length, active: rawRules.length, inactive: 0, conflicts: 0 },
       conflicts: [],
       timestamp: Date.now() - ageMs,
       ttl: 5 * 60 * 1000,

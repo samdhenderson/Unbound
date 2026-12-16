@@ -681,44 +681,6 @@ describe('ruleUtils', () => {
       expect(formatted.userAttributes).toEqual(['department']);
     });
 
-    it('should mark rule affecting current group', () => {
-      const rule: OktaGroupRule = {
-        id: 'rule1',
-        name: 'Test Rule',
-        status: 'ACTIVE',
-        type: 'group_rule',
-        created: '2024-01-01T00:00:00Z',
-        lastUpdated: '2024-01-01T00:00:00Z',
-        actions: {
-          assignUserToGroups: {
-            groupIds: ['group1', 'group2'],
-          },
-        },
-      };
-
-      const formatted = formatRuleForDisplay(rule, 'group1');
-      expect(formatted.affectsCurrentGroup).toBe(true);
-    });
-
-    it('should not mark rule not affecting current group', () => {
-      const rule: OktaGroupRule = {
-        id: 'rule1',
-        name: 'Test Rule',
-        status: 'ACTIVE',
-        type: 'group_rule',
-        created: '2024-01-01T00:00:00Z',
-        lastUpdated: '2024-01-01T00:00:00Z',
-        actions: {
-          assignUserToGroups: {
-            groupIds: ['group1', 'group2'],
-          },
-        },
-      };
-
-      const formatted = formatRuleForDisplay(rule, 'group3');
-      expect(formatted.affectsCurrentGroup).toBe(false);
-    });
-
     it('should include rule conflicts', () => {
       const rule: OktaGroupRule = {
         id: 'rule1',
@@ -744,7 +706,7 @@ describe('ruleUtils', () => {
         },
       ];
 
-      const formatted = formatRuleForDisplay(rule, undefined, conflicts);
+      const formatted = formatRuleForDisplay(rule, conflicts);
       expect(formatted.conflicts).toEqual(conflicts);
     });
 
@@ -820,7 +782,7 @@ describe('ruleUtils', () => {
         };
 
         const page = [poisonedRule(42), good];
-        const formatted = page.map((rule) => formatRuleForDisplay(rule, undefined, []));
+        const formatted = page.map((rule) => formatRuleForDisplay(rule, []));
 
         expect(formatted.map((r) => r.id)).toEqual(['rBAD', 'rOK']);
         expect(formatted[1].condition).toBe("department == 'Engineering'");
