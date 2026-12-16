@@ -449,7 +449,8 @@ describe('UsersTab sub-navigation', () => {
     await pushCompare(uev);
     await chooseComparedUser(uev);
 
-    expect(userAppsCalls()).toHaveLength(2); // both users, one pass
+    // The anchor's read on page open, then the comparison's own pass over both users.
+    expect(userAppsCalls()).toHaveLength(3);
     const groupsBefore = userGroupsCalls().length;
 
     // A pushed view re-renders on every parent render, unlike a dialog whose body
@@ -462,7 +463,7 @@ describe('UsersTab sub-navigation', () => {
     }
     await new Promise((r) => setTimeout(r, 200));
 
-    expect(userAppsCalls()).toHaveLength(2);
+    expect(userAppsCalls()).toHaveLength(3);
     expect(userGroupsCalls()).toHaveLength(groupsBefore);
   });
 
@@ -662,10 +663,10 @@ describe('UsersTab sub-navigation', () => {
     const uev = userEvent.setup();
     await renderWithAda(uev);
 
-    // One walk for the load, and no app read at all — apps are the comparison's
-    // business, and it has not been pushed.
+    // One walk for the load, and one apps read: the header names the profile source
+    // from it on page open.
     expect(adaGroupsCalls()).toHaveLength(1);
-    expect(userAppsCalls()).toHaveLength(0);
+    expect(userAppsCalls()).toHaveLength(1);
 
     await uev.click(backToSearch());
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('User Search');
@@ -684,7 +685,7 @@ describe('UsersTab sub-navigation', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ada Lovelace');
     expect(adaGroupsCalls()).toHaveLength(1);
-    expect(userAppsCalls()).toHaveLength(0);
+    expect(userAppsCalls()).toHaveLength(1);
   });
 
   it('pops back from a finished comparison without re-walking the anchor user', async () => {

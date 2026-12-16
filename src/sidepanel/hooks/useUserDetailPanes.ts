@@ -125,7 +125,7 @@ export interface UseUserDetailPanesReturn {
   /**
    * Which profile sources are attached to this user, for the editability gate.
    *
-   * Empty (`{}`) until the Profile pane's app walk has finished, which reads as
+   * Empty (`{}`) until the user's app walk (read on page open) has finished, which reads as
    * "cannot say" and leaves every externally-mastered attribute locked, the
    * conservative direction.
    */
@@ -203,12 +203,13 @@ export function useUserDetailPanes({
     { ttl: TTL_LONG, enabled: enabled && pane === 'profile' && Boolean(targetTabId) },
   );
 
-  // The same key `useUserApps` uses: whichever pane is opened first pays for the
-  // walk and the other reads it back from the cache.
+  // The same key and fetcher `useUserApps` uses, read whenever the page is open:
+  // the header names the profile source from it. Concurrent reads are de-duplicated
+  // by the cache, so opening Apps or Profile afterwards makes no second request.
   const masteringApps = useEntityQuery<UserAppsResult>(
     cacheKeys.userApps(userId ?? 'none'),
     () => getUserApps(userId as string),
-    { enabled: enabled && pane === 'profile' && Boolean(userId) },
+    { enabled: enabled && Boolean(userId) },
   );
 
   // An incomplete walk is discarded rather than trusted: the gate's only question
