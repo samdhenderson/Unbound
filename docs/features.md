@@ -155,11 +155,11 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Where a user comes from
 
 **Status:** Shipped
-**Where:** Users tab, user page header
+**Where:** Users tab, user page header and Profile pane
 
-- Says which outside app owns a person's profile (`From Workday`), one line per source; a person Okta owns shows nothing.
+- Names the outside app that owns a profile (`From Workday`) and who checks the password.
 
-**Code:** `src/sidepanel/components/users/userIdentity.ts`
+**Code:** `src/sidepanel/components/users/userIdentity.ts`, `src/sidepanel/components/users/passwordProvider.ts`
 
 ### A person's apps
 
@@ -233,7 +233,6 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 - Change profile attributes and save them after a confirm.
 - Take the change back from History.
-- See who checks the user's password, and why a sign-in name is locked.
 
 **Code:** `src/sidepanel/components/users/UserProfilePane.tsx`, `src/sidepanel/components/users/ProfileSaveModal.tsx`
 
@@ -689,7 +688,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Export tab
 
 - Download users, groups, rules, apps, policies, devices, network zones or identity providers as CSV.
-- Pick the columns, Groups' source columns and a user's password provider included, and save them as a preset.
+- Pick the columns, source and password-provider columns included, and save them as a preset.
 
 **Code:** `src/sidepanel/components/export/ExportTab.tsx`, `src/sidepanel/components/export/ColumnPicker.tsx`
 
