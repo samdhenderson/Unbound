@@ -143,9 +143,7 @@ export const Confirm: Story = {
     const body = await reviewRemoval(canvasElement);
     await expect(body.getByRole('dialog', { name: 'Edit target groups' })).toBeVisible();
     await expect(
-      body.getByText(
-        'Contractors — People this rule added to Contractors are removed from Contractors once the rule is active.',
-      ),
+      body.getByText('Contractors — People this rule added are removed once the rule is active.'),
     ).toBeInTheDocument();
     await expect(
       body.getByText(/^This rule is deactivated while its groups are saved/),

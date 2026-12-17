@@ -1,8 +1,7 @@
 /**
  * @module sidepanel/hooks/useGroupUserCheck
- * @description The group rung's "Check user" verb: a user picker, the chosen user scoped to the
- * group and read on a press of Check, and the verdict of every rule feeding the group against
- * them.
+ * @description The group rung's user check: a user picker, the chosen user scoped to the group
+ * and read on a press of Check, and the verdict of every rule feeding the group against them.
  *
  * @remarks
  * - The feeding rules are the rung's own (`useGroupSource`); only the subject is fetched.

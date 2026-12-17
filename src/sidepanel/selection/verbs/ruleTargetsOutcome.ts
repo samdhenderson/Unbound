@@ -68,7 +68,7 @@ export const BLOCK_SENTENCE: Record<BlockReason, string> = {
   'over-limit': `This change would leave more target groups than a rule holds. Okta allows 100.`,
   broken: 'This rule is Broken. Okta can no longer evaluate it, so this edit was not sent.',
   zero: 'A rule needs at least one target group.',
-  unchanged: 'Nothing changed. These groups match what Okta has.',
+  unchanged: 'Nothing changed.',
   'name-empty': 'A rule needs a name.',
   'name-too-long': 'Okta allows 50 characters in a rule name.',
   'name-taken': 'Another rule already has this name.',
@@ -106,8 +106,8 @@ export function changeLines(
 ): string[] {
   const { added, removed } = diffGroupIds(fromIds, toIds);
   return [
-    ...added.map((id) => `${nameOf(id, names)} — ${additionConsequence(nameOf(id, names))}`),
-    ...removed.map((id) => `${nameOf(id, names)} — ${removalConsequence(nameOf(id, names))}`),
+    ...added.map((id) => `${nameOf(id, names)} — ${additionConsequence()}`),
+    ...removed.map((id) => `${nameOf(id, names)} — ${removalConsequence()}`),
   ];
 }
 

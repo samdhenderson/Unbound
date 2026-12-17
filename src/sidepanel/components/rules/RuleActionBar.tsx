@@ -30,7 +30,7 @@ export interface RuleActionBarProps {
   onEditCondition?: () => void;
   /** Whether a draft of this rule's condition is held. */
   hasConditionDraft?: boolean;
-  /** Whether the disclosure tier is open. Owned by the tab, so it collapses on a rung change. */
+  /** Whether the More tier is open. Owned by the tab, so it collapses on a rung change. */
   tierOpen: boolean;
   onTierOpenChange: (open: boolean) => void;
   /** True while a confirmed lifecycle write is in flight. */

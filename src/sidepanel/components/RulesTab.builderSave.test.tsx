@@ -252,9 +252,7 @@ describe('RulesTab condition builder — saving', { timeout: 20_000 }, () => {
 
     // The confirm states the cost and the pause before anything is written.
     const confirm = await screen.findByRole('dialog');
-    expect(
-      within(confirm).getByText('The rule’s condition is replaced with the one shown.'),
-    ).toBeInTheDocument();
+    expect(within(confirm).getByText('The condition is replaced.')).toBeInTheDocument();
     expect(executeRuleEdit).not.toHaveBeenCalled();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Save rule' }));
 

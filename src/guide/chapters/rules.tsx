@@ -5,7 +5,7 @@
  * @remarks
  * - The show runs four poses: three rule rows land, the condition is read against Tomas clause
  *   by clause, the person flips to Amara and both ledgers turn, then Deactivate's finished
- *   preview cascades in over them. Every pose is the same leaf component the reader scenes use,
+ *   impact read cascades in over them. Every pose is the same leaf component the reader scenes use,
  *   fed the same demo rows; a beat only changes which props are live.
  * - Four scenes: scan the rule list, read one condition clause by clause against a person,
  *   read which members no other rule assigns before deactivating one, and merge two rules
@@ -87,7 +87,7 @@ const RulesChapter: React.FC = () => {
     <ChapterPage id="rules" show={SHOW}>
       <Scene
         title="The List"
-        intro="A group rule is a sentence about people: whoever matches its condition goes into its target groups. The Rules tab shows you every rule in plain words, one row each, on the canvas the way the tab stacks them: the name, the status, and the condition with the syntax taken out. Press a row to open the rule's detail."
+        intro="A group rule is a sentence about people: whoever matches its condition goes into its target groups. The Rules tab shows you every rule in plain words, one row each, on the canvas the way the tab stacks them: the name, the status, and the condition with the syntax taken out. Press a row to open the rule's detail. The filter button beside the search field opens the Status and Conflicts pills, each carrying how many rows it would show, and the sort sits on the count row."
         legend={[
           {
             text: (

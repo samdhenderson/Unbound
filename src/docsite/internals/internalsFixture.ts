@@ -1169,7 +1169,7 @@ export const folderFixture = {
       name: 'useRulesData',
       path: 'src/sidepanel/hooks/useRulesData.ts',
       href: '?path=/docs/internals-sidepanel-hooks-userulesdata--docs',
-      summary: "Owns the Rules tab's rule list, stats, and load pipeline.",
+      summary: "Owns the Rules tab's rule list and load pipeline.",
       counts: { functions: 0, hooks: 1, classes: 0, types: 1, constants: 0, reexports: 0 },
       glance: [
         {
@@ -1177,7 +1177,7 @@ export const folderFixture = {
           name: 'useRulesData',
           kind: 'hook',
           summary:
-            "Manage the Rules tab's data: the rule list, stats, load-cost metadata, and the `loadRules` pipeline over the panel's one org-rules source.",
+            "Manage the Rules tab's data: the rule list, load-cost metadata, and the `loadRules` pipeline over the panel's one org-rules source.",
           visibility: 'export',
           href: '?path=/docs/internals-sidepanel-hooks-userulesdata--docs#e-useRulesData',
         },
@@ -1213,14 +1213,6 @@ export const folderFixture = {
           kind: 'constant',
           visibility: 'internal',
           href: '?path=/docs/internals-sidepanel-hooks-userulesdata--docs#e-log',
-        },
-        {
-          anchor: 'e-EMPTY_STATS',
-          name: 'EMPTY_STATS',
-          kind: 'constant',
-          summary: 'The zeroed stats object, the default before anything has loaded.',
-          visibility: 'internal',
-          href: '?path=/docs/internals-sidepanel-hooks-userulesdata--docs#e-EMPTY_STATS',
         },
       ],
     },

@@ -7,7 +7,7 @@
  * - Each rung is a sibling of the list rather than its replacement, so the list keeps its scroll
  *   offset, filter and reveal window while a rung is on screen.
  * - The stack itself is `useRulesTabNav`'s. This renders what it says is up.
- * - It owns the rule strip's disclosure tier and its armed lifecycle confirm, reset whenever the
+ * - It owns the rule strip's More tier and its armed lifecycle confirm, reset whenever the
  *   rung changes. The rung owns the impact read its deactivation confirm shows.
  */
 import React, { lazy, Suspense, useCallback, useState } from 'react';
@@ -115,7 +115,7 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
   arrival = null,
   onArrivalSpent,
 }) => {
-  // The rule strip's disclosure tier, and its one armed confirm. Both are properties of
+  // The rule strip's More tier, and its one armed confirm. Both are properties of
   // the strip you are looking at rather than of the rule, so they reset on a rung change
   // (see the adjust-during-render block below) and neither is persisted.
   const [tierOpen, setTierOpen] = useState(false);

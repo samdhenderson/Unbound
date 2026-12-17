@@ -1,7 +1,7 @@
 /**
  * @module sidepanel/hooks/useRuleUserCheck
- * @description The rule rung's "Check user" verb: a user picker, a qualification subject
- * scoped to the rule, and the verdict of that rule against that subject.
+ * @description The rule page's user check: a user picker, a qualification subject scoped to
+ * the rule, and the verdict of that rule against that subject.
  *
  * @remarks
  * - The verdict is derived, not stored (`useMemo` over the live rule and the held subject), so
@@ -20,7 +20,7 @@ import { useUserCheckSubject, type ChosenUser } from './useUserCheckSubject';
 /** Options for {@link useRuleUserCheck}. */
 export interface UseRuleUserCheckOptions {
   rule: FormattedRule;
-  /** `null` when no Okta tab is available; the verb is then not offered. */
+  /** `null` when no Okta tab is available; the check is then not offered. */
   targetTabId: number | null;
   /** Whether the owning tab is visible; gates the picker's search. */
   enabled: boolean;
@@ -34,7 +34,7 @@ export interface UseRuleUserCheckReturn {
   subject: QualificationSubjectState;
   /** Present exactly when the subject is loaded. */
   verdict: RuleUserVerdict | null;
-  /** Open the picker. `undefined` with no tab: the verb is omitted, never disabled. */
+  /** Open the picker. `undefined` with no tab: the check is omitted, never disabled. */
   openPicker: (() => void) | undefined;
   /**
    * Choose one user by id and read them at once, for a link that arrives naming the
@@ -47,7 +47,7 @@ export interface UseRuleUserCheckReturn {
   retry: () => void;
 }
 
-/** Hook behind the rule rung's "Check user" verb and its section. */
+/** Hook behind the rule page's user check. */
 export function useRuleUserCheck({
   rule,
   targetTabId,

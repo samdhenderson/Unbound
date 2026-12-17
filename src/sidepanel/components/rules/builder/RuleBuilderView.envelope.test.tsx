@@ -214,8 +214,7 @@ describe('RuleBuilderView — the envelope', () => {
 
     await userEvent.click(within(strip()).getByRole('button', { name: 'Create' }));
     const confirm = await screen.findByRole('dialog');
-    const notChecked =
-      'Admin roles on Sales Team: not checked. Okta refused this session’s read of the group’s roles (403).';
+    const notChecked = 'Admin roles on Sales Team: not checked. Okta refused the read (403).';
     expect(await within(confirm).findByText(notChecked)).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: 'Create rule' })).toBeInTheDocument();
   });
@@ -233,7 +232,7 @@ describe('RuleBuilderView — the envelope', () => {
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Engineering – All' }));
-    const consequence = removalConsequence('Engineering – All');
+    const consequence = removalConsequence();
     // The chip stays, struck and restorable; the consequence is the confirm's to state.
     expect(screen.getByText(', removed')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Put back Engineering – All' })).toBeInTheDocument();

@@ -61,7 +61,7 @@ function blockSentence(block: EditBlock, nextCount: number): string {
     case 'zero':
       return 'A rule needs at least one target group.';
     case 'unchanged':
-      return 'Nothing changed. These groups match what Okta has.';
+      return 'Nothing changed.';
     case 'broken':
       return 'Okta can no longer evaluate this rule.';
   }

@@ -269,7 +269,7 @@ export function copyOnlyReasonText(
 }
 
 /**
- * The label for the way into the builder from a rule's _When_ card, and the builder's
+ * The label for the way into the builder from a rule page's strip, and the builder's
  * crumb. **Edit condition** only where a changed condition can be saved.
  *
  * @param status - The rule's status. A Broken rule never saves.

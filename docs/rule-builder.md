@@ -14,8 +14,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
 
 ## Entry and drafts
 
-- **Ways in.** The rules strip's **New rule** (`newRuleEntry`), a rule's _When_ card, a group's
-  **Create feeding rule**, and Home's **Build**. The _When_ card reads **Edit condition** only
+- **Ways in.** The rules strip's **New rule** (`newRuleEntry`), a rule page's strip, a group's
+  **Create feeding rule**, and Home's **Build**. The rule's strip reads **Edit condition** only
   where a changed condition could save (`putAcceptsExpressionChange` is verified and the rule is
   not Broken) and **Draft condition** otherwise (`conditionEntryLabel`).
 - **Seeding from another tab.** Create feeding rule and Build send a

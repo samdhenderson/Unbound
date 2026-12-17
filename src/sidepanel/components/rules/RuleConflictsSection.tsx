@@ -1,9 +1,9 @@
 /**
  * @module sidepanel/components/rules/RuleConflictsSection
- * @description The rule page's *Conflicts* card, named as the list's filter pill names them: each
- * other active rule that assigns into one of
- * this rule's target groups on an attribute this rule also reads, as one row: the rule, the
- * attributes both read, and how many target groups they share.
+ * @description The rule page's *Conflicts* card, named as the list's filter pill names it: each
+ * other active rule that assigns into one of this rule's target groups on an attribute this rule
+ * also reads, as one row: the rule, the attributes both read, and how many target groups they
+ * share.
  *
  * @remarks
  * - The other rule is whichever side of the conflict is not this one, so a rule never lists

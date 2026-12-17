@@ -62,7 +62,7 @@ export interface RuleDetailViewProps {
   targetTabId?: number | null;
   /** Whether the tab is visible. Gates the picker's search. Defaults to `true`. */
   isActive?: boolean;
-  /** Whether the strip's disclosure tier is open. */
+  /** Whether the strip's More tier is open. */
   tierOpen: boolean;
   onTierOpenChange: (open: boolean) => void;
   /** True while a confirmed lifecycle write is in flight. */

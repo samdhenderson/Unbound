@@ -175,7 +175,7 @@ list (ADR-0001, ADR-0002); a clause the evaluator still cannot resolve renders
 (`shared/membership/qualification.ts` over the lifted `ruleAssessment.ts`), one
 subject path (`loadQualificationSubject`: the validated user plus their complete
 group list as one two-leg plan), two reports (`qualification/RuleUserReport`,
-`GroupUserReport`), four entry points: the rule rung's _Check user_ (2 requests),
+`GroupUserReport`), four entry points: the rule page's user check (2 requests),
 the user rung's _Check rule_ (0) and _Check group_ (0 beyond the group
 search), the group rung's _Check user_ (2). The verdict is a full
 qualification — condition, exclusion list, rule status, already-member per target —

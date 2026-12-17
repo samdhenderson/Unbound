@@ -58,7 +58,7 @@ export const NewRuleScene: React.FC = () => (
         text: 'Create is on the strip only while the draft could be created: a name, at least one target group, and a condition that parses. Until then each card still missing one is marked Required, and Copy expression leads the strip. Copy is always there, and copies the text exactly as written.',
       },
       {
-        text: `Name counts to Okta's 50 characters. Added to holds the targets as chips, counts to 100, and searches the org's groups to add one. A chip shows its change: a plus for one you add, struck through with Put back for one you remove.`,
+        text: `The cards read Name, Condition, Added to and, on a rule you already have, Except. Name counts to Okta's 50 characters. Added to holds the targets as chips, counts to 100, and searches the org's groups to add one. A chip shows its change: a plus for one you add, struck through with Put back for one you remove.`,
       },
       {
         text: 'The condition, as text. It completes profile attributes after user. and functions on a bare word. Text that does not parse is flagged on the field, with its line and character.',
