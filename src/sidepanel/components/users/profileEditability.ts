@@ -18,6 +18,7 @@
 import type { OktaUser } from '../../../shared/types';
 import type { OktaUserSchemaProperty } from '../../../shared/schemas/okta';
 import type { AttributeDescriptor } from './profileAttributes';
+import { humanizeSource, passwordProviderFact } from './passwordProvider';
 
 /** The kind of control an editable attribute is rendered with. */
 export type EditControl = 'text' | 'number' | 'select' | 'checkbox';
@@ -127,15 +128,6 @@ const PROFILE_MASTER = 'PROFILE_MASTER';
 
 /** The attribute whose editability the account's credential provider decides. */
 const LOGIN_ATTRIBUTE = 'login';
-
-/** `ACTIVE_DIRECTORY` → `Active Directory`; an unrecognized token still reads as prose. */
-function humanizeSource(token: string): string {
-  const words = token
-    .split(/[_\s-]+/)
-    .filter((word) => word !== '')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
-  return words.length > 0 ? words.join(' ') : token;
-}
 
 /** A locked verdict, with the mastering source attached when there is one. */
 function locked(reason: LockReason, explanation: string, source?: string): AttributeEditability {
@@ -340,8 +332,11 @@ export function attributeEditability(
       return locked('account-mastered', 'Password imported as a hash');
     }
     if (provider !== OKTA_MASTER) {
-      const source = humanizeSource(provider);
-      return locked('account-mastered', `Password checked by ${source}`, source);
+      // Same function as the Profile pane's row, so the two never disagree.
+      const source = passwordProviderFact(user)?.value ?? humanizeSource(provider);
+      // The fact row's value opens with a capital; mid-label it does not.
+      const named = source.startsWith('An ') ? `an ${source.slice(3)}` : source;
+      return locked('account-mastered', `Password checked by ${named}`, source);
     }
   }
 

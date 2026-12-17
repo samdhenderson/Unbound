@@ -25,10 +25,21 @@
  *   typed here survives a trip to another pane and back.
  */
 import React, { useMemo, useState } from 'react';
-import { Badge, EmptyState, Eyebrow, FilterPill, IconButton, Input, Skeleton } from '../shared';
+import {
+  Badge,
+  EmptyState,
+  Eyebrow,
+  Fact,
+  FactList,
+  FilterPill,
+  IconButton,
+  Input,
+  Skeleton,
+} from '../shared';
 import Icon from '../shared/Icon';
 import type { ProfileDisplayConfig } from '../../../shared/storage/profileDisplayStore';
 import type { AttributeDescriptor } from './profileAttributes';
+import type { PasswordProviderFact } from './passwordProvider';
 import { buildAttributeBlocks } from './profileAttributeBlocks';
 import type { ProfileRuleReads } from './profileRuleReads';
 import UserProfileAttributeList from './UserProfileAttributeList';
@@ -76,6 +87,11 @@ export interface UserProfilePaneProps {
    * renders read-only.
    */
   cells?: Readonly<Record<string, AttributeEditCell>>;
+  /**
+   * Who checks this user's password, from `passwordProviderFact`. Absent renders no row: Okta
+   * reported no provider type, which is not a claim. Shown in read and edit mode alike.
+   */
+  passwordProvider?: PasswordProviderFact;
 }
 
 /** `1 field` / `4 fields`. */
@@ -95,6 +111,7 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
   isLoading = false,
   edit,
   cells,
+  passwordProvider,
 }) => {
   const [filter, setFilter] = useState('');
   const [onlyRuleRead, setOnlyRuleRead] = useState(false);
@@ -160,6 +177,19 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
         customize={customize && { ...customize, onBegin: beginCustomizing }}
         edit={edit}
       />
+
+      {passwordProvider && (
+        <div className="px-(--sp-card) pb-(--sp-field)">
+          <FactList>
+            <Fact label="Password checked by">
+              {passwordProvider.value}
+              {passwordProvider.note && (
+                <span className="ml-2 text-xs text-neutral-600">{passwordProvider.note}</span>
+              )}
+            </Fact>
+          </FactList>
+        </div>
+      )}
 
       <div className="px-(--sp-card) pb-(--sp-card) space-y-(--sp-field)">
         <Input
