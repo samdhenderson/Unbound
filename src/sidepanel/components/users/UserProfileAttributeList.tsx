@@ -11,9 +11,12 @@
  * - Edit mode is a swapped `<dd>`, not a second component. With a `cells` map the matching `<dd>`
  *   renders through {@link module:sidepanel/components/users/ProfileEditCell}, the same cell the
  *   Compare view uses. An attribute with no cell renders the read-only markup unchanged.
+ * - In read mode a field an outside source owns carries a lock chip naming the owner; which
+ *   verdicts earn one, and its label, is {@link module:sidepanel/components/users/profileReadLocks}.
  */
 import React from 'react';
 import { Badge } from '../shared';
+import Icon from '../shared/Icon';
 import ProfileEditCell from './ProfileEditCell';
 import type { ProfileDisplayConfig } from '../../../shared/storage/profileDisplayStore';
 import type { AttributeDescriptor } from './profileAttributes';
@@ -45,6 +48,8 @@ export interface UserProfileAttributeListProps {
    * an empty map outside edit mode, so a caller may pass it unconditionally.
    */
   cells?: Readonly<Record<string, AttributeEditCell>>;
+  /** Attribute Okta name → the ownership chip label for read mode, from `readModeLocks`. A cell wins over it. */
+  locks?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -110,12 +115,14 @@ const UserProfileAttributeList: React.FC<UserProfileAttributeListProps> = ({
   showRuleChips,
   ruleReads,
   cells,
+  locks,
 }) => (
   <dl className={listClasses[layout]}>
     {attributes.map((attribute) => {
       const readers = ruleReads?.[attribute.name];
       const chip = showRuleChips && readers && readers.length > 0 ? readers : undefined;
       const cell = cells?.[attribute.name];
+      const lock = cell ? undefined : locks?.[attribute.name];
 
       return (
         <div key={attribute.key} className={fieldClasses[layout]}>
@@ -156,6 +163,13 @@ const UserProfileAttributeList: React.FC<UserProfileAttributeListProps> = ({
             {chip && (
               <Badge variant="primary" title={`Read by: ${chip.join(', ')}`}>
                 {ruleChipLabel(chip.length)}
+              </Badge>
+            )}
+            {lock && (
+              // `max-w-full` and a wrapping label keep a long source name inside the row.
+              <Badge variant="neutral" className="max-w-full">
+                <Icon type="lock" size="xs" className="shrink-0" />
+                <span className="min-w-0 whitespace-normal break-words">{lock}</span>
               </Badge>
             )}
           </dd>

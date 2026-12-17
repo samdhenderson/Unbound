@@ -5,11 +5,15 @@
  */
 import type { OktaUser } from '../../../shared/types';
 
+/** Which kind of provider checks the password; the lock label is built from it. */
+export type PasswordProviderKind = 'okta' | 'directory' | 'identity-provider' | 'import' | 'other';
+
 /** The fact the Profile pane shows and the sign-in-name lock label repeats. */
 export interface PasswordProviderFact {
+  readonly kind: PasswordProviderKind;
   /** The name of whoever checks the password. */
   readonly value: string;
-  /** A quiet second line, present only when the value alone would mislead. */
+  /** Smaller text after the value on the same line, present only when the value alone would mislead. */
   readonly note?: string;
 }
 
@@ -34,22 +38,23 @@ export function passwordProviderFact(
   if (type === undefined || type === '') return undefined;
   const name = provider?.name?.trim();
   const named = (fallback: string): PasswordProviderFact => ({
+    kind: 'directory',
     value: name !== undefined && name !== '' ? name : fallback,
   });
 
   switch (type) {
     case 'OKTA':
-      return { value: 'Okta' };
+      return { kind: 'okta', value: 'Okta' };
     case 'ACTIVE_DIRECTORY':
       return named('Active Directory');
     case 'LDAP':
       return named('LDAP');
     case 'FEDERATION':
     case 'SOCIAL':
-      return { value: 'An identity provider' };
+      return { kind: 'identity-provider', value: 'An identity provider' };
     case 'IMPORT':
-      return { value: 'Okta', note: 'Password imported as a hash' };
+      return { kind: 'import', value: 'Okta', note: 'Password imported as a hash' };
     default:
-      return { value: humanizeSource(type) };
+      return { kind: 'other', value: humanizeSource(type) };
   }
 }

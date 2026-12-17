@@ -56,6 +56,12 @@ export interface ProfileMastering {
 }
 
 /**
+ * Where this user's profile-source read stands: `pending` until it settles for this user,
+ * `loaded` with a complete app list, `not-loaded` when it failed or did not finish.
+ */
+export type ProfileSourceRead = 'pending' | 'loaded' | 'not-loaded';
+
+/**
  * Build a {@link ProfileMastering} from an app-assignment walk.
  *
  * @param complete - Whether the pagination walk finished. `false` discards the
@@ -109,7 +115,32 @@ export type AttributeEditability =
       readonly explanation: string;
       /** The mastering system, named, when that is why the attribute is locked. */
       readonly source?: string;
+      /** What an ownership lock rests on. Present on every `externally-mastered` and `account-mastered` verdict. */
+      readonly basis?: LockBasis;
     };
+
+/**
+ * What an ownership lock rests on, so a surface chooses what to say without reading the label.
+ *
+ * - `profile-source`: a profile-source app reaches this user (named, several, or unnamed).
+ * - `profile-sources-unread`: the user's profile-source apps were not read completely.
+ * - `master-type`: the schema's master type alone (`OVERRIDE`, or a type this panel does not know).
+ * - `password-provider`: a directory or other non-Okta provider checks the password; `source` names it.
+ * - `identity-provider`: an identity provider checks the password; it is not named.
+ * - `password-import`: Okta checks the password against an imported hash.
+ * - `password-provider-unreported`: Okta reported no credential provider.
+ */
+export type LockBasis =
+  | 'profile-source'
+  | 'profile-sources-unread'
+  | 'master-type'
+  | 'password-provider'
+  | 'identity-provider'
+  | 'password-import'
+  | 'password-provider-unreported';
+
+/** A verdict that refuses the edit. */
+export type LockedEditability = Extract<AttributeEditability, { editable: false }>;
 
 /**
  * The one `master.type` / `credentials.provider.type` value that means "Okta owns
@@ -130,10 +161,18 @@ const PROFILE_MASTER = 'PROFILE_MASTER';
 const LOGIN_ATTRIBUTE = 'login';
 
 /** A locked verdict, with the mastering source attached when there is one. */
-function locked(reason: LockReason, explanation: string, source?: string): AttributeEditability {
-  return source === undefined
-    ? { editable: false, reason, explanation }
-    : { editable: false, reason, explanation, source };
+function locked(
+  reason: LockReason,
+  explanation: string,
+  { source, basis }: { source?: string; basis?: LockBasis } = {},
+): AttributeEditability {
+  return {
+    editable: false,
+    reason,
+    explanation,
+    ...(source === undefined ? {} : { source }),
+    ...(basis === undefined ? {} : { basis }),
+  };
 }
 
 /**
@@ -244,13 +283,15 @@ function masteringLock(
   // `OVERRIDE`, and any mode a future Okta release adds.
   if (type !== PROFILE_MASTER) {
     const source = humanizeSource(type);
-    return locked('externally-mastered', `Locked · ${source}`, source);
+    return locked('externally-mastered', `Locked · ${source}`, { source, basis: 'master-type' });
   }
 
   const sources = mastering?.profileSources;
   // The walk did not finish, so assume a source reaches this user.
   if (sources === undefined) {
-    return locked('externally-mastered', 'Locked · profile source not loaded');
+    return locked('externally-mastered', 'Locked · profile source not loaded', {
+      basis: 'profile-sources-unread',
+    });
   }
 
   // A completed walk that found no profile source: Okta owns the profile.
@@ -258,16 +299,21 @@ function masteringLock(
 
   const names = [...sources.values()].filter((name) => name !== '');
   if (names.length === 0) {
-    return locked('externally-mastered', 'Locked · outside Okta');
+    return locked('externally-mastered', 'Locked · outside Okta', { basis: 'profile-source' });
   }
 
   if (names.length === 1) {
-    return locked('externally-mastered', `Locked · ${names[0]}`, names[0]);
+    return locked('externally-mastered', `Locked · ${names[0]}`, {
+      source: names[0],
+      basis: 'profile-source',
+    });
   }
 
   // Okta resolves several sources by an org-level priority order it does not
   // expose, so the label lists them all and the verdict carries no `source`.
-  return locked('externally-mastered', `Locked · ${names.join(' or ')}`);
+  return locked('externally-mastered', `Locked · ${names.join(' or ')}`, {
+    basis: 'profile-source',
+  });
 }
 
 /** The sentence for a type this panel has no control for. */
@@ -326,17 +372,28 @@ export function attributeEditability(
   if (attribute.name === LOGIN_ATTRIBUTE) {
     const provider = user.credentials?.provider?.type;
     if (provider === undefined || provider === '') {
-      return locked('account-mastered', 'Locked · no password source reported');
+      return locked('account-mastered', 'Locked · no password source reported', {
+        basis: 'password-provider-unreported',
+      });
     }
     if (provider === 'IMPORT') {
-      return locked('account-mastered', 'Password imported as a hash');
+      return locked('account-mastered', 'Password imported as a hash', {
+        basis: 'password-import',
+      });
     }
     if (provider !== OKTA_MASTER) {
       // Same function as the Profile pane's row, so the two never disagree.
-      const source = passwordProviderFact(user)?.value ?? humanizeSource(provider);
-      // The fact row's value opens with a capital; mid-label it does not.
-      const named = source.startsWith('An ') ? `an ${source.slice(3)}` : source;
-      return locked('account-mastered', `Password checked by ${named}`, source);
+      const fact = passwordProviderFact(user);
+      if (fact?.kind === 'identity-provider') {
+        return locked('account-mastered', 'Password checked by an identity provider', {
+          basis: 'identity-provider',
+        });
+      }
+      const source = fact?.value ?? humanizeSource(provider);
+      return locked('account-mastered', `Password checked by ${source}`, {
+        source,
+        basis: 'password-provider',
+      });
     }
   }
 

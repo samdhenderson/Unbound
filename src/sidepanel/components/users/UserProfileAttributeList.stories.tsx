@@ -5,6 +5,15 @@ import UserProfileAttributeList from './UserProfileAttributeList';
 import type { ProfileRuleReads } from './profileRuleReads';
 import type { AttributeDescriptor } from './profileAttributes';
 import type { AttributeEditCell } from '../../hooks/useProfileEdit';
+import type { OktaUser } from '../../../shared/types';
+import type { OktaUserSchemaProperty } from '../../../shared/schemas/okta';
+import {
+  attributeEditability,
+  profileMastering,
+  type AttributeEditability,
+  type ProfileMastering,
+} from './profileEditability';
+import { readModeLocks } from './profileReadLocks';
 
 const attribute = (
   name: string,
@@ -154,6 +163,11 @@ const meta = {
     },
     cells: {
       description: 'Attribute name → its edit cell while editing; absent is the read-only path.',
+    },
+    locks: {
+      description:
+        'Attribute name → the ownership lock named in read mode, from `readModeLocks`. A cell ' +
+        'wins over it.',
     },
   },
 } satisfies Meta<typeof UserProfileAttributeList>;
@@ -364,5 +378,245 @@ export const EditingLive: Story = {
     await userEvent.type(costCenter, 'CC-100');
     await expect(costCenter).toHaveValue('CC-100');
     await expect(canvas.queryByText('Okta requires a value for this attribute.')).toBeNull();
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Locked in read mode
+// ---------------------------------------------------------------------------
+
+/** A schema property: writable and Okta-owned unless the override says otherwise. */
+const schemaProperty = (over: Partial<OktaUserSchemaProperty> = {}): OktaUserSchemaProperty => ({
+  type: 'string',
+  mutability: 'READ_WRITE',
+  ...over,
+});
+
+/** A profile attribute the org's schema describes. */
+const described = (
+  name: string,
+  label: string,
+  value: string,
+  property: OktaUserSchemaProperty,
+): AttributeDescriptor => ({ ...attribute(name, label, 'base', value), property });
+
+/**
+ * A block with every kind of lock in it: `department` and `title` follow the org's profile
+ * source, `id` is a system field and `created` is read-only. Only an outside owner earns a chip.
+ */
+const lockAttributes: AttributeDescriptor[] = [
+  attribute('id', 'User ID', 'system', '00uFAKE00000000000001', true),
+  described('login', 'Login', 'user@example.com', schemaProperty()),
+  described('department', 'Department', 'Platform Engineering', {
+    ...schemaProperty(),
+    master: { type: 'PROFILE_MASTER' },
+  }),
+  described('title', 'Title', 'Staff Engineer', {
+    ...schemaProperty(),
+    master: { type: 'PROFILE_MASTER' },
+  }),
+  described('created', 'Created', '2026-01-01', schemaProperty({ mutability: 'READ_ONLY' })),
+];
+
+const lockUser = (provider?: { type: string; name?: string }): OktaUser =>
+  ({
+    id: '00uFAKE00000000000001',
+    status: 'ACTIVE',
+    profile: { login: 'user@example.com' },
+    ...(provider ? { credentials: { provider } } : {}),
+  }) as OktaUser;
+
+const OKTA_USER = lockUser({ type: 'OKTA' });
+
+/** The read-mode chips the Users tab would hand down, through the real gate. */
+const locksFor = (
+  user: OktaUser,
+  mastering: ProfileMastering,
+  items: readonly AttributeDescriptor[] = lockAttributes,
+) =>
+  readModeLocks(
+    new Map<string, AttributeEditability>(
+      items.map((item) => [item.name, attributeEditability(item, user, mastering)]),
+    ),
+  );
+
+const sourceApp = (id: string, label: string) => ({ id, label, isProfileSource: true });
+
+/** Any lock chip at all. */
+const ANY_LOCK = /^Locked · /;
+
+/** One profile source reaches this user: each field it owns names it, and nothing else does. */
+export const LockedBySource: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(OKTA_USER, profileMastering([sourceApp('0oaFAKE1', 'Workday')], true)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText('Locked · Workday')).toHaveLength(2);
+    // The value still renders as it does today.
+    await expect(canvas.getByText('Platform Engineering')).toBeInTheDocument();
+    // System and read-only locks are not about an owner, so they carry no chip.
+    await expect(canvas.getAllByText(ANY_LOCK)).toHaveLength(2);
+  },
+};
+
+/** Two sources: Okta's priority order between them is not exposed, so the chip names both. */
+export const LockedByTwoSources: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(
+      OKTA_USER,
+      profileMastering([sourceApp('0oaFAKE1', 'Workday'), sourceApp('0oaFAKE2', 'BambooHR')], true),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText('Locked · Workday or BambooHR')).toHaveLength(2);
+  },
+};
+
+/** The apps read is still in flight: nothing is claimed yet, in either direction. */
+export const SourcesLoading: Story = {
+  args: { attributes: lockAttributes, locks: locksFor(OKTA_USER, {}) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+    await expect(canvas.getByText('Platform Engineering')).toBeInTheDocument();
+  },
+};
+
+/**
+ * The apps read settled without a complete list: no row carries a chip, because the pane
+ * states the gap once as a `Profile source` fact.
+ */
+export const SourcesNotLoaded: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(OKTA_USER, profileMastering([sourceApp('0oaFAKE1', 'Workday')], false)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+  },
+};
+
+/** An Okta-owned user: no profile source and an Okta password, so no row carries a chip. */
+export const OktaOwned: Story = {
+  args: { attributes: lockAttributes, locks: locksFor(OKTA_USER, profileMastering([], true)) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+  },
+};
+
+const masterTypeOnly: AttributeDescriptor[] = [
+  described('division', 'Division', 'EMEA', { ...schemaProperty(), master: { type: 'OVERRIDE' } }),
+  described('region', 'Region', 'West', { ...schemaProperty(), master: { type: 'SOME_NEW_MODE' } }),
+];
+
+/** `OVERRIDE` and unknown master types name no owner, so they carry no chip in read mode. */
+export const LockedByMasterTypeOnly: Story = {
+  args: {
+    attributes: masterTypeOnly,
+    locks: locksFor(OKTA_USER, profileMastering([], true), masterTypeOnly),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+    await expect(canvas.getByText('EMEA')).toBeInTheDocument();
+  },
+};
+
+/** A directory user: the sign-in name says it is locked to the directory the row names. */
+export const DirectorySignIn: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(
+      lockUser({ type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' }),
+      profileMastering([], true),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Locked · corp.example.com')).toBeInTheDocument();
+    await expect(canvas.getAllByText(ANY_LOCK)).toHaveLength(1);
+  },
+};
+
+/** A federated user: an identity provider, never its printed name. */
+export const IdentityProviderSignIn: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(
+      lockUser({ type: 'FEDERATION', name: 'FEDERATION' }),
+      profileMastering([], true),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Locked · an identity provider')).toBeInTheDocument();
+  },
+};
+
+/** An imported hash is checked by Okta, so the sign-in name carries no chip. */
+export const ImportedSignIn: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(lockUser({ type: 'IMPORT' }), profileMastering([], true)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+  },
+};
+
+/** Okta reported no password provider: the pane has no such row, so the sign-in name has no chip. */
+export const NoPasswordProvider: Story = {
+  args: { attributes: lockAttributes, locks: locksFor(lockUser(), profileMastering([], true)) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(ANY_LOCK)).toBeNull();
+  },
+};
+
+/** A long source name at the 360px floor wraps beneath the value instead of pushing it off. */
+export const LockedNarrow: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(
+      OKTA_USER,
+      profileMastering(
+        [sourceApp('0oaFAKE1', 'Workday Human Capital Management (EMEA Production)')],
+        true,
+      ),
+    ),
+  },
+  parameters: { viewport: { value: 'sidepanelCompact' } },
+};
+
+/** Edit mode: a cell wins, so the read-mode chip gives way to the cell's own lock. */
+export const LockedWhileEditing: Story = {
+  args: {
+    attributes: lockAttributes,
+    locks: locksFor(OKTA_USER, profileMastering([sourceApp('0oaFAKE1', 'Workday')], true)),
+    cells: {
+      department: {
+        name: 'department',
+        editability: {
+          editable: false,
+          reason: 'externally-mastered',
+          explanation: 'Locked · Workday',
+          source: 'Workday',
+          basis: 'profile-source',
+        },
+        dirty: false,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // One from the edit cell's explanation, one chip on `title`, which has no cell.
+    await expect(canvas.getAllByText('Locked · Workday')).toHaveLength(2);
   },
 };

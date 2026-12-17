@@ -265,6 +265,8 @@ const UserDetailPanel: React.FC<UserDetailPanelProps> = ({
             }}
             edit={profileEdit?.controls}
             cells={profileEdit?.cells}
+            locks={profileEdit?.locks}
+            profileSourceRead={profileEdit?.profileSourceRead}
             passwordProvider={passwordProviderFact(user)}
           />
         </div>

@@ -120,6 +120,8 @@ export interface UseProfileEditReturn {
   readonly cancel: () => void;
   /** name → cell. Empty when not editing, so callers may index unconditionally. */
   readonly cells: Readonly<Record<string, AttributeEditCell>>;
+  /** name → verdict, in and out of edit mode, for a surface that names locks while reading. */
+  readonly verdicts: ReadonlyMap<string, AttributeEditability>;
   /** Every attribute whose draft differs from what Okta has, in display order. */
   readonly changes: readonly DraftChange[];
   /** Whether anything would actually be written. */
@@ -273,6 +275,12 @@ export function useProfileEdit({
     [attributes, user, mastering],
   );
 
+  const verdicts = useMemo(() => {
+    const map = new Map<string, AttributeEditability>();
+    for (const [name, entry] of entries) map.set(name, entry.editability);
+    return map;
+  }, [entries]);
+
   // Nothing below is computed unless the surface is actually editing.
   const changes = useMemo(() => {
     if (!isEditing) return NO_CHANGES;
@@ -289,10 +297,8 @@ export function useProfileEdit({
 
   const errors = useMemo(() => {
     if (!isEditing) return NO_ERRORS;
-    const editability = new Map<string, AttributeEditability>();
-    for (const [name, entry] of entries) editability.set(name, entry.editability);
-    return validateDraft(attributes, editability, draft);
-  }, [isEditing, attributes, entries, draft]);
+    return validateDraft(attributes, verdicts, draft);
+  }, [isEditing, attributes, verdicts, draft]);
 
   const draftPatch = useMemo(
     () => (isEditing ? buildPatch(changes, draft, entries).patch : NO_PATCH),
@@ -438,6 +444,7 @@ export function useProfileEdit({
     begin,
     cancel,
     cells,
+    verdicts,
     changes,
     hasChanges,
     hasInvalid,

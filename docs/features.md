@@ -157,7 +157,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page header and Profile pane
 
-- Names the outside app that owns a profile (`From Workday`) and who checks the password.
+- Names the profile's outside owner (`From Workday`), the fields it locks and who checks the password.
 
 **Code:** `src/sidepanel/components/users/userIdentity.ts`, `src/sidepanel/components/users/passwordProvider.ts`
 
