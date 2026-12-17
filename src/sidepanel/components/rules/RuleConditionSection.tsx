@@ -1,25 +1,24 @@
 /**
  * @module sidepanel/components/rules/RuleConditionSection
- * @description The rule detail rung's *When* card: the condition, the profile attributes it reads,
- * and the way into the condition builder.
+ * @description The rule detail rung's *When* card: the condition, the profile attributes it
+ * reads, and when Okta created and last updated the rule.
  *
  * @remarks
- * - **Edit condition** sits in this card's `DetailSection.actions` slot, not on the strip, because
- *   its object is this section's data, the condition.
- * - It reads **Draft condition** wherever the builder could not save a changed condition (a
- *   pending `putAcceptsExpressionChange`, or a Broken rule), so the label never promises a save the
- *   builder will not offer (`ruleBuilderSave.conditionEntryLabel`).
- * - When a draft of this rule's condition is held, the slot gives way to a notice in the card that
- *   offers **Resume** and **Discard**.
+ * - The way into the condition builder is the strip's primary verb (`RuleActionBar`), so this card
+ *   holds no button of its own.
+ * - While a draft of this rule's condition is held, the card says so and offers **Discard**; the
+ *   strip's verb resumes it.
+ * - The dates are one quiet line at the card's foot. The header states no timestamps
+ *   (`docs/page-shell.md`); a date that cannot be read is left out.
  *
  * @see docs/action-bars.md
  */
 import React from 'react';
 import { Button, DetailSection, RawExpressionWell, type GroupNameResolver } from '../shared';
+import { formatCalendarDate, getRelativeTime } from '../../../shared/utils/dateFormat';
 import type { FormattedRule } from '../../../shared/types';
 import type { RuleMatchResult } from '../../../shared/ruleEvaluator';
-import { conditionEntryLabel } from './builder/ruleBuilderSave';
-import { useRuleConditionFacts } from './builder/useRuleConditionFacts';
+import RuleAttributeChips from './RuleAttributeChips';
 
 /** Props for {@link RuleConditionSection}. */
 export interface RuleConditionSectionProps {
@@ -29,84 +28,66 @@ export interface RuleConditionSectionProps {
   result?: RuleMatchResult;
   /** Names the group ids inside the condition. */
   resolveGroupName?: GroupNameResolver;
-  /** Open the condition builder on this rule. Omitted, the card offers no builder. */
-  onDraftCondition?: () => void;
   /** Whether a draft of this rule's condition is held. */
   hasDraft?: boolean;
   /** Drop the held draft. Required for the notice to offer **Discard**. */
   onDiscardDraft?: () => void;
 }
 
+/** Created and Updated on one line; a date that cannot be read is left out. */
+const RuleDates: React.FC<{ created?: string; updated?: string }> = ({ created, updated }) => {
+  const createdAgo = getRelativeTime(created);
+  const updatedAgo = getRelativeTime(updated);
+  if (!createdAgo && !updatedAgo) return null;
+  return (
+    <p className="mt-(--sp-card) text-xs text-neutral-600">
+      {createdAgo && created && <span>Created {formatCalendarDate(created)}</span>}
+      {createdAgo && updatedAgo && <span aria-hidden="true"> · </span>}
+      {updatedAgo && updated && (
+        <span>
+          Updated {formatCalendarDate(updated)} ({updatedAgo})
+        </span>
+      )}
+    </p>
+  );
+};
+
 /** The *When* card. */
 const RuleConditionSection: React.FC<RuleConditionSectionProps> = ({
   rule,
   result,
   resolveGroupName,
-  onDraftCondition,
   hasDraft = false,
   onDiscardDraft,
-}) => {
-  const showNotice = hasDraft && onDraftCondition !== undefined;
-  const entryLabel = conditionEntryLabel(rule.status, useRuleConditionFacts());
-
-  return (
-    <DetailSection
-      title="When"
-      actions={
-        onDraftCondition && !showNotice ? (
-          <Button variant="secondary" size="sm" icon="pencil" onClick={onDraftCondition}>
-            {entryLabel}
+}) => (
+  <DetailSection title="When">
+    {hasDraft && (
+      <div className="mb-(--sp-card) flex flex-wrap items-center justify-between gap-(--sp-inline) rounded-md border border-primary-highlight bg-info-light px-(--sp-card) py-1.5">
+        <p className="text-sm text-primary-dark">Unsaved draft of this condition</p>
+        {onDiscardDraft && (
+          <Button variant="ghost" size="sm" onClick={onDiscardDraft}>
+            Discard
           </Button>
-        ) : undefined
-      }
-    >
-      {showNotice && (
-        <div className="mb-(--sp-card) flex flex-wrap items-center justify-between gap-(--sp-inline) rounded-md border border-primary-highlight bg-info-light p-(--sp-card)">
-          <p className="text-sm text-primary-dark">
-            Unsaved draft of this condition, held in this panel only.
-          </p>
-          <div className="flex gap-(--sp-inline)">
-            <Button variant="secondary" size="sm" onClick={onDraftCondition}>
-              Resume
-            </Button>
-            {onDiscardDraft && (
-              <Button variant="ghost" size="sm" onClick={onDiscardDraft}>
-                Discard
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
+    )}
 
-      {/*
-        The footer states the condition's verdict only once a subject is in
-        scope; until then there is no user to evaluate against and it renders
-        nothing. The expression still gets the shared renderer's group-id
-        badging via `resolveGroupName`.
-      */}
-      <RawExpressionWell
-        expression={rule.conditionExpression || rule.condition}
-        result={result}
-        resolveGroupName={resolveGroupName}
-      />
+    {/* The footer states the condition's verdict only once a subject is checked. */}
+    <RawExpressionWell
+      expression={rule.conditionExpression || rule.condition}
+      result={result}
+      resolveGroupName={resolveGroupName}
+    />
 
-      {rule.userAttributes.length > 0 && (
-        <div className="mt-(--sp-card)">
-          <p className="mb-2 text-xs text-neutral-600">Profile attributes it reads</p>
-          <div className="flex flex-wrap gap-(--sp-inline)">
-            {rule.userAttributes.map((attr) => (
-              <span
-                key={attr}
-                className="rounded-md border border-primary-highlight bg-primary-light px-2.5 py-1 text-sm font-medium text-primary-text"
-              >
-                {attr}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </DetailSection>
-  );
-};
+    {rule.userAttributes.length > 0 && (
+      <div className="mt-(--sp-card) flex flex-wrap items-baseline gap-x-(--sp-field) gap-y-1">
+        <p className="text-xs text-neutral-600">Reads</p>
+        <RuleAttributeChips attributes={rule.userAttributes} />
+      </div>
+    )}
+
+    <RuleDates created={rule.created} updated={rule.lastUpdated} />
+  </DetailSection>
+);
 
 export default RuleConditionSection;

@@ -23,6 +23,7 @@ export const ICON_TYPES = [
   'user-list',
   'check',
   'alert',
+  'info',
   'bolt',
   'chart',
   'app',

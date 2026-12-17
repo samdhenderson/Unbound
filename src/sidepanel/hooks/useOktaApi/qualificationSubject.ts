@@ -6,7 +6,7 @@
  * @remarks
  * - The only validated `OktaUser` in the codebase comes from `getUserRaw`. A search row is
  *   unparsed, and a trimmed profile reaching the evaluator is the bug `docs/claims.md`
- *   names. So a subject is always these two requests, never the row the picker handed
+ *   names. So a subject is always these two reads, never the row the picker handed
  *   back, and never fewer.
  * - Sequential, not `Promise.all`: a missing user makes the group walk pointless, and both
  *   legs sit under one plan so the activity bar shows one row.

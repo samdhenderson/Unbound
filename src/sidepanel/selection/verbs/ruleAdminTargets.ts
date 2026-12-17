@@ -50,8 +50,8 @@ const nameOf = (id: string, names: Readonly<Record<string, string>>) => names[id
  */
 export function adminNotCheckedText(groupName: string, reason: 'forbidden' | 'failed'): string {
   return reason === 'forbidden'
-    ? `Admin roles on ${groupName}: not checked. Okta refused this session’s read of the group’s roles (403).`
-    : `Admin roles on ${groupName}: not checked. The read of the group’s roles failed.`;
+    ? `Admin roles on ${groupName}: not checked. Okta refused the read (403).`
+    : `Admin roles on ${groupName}: not checked. The read failed.`;
 }
 
 /**
@@ -65,7 +65,7 @@ export function adminTargetBlockText(
   groupName: string,
   facts: RuleConditionFacts = RULE_CONDITION_FACTS,
 ): string {
-  return `${adminTargetNote(groupName, facts)} Remove it from the rule’s target groups to save.`;
+  return `${adminTargetNote(groupName, facts)} Remove the group from the target groups to save.`;
 }
 
 /** The added targets the report found holding admin roles, in the order given. */

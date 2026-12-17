@@ -52,6 +52,7 @@ export type PreviewProgress =
   | { readonly kind: 'reads'; readonly progress: RulePreviewReadProgress }
   | {
       readonly kind: 'scope';
+      readonly groupId: string;
       readonly groupName: string;
       readonly read: number;
       readonly memberCount: number | null;
@@ -78,11 +79,18 @@ export type BuilderPreviewView =
   | {
       readonly kind: 'stale-attributes';
       readonly group: ScopeGroup;
+      /** Okta's member count for the held group; `null` when not reported. */
+      readonly memberCount: number | null;
       readonly missing: readonly string[];
       readonly quote: VerbCost;
     }
   | { readonly kind: 'running'; readonly progress: PreviewProgress }
-  | { readonly kind: 'failed'; readonly reason: PreviewFailure }
+  | {
+      readonly kind: 'failed';
+      readonly reason: PreviewFailure;
+      /** What **Retry** spends; `null` when no retry is on offer. */
+      readonly quote: VerbCost | null;
+    }
   | {
       readonly kind: 'done';
       readonly outcome: PreviewOutcome;
@@ -90,13 +98,18 @@ export type BuilderPreviewView =
       readonly expression: string;
       /** The text has moved since; a re-decision is pending. */
       readonly stale: boolean;
-      /** Beside a scope's outcome, what **Preview** would spend, when it is on offer. */
+      /**
+       * What the org-wide read spends, when it is on offer: **Re-read** beside its own outcome,
+       * **Preview** beside a scope's.
+       */
       readonly previewQuote: VerbCost | null;
       /**
        * What re-reading the scope spends for the text on screen: the group's walk and
        * a roster read for each other group the text names. Absent beside a search's outcome.
        */
       readonly scopeQuote?: VerbCost;
+      /** Beside a scope's outcome, why no user search bounds the text, when none does. */
+      readonly searchWithheld?: CandidateWithheldReason;
     };
 
 /** What {@link useBuilderPreview} returns. */
@@ -203,7 +216,7 @@ export function useBuilderPreview({
       const { group, read, memberCount } = scopeState;
       return {
         kind: 'running',
-        progress: { kind: 'scope', groupName: group.name, read, memberCount },
+        progress: { kind: 'scope', groupId: group.id, groupName: group.name, read, memberCount },
       };
     }
     if (state.status === 'running') {
@@ -215,15 +228,18 @@ export function useBuilderPreview({
         outcome: outcomeFromPreview(state.result),
         expression: source,
         stale: false,
-        previewQuote: null,
+        previewQuote: preview.quote,
       };
     }
-    if (state.status === 'failed') return { kind: 'failed', reason: state.reason };
+    if (state.status === 'failed') {
+      return { kind: 'failed', reason: state.reason, quote: preview.quote };
+    }
     if (scopeState.phase === 'held' && scopeAnswer && parseRuleSource(source).ok) {
       if (scopeAnswer.kind === 'stale-attributes') {
         return {
           kind: 'stale-attributes',
           group: scopeAnswer.held.group,
+          memberCount: scopeAnswer.held.memberCount,
           missing: scopeAnswer.missing,
           quote: scopeQuote ?? scopeState.quote,
         };
@@ -235,6 +251,7 @@ export function useBuilderPreview({
         stale: settled !== source,
         previewQuote: preview.quote,
         ...(scopeQuote && { scopeQuote }),
+        ...(state.status === 'needs-scan' && { searchWithheld: state.reason }),
       };
     }
     switch (state.status) {

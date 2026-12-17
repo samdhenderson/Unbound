@@ -88,7 +88,6 @@ const UserQualificationSurface: React.FC<UserQualificationSurfaceProps> = ({
       {check.kind === 'group' && groupContext && (
         <GroupUserReport
           verdict={check.verdict}
-          groupName={check.group.name}
           user={user}
           groupContext={groupContext}
           resolveGroupName={resolveGroupName}

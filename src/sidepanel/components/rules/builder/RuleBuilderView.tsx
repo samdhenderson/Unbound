@@ -6,10 +6,10 @@
  *
  * @remarks
  * - The header is not here: `RulesTab` feeds its one `PageHeader` `ruleBuilderIdentity`, which
- *   names the rule (or says it is new). The body opens on the envelope
- *   ({@link RuleEnvelopeSection}): the name the draft would save, the groups it assigns to, and
- *   who it excludes, staged in the same draft as the text ({@link useBuilderEnvelope}). Then
- *   **Condition**, which is {@link ConditionEditor}.
+ *   names the rule (or says it is new). The body is four cards, the same for a new rule and an
+ *   existing one ({@link RuleEnvelopeSection}): **Name**, **Condition** ({@link ConditionEditor}),
+ *   **Added to** and **Except**. The envelope is staged in the same draft as the text
+ *   ({@link useBuilderEnvelope}).
  * - The text lives in the tab's draft store (`useRuleDrafts`), so this rung can unmount and come
  *   back with the admin's text intact. Logic lives in {@link useRuleBuilder}. On an existing rule
  *   the starting text is the rule as Okta holds it, read once when the rung opens
@@ -26,12 +26,10 @@
  * - The strip ({@link RuleBuilderActionBar}) holds **Save** (or **Create**), **Copy expression**,
  *   **Undo edit** and **Redo edit**, and **Discard draft** behind More. Save runs through
  *   {@link useBuilderSave} and the house `VerbRunner`, and is offered only when
- *   `ruleBuilderSave.builderSaveGate` says so. While it is not, the Condition section states why,
- *   once, in its description. With no Okta tab connected that reason is not in the description: a
- *   single warning at the top of the rung says it, and no field repeats it. Copy works whatever the
- *   text, unparseable included.
- * - **Who this catches** follows the Condition section directly: the condition's lint list belongs
- *   to the condition above it, so nothing sits between the two.
+ *   `ruleBuilderSave.builderSaveGate` says so. While it is withheld for a cause, Copy leads, and the card
+ *   that causes it carries the reason (`ruleBuilderSave.SAVE_WITHHELD_HOME`): **Copy only**,
+ *   **Required**, or the field's own error. Copy works whatever the text, unparseable included.
+ * - **Who this catches** follows the cards.
  */
 import React, { useMemo, useState } from 'react';
 import { AlertMessage, Rung, type GroupNameResolver } from '../../shared';
@@ -41,7 +39,6 @@ import type { PreviewSummary } from '../../../selection/verbs/ruleConditionOutco
 import type { FormattedRule } from '../../../../shared/types';
 import type { OktaUserProfileSchema } from '../../../../shared/schemas/okta';
 import type { RuleDraftKey, RuleDrafts } from './useRuleDrafts';
-import { DISCONNECTED_NOTICE } from './ruleBuilderCopy';
 import { useRuleBuilder } from './useRuleBuilder';
 import { useExpressionSuggestions } from './useExpressionSuggestions';
 import { useBuilderSchema } from './useBuilderSchema';
@@ -50,9 +47,10 @@ import { useConditionMode } from './useConditionMode';
 import ConditionEditor from './ConditionEditor';
 import RulePreviewSection, { type RulePreviewHost } from './preview/RulePreviewSection';
 import type { HeldPopulation } from '../../../../shared/rules/builder/lint';
-import RuleBuilderActionBar from './RuleBuilderActionBar';
+import RuleBuilderActionBar, { type DraftChange } from './RuleBuilderActionBar';
 import { useSavedBaseline, type RuleBuilderSaveHost } from './useRuleConditionRun';
 import { useBuilderSave } from './useBuilderSave';
+import { copyLeads } from './ruleBuilderSave';
 import { useRuleConditionFacts } from './useRuleConditionFacts';
 import { isEnvelopeFinding, useBuilderEnvelope } from './useBuilderEnvelope';
 import RuleEnvelopeSection from './RuleEnvelopeSection';
@@ -94,6 +92,34 @@ export interface RuleBuilderViewProps {
    * own. Omitted (a story, a test): the rung holds one for its own life.
    */
   history?: DraftHistory;
+}
+
+/** Input to {@link draftChanges}. */
+interface DraftChangesInput {
+  rule: FormattedRule | null;
+  name: string;
+  expressionChanged: boolean;
+  added: readonly string[];
+  removed: readonly string[];
+  label: (groupId: string) => string;
+}
+
+/** What the draft changes, one row each, for the discard confirm. */
+function draftChanges({
+  rule,
+  name,
+  expressionChanged,
+  added,
+  removed,
+  label,
+}: DraftChangesInput): DraftChange[] {
+  const renamed = rule ? name !== rule.name : name.trim() !== '';
+  return [
+    ...(renamed ? [{ label: 'Name', value: rule ? `${rule.name} → ${name}` : name }] : []),
+    ...(expressionChanged ? [{ label: 'Condition', value: rule ? 'Edited' : 'Written' }] : []),
+    ...(added.length > 0 ? [{ label: 'Added to', value: added.map(label).join(', ') }] : []),
+    ...(removed.length > 0 ? [{ label: 'Removed', value: removed.map(label).join(', ') }] : []),
+  ];
 }
 
 /** The builder rung. */
@@ -186,7 +212,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
   const pageUser = previewHost?.pageUser ?? null;
   const ruleNames = useMemo(() => new Map(rules?.map((r) => [r.id, r.name])), [rules]);
   const [prediction, setPrediction] = useState<PreviewSummary | null>(null);
-  const { saving, disconnected, description } = useBuilderSave({
+  const { saving, marks } = useBuilderSave({
     rule,
     draftKey,
     drafts,
@@ -201,6 +227,23 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
     adminTargets,
     noteSaved,
     clearHistory: history.clear,
+    envelope: lintEnvelope,
+  });
+  // A held target the org's complete group list lacks; nothing is claimed while it is partial.
+  const missing = useMemo(() => {
+    const known = lintContext.groups;
+    if (!known) return undefined;
+    const ids = new Set(known.map((group) => group.id));
+    const addedIds = new Set(envelope.added);
+    return new Set(envelope.groupIds.filter((id) => !addedIds.has(id) && !ids.has(id)));
+  }, [lintContext.groups, envelope.added, envelope.groupIds]);
+  const discardChanges = draftChanges({
+    rule,
+    name: envelope.name,
+    expressionChanged: source !== builder.baseline,
+    added: envelope.added,
+    removed: envelope.removed,
+    label: (id) => envelope.nameOf(id) ?? id,
   });
 
   const discardDraft = builder.hasDraft
@@ -224,13 +267,13 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
           onUndo={history.canUndo ? history.undo : undefined}
           onRedo={history.canRedo ? history.redo : undefined}
           onDiscard={discardDraft}
+          discardChanges={discardChanges}
+          copyLeads={copyLeads(saving.gate)}
           isRunning={saving.run.stage === 'running'}
           sticky={sticky}
         />
       }
     >
-      {disconnected && <AlertMessage message={{ text: DISCONNECTED_NOTICE, type: 'warning' }} />}
-
       {saving.undo.notice && (
         <AlertMessage message={saving.undo.notice} onDismiss={saving.undo.dismissNotice} />
       )}
@@ -242,6 +285,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
         groupIds={envelope.groupIds}
         added={envelope.added}
         removed={envelope.removed}
+        missing={missing}
         nameOf={envelope.nameOf}
         onAddTarget={envelope.addTarget}
         onRemoveTarget={envelope.removeTarget}
@@ -251,20 +295,22 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
         excludedUserIds={excludedUserIds}
         resolveUserName={(id) => (pageUser?.userId === id ? pageUser.userName : undefined)}
         facts={facts}
-      />
-
-      <ConditionEditor
-        description={description}
-        mode={mode}
-        builder={editor}
-        history={history}
-        isActive={isActive}
-        suggestions={suggestions}
-        lint={{ ...lint, findings: conditionFindings }}
-        schema={schema}
-        searchGroups={searchGroups}
-        ruleNameById={(id) => ruleNames.get(id)}
-      />
+        required={{ name: marks.name.required, targets: marks.targets.required }}
+      >
+        <ConditionEditor
+          marks={marks.condition}
+          facts={facts}
+          mode={mode}
+          builder={editor}
+          history={history}
+          isActive={isActive}
+          suggestions={suggestions}
+          lint={{ ...lint, findings: conditionFindings }}
+          schema={schema}
+          searchGroups={searchGroups}
+          ruleNameById={(id) => ruleNames.get(id)}
+        />
+      </RuleEnvelopeSection>
 
       {previewHost && (
         <RulePreviewSection

@@ -15,6 +15,7 @@
  */
 import type { MemberMfaResult, OktaGroup, OktaUser } from '../../shared/types';
 import type { OktaUserProfileSchema } from '../../shared/schemas/okta';
+import type { QualificationSubjectResult } from '../hooks/useOktaApi/qualificationSubject';
 import type { RawOktaGroup } from '../components/groups/groupSummary';
 import { summarizeFactors } from '../../shared/utils/mfaUtils';
 import {
@@ -303,6 +304,24 @@ export async function demoGetUserProfileSchema(): Promise<OktaUserProfileSchema>
 /** The whole validated user, profile included, as a profile editor needs it. */
 export async function demoGetUserRaw(userId: string): Promise<OktaUser | null> {
   return currentUserById(userId) ?? null;
+}
+
+/**
+ * A qualification subject: the user and every group they hold, as the panel's two-leg read
+ * returns it. A user the demo org has no record of fails the user leg with a typed reason.
+ */
+export async function demoLoadQualificationSubject(
+  userId: string,
+): Promise<QualificationSubjectResult> {
+  const user = currentUserById(userId);
+  if (!user) return { ok: false, reason: 'user-not-found', failure: { code: 'not-found' } };
+  const groups: OktaGroup[] = [];
+  for (const id of demoUserGroups().get(userId) ?? []) {
+    const raw = currentGroupsById().get(id);
+    if (raw)
+      groups.push({ id: raw.id, type: raw.type, profile: { name: raw.profile?.name ?? raw.id } });
+  }
+  return { ok: true, user, groups };
 }
 
 /** A user's last sign-in, or `null` when they have never signed in. */

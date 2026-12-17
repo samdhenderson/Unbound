@@ -152,12 +152,12 @@ still shipped. The _why_ for those two is captured in the code's doc comments.
 **B. Rule Impact Preview** `[x]` — _"which members does only this rule account for?"_
 Answered before the admin commits, read-only, no EL interpreter. Pure population-diff
 engine `shared/membership/ruleImpact.ts` (one rules listing + one member fetch per target
-group, all on the scheduler path — no per-member fan-out). The rule page's strip
-(`RuleActionBar`) carries **Preview impact**, and rule deactivation is **gated** behind an
-impact-aware confirmation (`RuleImpactModal`) that lists the members only this rule accounts for.
+group, all on the scheduler path — no per-member fan-out). The rule page's
+_Then add to groups_ card (`RuleTargetsImpact`) reads it. Deactivate waits only while that
+read has never run or is running; a failed or impossible read states what is unknown and
+never blocks. Its confirm (`RuleLifecycleConfirms`) carries the count, and states "What
+happens to them" as Not stated: Okta's group-rule API reference does not document it.
 Deleting removes those members only with `removeUsers=true` (the app's delete omits it).
-Okta's group-rule API reference does not say what deactivating does to existing members,
-so the modal says nothing about it.
 
 **H. Clause-level rule explainer** `[x]` — _"why isn't this person in that group?"_
 `shared/rules/explainExpression.ts::explainRuleExpression` walks the same AST
@@ -175,7 +175,7 @@ list (ADR-0001, ADR-0002); a clause the evaluator still cannot resolve renders
 (`shared/membership/qualification.ts` over the lifted `ruleAssessment.ts`), one
 subject path (`loadQualificationSubject`: the validated user plus their complete
 group list as one two-leg plan), two reports (`qualification/RuleUserReport`,
-`GroupUserReport`), four entry points: the rule rung's _Check user_ (2 requests),
+`GroupUserReport`), four entry points: the rule page's user check (2 requests),
 the user rung's _Check rule_ (0) and _Check group_ (0 beyond the group
 search), the group rung's _Check user_ (2). The verdict is a full
 qualification — condition, exclusion list, rule status, already-member per target —
@@ -659,9 +659,8 @@ Carried forward from the A/B build (surfaced while working, none blocking):
 - **`useGroupsLoader` mount-rehydrate races `loadAllGroups`** (characterized in its
   docstring) — relevant if A2 starts triggering loads.
 - **Finish the eyebrow migration.** `Eyebrow` is the single uppercase section label,
-  but seven files outside `Eyebrow` itself still hand-roll `uppercase tracking-*`
-  (`StatCard`, `DetailSection`, `PathCombobox`, `SamlFacts`, `ComparisonHero`,
-  `CurrentGroupRuleRelations`, `RulesMetaRow`); enumerate them with
+  but four files outside `Eyebrow` itself still hand-roll `uppercase tracking-*`
+  (`DetailSection`, `PathCombobox`, `SamlFacts`, `ComparisonHero`); enumerate them with
   `grep -rl "uppercase tracking" src/sidepanel/components`. Mechanical and exempt from
   the plan-and-approval gate, but do it as its own PR: it is what stops the recipe drift
   returning, and each swap is a visual diff worth seeing on its own.

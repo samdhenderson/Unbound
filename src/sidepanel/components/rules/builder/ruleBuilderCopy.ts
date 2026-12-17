@@ -64,10 +64,9 @@ const parseErrorSentence: Record<
       ? 'This character is not part of an expression.'
       : `“${token}” is not part of an expression.`,
   'ended-early': () => 'The expression ends early. An operator or separator has nothing after it.',
+  // The token is all that is known: a stray ")", a missing comma and a missing && all land here.
   'unexpected-token': (token) =>
-    token === null
-      ? 'Something here does not belong. Is an && or || missing?'
-      : `Unexpected “${token}”. Is an && or || missing?`,
+    token === null ? 'Something here does not belong.' : `Unexpected “${token}”.`,
   'missing-colon': (_token, surface) =>
     surface === 'mapping'
       ? 'A mapping needs “? value : otherwise value” after the condition.'
@@ -107,15 +106,6 @@ export function parseFailureText(
     }
   }
 }
-
-/**
- * The rung's own consequence of a missing connection: what still works and what
- * does not. The connection itself, and how to fix it, is the panel's connection
- * banner's to say, once (`docs/page-shell.md`). The gate reads `builderSaveGate`'s
- * `not-connected` code, never this text.
- */
-export const DISCONNECTED_NOTICE =
-  'You can edit and copy this condition, but it cannot be saved, and groups and the preview cannot be read, until the panel connects to an Okta tab.';
 
 /**
  * The note for a parse outcome: `null` when the text parses or is empty.

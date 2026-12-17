@@ -61,7 +61,13 @@ function holdScope(users: OktaUser[], stop: HeldScope['stop'], reads?: string[])
 vi.mock('../../../../hooks/useRulePreview', () => ({
   useRulePreview: (): RulePreview => ({
     state: preview.state,
-    quote: preview.state.status === 'armed' ? preview.state.quote : null,
+    // As the hook: the plan's walks when armed, and again to re-read or retry.
+    quote:
+      preview.state.status === 'armed'
+        ? preview.state.quote
+        : preview.state.status === 'done' || preview.state.status === 'failed'
+          ? QUOTE
+          : null,
     run: preview.run,
     cancel: preview.cancel,
   }),
@@ -168,7 +174,13 @@ describe('useBuilderPreview', () => {
     const { result } = render(ENG);
     expect(result.current.view).toEqual({
       kind: 'running',
-      progress: { kind: 'scope', groupName: 'Sales', read: 400, memberCount: 1240 },
+      progress: {
+        kind: 'scope',
+        groupId: SALES_GROUP.id,
+        groupName: 'Sales',
+        read: 400,
+        memberCount: 1240,
+      },
     });
     act(() => result.current.cancel());
     expect(scope.cancel).toHaveBeenCalled();
@@ -203,6 +215,7 @@ describe('useBuilderPreview', () => {
     expect(result.current.view).toEqual({
       kind: 'stale-attributes',
       group: SALES_GROUP,
+      memberCount: 1,
       missing: ['title'],
       quote: SCOPE_QUOTE,
     });
@@ -213,7 +226,7 @@ describe('useBuilderPreview', () => {
     holdScope([user(1, 'Engineering')], 'finished');
     preview.state = { status: 'failed', reason: 'preview-failed' };
     const { result } = render(ENG);
-    expect(result.current.view).toEqual({ kind: 'failed', reason: 'preview-failed' });
+    expect(result.current.view).toEqual({ kind: 'failed', reason: 'preview-failed', quote: QUOTE });
   });
 
   it('holds no population until a preview or walk has users', () => {

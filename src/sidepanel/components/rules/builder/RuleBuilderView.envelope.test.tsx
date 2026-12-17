@@ -167,7 +167,8 @@ describe('RuleBuilderView — the envelope', () => {
 
   it('offers Create once a new rule has a name, a target and a condition', async () => {
     render(<Harness subject={null} />);
-    expect(within(strip()).queryByRole('button', { name: 'Create' })).toBeNull();
+    // An empty draft offers no verb, so there is no strip at all yet.
+    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
 
     await fillNewRule();
 
@@ -213,13 +214,12 @@ describe('RuleBuilderView — the envelope', () => {
 
     await userEvent.click(within(strip()).getByRole('button', { name: 'Create' }));
     const confirm = await screen.findByRole('dialog');
-    const notChecked =
-      'Admin roles on Sales Team: not checked. Okta refused this session’s read of the group’s roles (403).';
+    const notChecked = 'Admin roles on Sales Team: not checked. Okta refused the read (403).';
     expect(await within(confirm).findByText(notChecked)).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: 'Create rule' })).toBeInTheDocument();
   });
 
-  it('states what removing a target does, beside the chips and on the confirm', async () => {
+  it('marks a removed target on its chip and states what removing it does on the confirm', async () => {
     rawRule = rawOf({ actions: { assignUserToGroups: { groupIds: [KEPT, SALES] } } });
     render(
       <Harness
@@ -232,8 +232,10 @@ describe('RuleBuilderView — the envelope', () => {
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Engineering – All' }));
-    const consequence = removalConsequence('Engineering – All');
-    expect(screen.getByText(`Removing Engineering – All. ${consequence}`)).toBeInTheDocument();
+    const consequence = removalConsequence();
+    // The chip stays, struck and restorable; the consequence is the confirm's to state.
+    expect(screen.getByText(', removed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Put back Engineering – All' })).toBeInTheDocument();
 
     // A target change alone does not rest on the unverified condition PUT.
     await userEvent.click(within(strip()).getByRole('button', { name: 'Save' }));
@@ -261,7 +263,8 @@ describe('RuleBuilderView — the envelope', () => {
     } as Partial<OktaGroupRule>);
     render(<Harness subject={rule} />);
 
-    expect(await screen.findByText('2 excluded users')).toBeInTheDocument();
+    const except = screen.getByRole('region', { name: 'Except' });
+    expect(await within(except).findByText('2 users')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
     expect(screen.getByRole('list', { name: 'Excluded users' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true');

@@ -42,6 +42,11 @@ export interface ListCountRowProps extends ListCountLineProps {
    */
   selectMode?: SelectMode;
   /**
+   * A list-level control that is not a filter, such as a compact sort. It trails the
+   * count beside the selection controls and wraps with them.
+   */
+  controls?: React.ReactNode;
+  /**
    * Extra classes for the row, not the line: layout only (`shrink-0`), never type, colour or
    * the vertical rhythm the component already owns. See the spacing note on
    * {@link ListCountRow}.
@@ -86,20 +91,32 @@ const ListCountRow: React.FC<ListCountRowProps> = ({
   selected = 0,
   selection,
   selectMode,
+  controls,
   className = '',
   testId,
-}) => (
-  <div
-    className={`flex flex-wrap-reverse items-center gap-x-(--sp-inline) gap-y-1 mb-(--sp-toolbar) ${className}`}
-  >
-    <ListCountLine shown={shown} of={of} selected={selected} testId={testId} />
-    {(selection || selectMode) && (
-      <ListSelectionControls
-        {...(selection ? { shown: selection } : {})}
-        {...(selectMode ? { selectMode } : {})}
-      />
-    )}
-  </div>
-);
+}) => {
+  const selectionControls = (selection || selectMode) && (
+    <ListSelectionControls
+      {...(selection ? { shown: selection } : {})}
+      {...(selectMode ? { selectMode } : {})}
+    />
+  );
+  return (
+    <div
+      className={`flex flex-wrap-reverse items-center gap-x-(--sp-inline) gap-y-1 mb-(--sp-toolbar) ${className}`}
+    >
+      <ListCountLine shown={shown} of={of} selected={selected} testId={testId} />
+      {controls ? (
+        // One trailing cluster, so the two never split the free space between them.
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-x-(--sp-inline) gap-y-1">
+          {controls}
+          {selectionControls}
+        </div>
+      ) : (
+        selectionControls
+      )}
+    </div>
+  );
+};
 
 export default ListCountRow;

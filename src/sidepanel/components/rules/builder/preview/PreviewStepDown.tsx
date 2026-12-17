@@ -1,15 +1,26 @@
 /**
  * @module sidepanel/components/rules/builder/preview/PreviewStepDown
- * @description The preview's step-down: who the condition matches, minus who the rule's
- * status scope does not reach, minus who it excludes, equals who it would place.
+ * @description The answer's breakdown, folded by default: the arithmetic in one line ("312 − 12
+ * − 4"), opening to the step-down from users checked to would-be members.
  *
  * @remarks
- * - Each row states its number or names why there is none.
- * - The user-type row is information beside the arithmetic, never a subtraction.
+ * - Each row states its number or a withheld mark with its reason.
+ * - The non-default user type row sits below the sum with no sign: information, never a
+ *   subtraction.
+ *
+ * @see docs/rule-builder.md
  */
-import React from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureRow } from '../../../shared';
 import type { CountWithheldReason, PreviewOutcome, Shown } from './previewOutcome';
-import { checkedLine, COUNT_WITHHELD_TEXT, matchSummary, notEvaluatedLine } from './previewCopy';
+import {
+  compactArithmetic,
+  COUNT_WITHHELD_TEXT,
+  matchSummary,
+  notEvaluatedLine,
+  WITHHELD_WORD,
+} from './previewCopy';
+import WithheldMark from './WithheldMark';
 
 /** Props for {@link PreviewStepDown}. */
 export interface PreviewStepDownProps {
@@ -17,17 +28,14 @@ export interface PreviewStepDownProps {
   outcome: PreviewOutcome;
 }
 
-/** A count, or its named absence in the non-answer register (`docs/design-system.md`). */
-export const CountValue: React.FC<{ count: Shown<string>; text: Record<string, string> }> = ({
-  count,
-  text,
-}) =>
+/** A count, or its withheld mark. */
+export const CountValue: React.FC<{ count: Shown<CountWithheldReason> }> = ({ count }) =>
   count.state === 'known' ? (
     <span className="text-sm font-semibold text-neutral-900 tabular-nums">
       {count.n.toLocaleString()}
     </span>
   ) : (
-    <span className="text-xs italic text-neutral-600">{text[count.reason]}</span>
+    <WithheldMark word={WITHHELD_WORD.stated} reason={COUNT_WITHHELD_TEXT[count.reason]} />
   );
 
 /** How a screen reader says each sign. */
@@ -38,12 +46,12 @@ const StepRow: React.FC<{
   label: string;
   /** The arithmetic sign: drawn as a glyph, spoken as a word. */
   sign?: '−' | '=';
-  count: Shown<CountWithheldReason>;
+  count: Shown<CountWithheldReason> | { state: 'known'; n: number };
   emphasis?: boolean;
   children?: React.ReactNode;
 }> = ({ label, sign, count, emphasis = false, children }) => (
-  <div className="flex flex-wrap items-baseline justify-between gap-x-(--sp-field) px-(--sp-row-x) py-(--sp-row-y)">
-    <dt className={`text-sm text-neutral-700 ${emphasis ? 'font-semibold text-neutral-900' : ''}`}>
+  <div className="flex flex-wrap items-baseline justify-between gap-x-(--sp-field) py-1">
+    <dt className={`text-sm ${emphasis ? 'font-semibold text-neutral-900' : 'text-neutral-700'}`}>
       {sign && (
         <>
           <span aria-hidden="true">{sign} </span>
@@ -53,52 +61,61 @@ const StepRow: React.FC<{
       {label}
     </dt>
     <dd className="min-w-0 text-right">
-      <CountValue count={count} text={COUNT_WITHHELD_TEXT} />
+      <CountValue count={count} />
     </dd>
     {children && <dd className="basis-full">{children}</dd>}
   </div>
 );
 
-/** The step-down from matches to would-be members. */
+/** The breakdown row and its step-down. */
 const PreviewStepDown: React.FC<PreviewStepDownProps> = ({ outcome }) => {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
   const { stepDown: steps, coverage } = outcome;
   const unevaluable = steps.unevaluable;
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-neutral-700">
-        {checkedLine(coverage, steps.matches.state === 'known' ? steps.matches.n : null)}
-      </p>
-      <dl className="divide-y divide-neutral-100 rounded-md border border-neutral-200">
-        <StepRow label="Match the condition" count={steps.matches}>
-          {unevaluable.state === 'known' && unevaluable.n > 0 && (
-            <ul className="mt-1 space-y-0.5">
-              {steps.matches.state === 'known' && (
-                <li className="text-xs font-medium text-neutral-700">
-                  {matchSummary(steps.matches.n, unevaluable.n)}
-                </li>
-              )}
-              {unevaluable.reasons.map((tally) => (
-                <li key={tally.reason} className="text-xs text-neutral-600">
-                  {notEvaluatedLine(tally.n, tally.reason)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </StepRow>
-        <StepRow sign="−" label="Not in status scope" count={steps.notInStatusScope} />
-        <StepRow sign="−" label="Excluded by the rule" count={steps.excluded} />
-        <StepRow sign="=" label="Would be members" count={steps.wouldBe} emphasis />
-      </dl>
-      <dl className="rounded-md bg-canvas px-(--sp-row-x) py-(--sp-row-y)">
-        <div className="flex items-baseline justify-between gap-(--sp-field)">
-          <dt className="text-xs text-neutral-600">
-            Matches of a non-default user type (information, not subtracted)
-          </dt>
-          <dd className="min-w-0 text-right">
-            <CountValue count={steps.customType} text={COUNT_WITHHELD_TEXT} />
-          </dd>
+    <div>
+      <DisclosureRow
+        open={open}
+        onToggle={() => setOpen((v) => !v)}
+        controls={bodyId}
+        align="center"
+        className="py-1"
+      >
+        <span className="flex min-w-0 flex-1 items-baseline justify-between gap-(--sp-field)">
+          <span className="font-medium text-neutral-700">Breakdown</span>
+          <span className="text-xs text-neutral-600 tabular-nums">{compactArithmetic(steps)}</span>
+        </span>
+      </DisclosureRow>
+      <div id={bodyId} className="disclose" data-open={open} inert={!open || undefined}>
+        <div>
+          <div className="ps-5 pt-1">
+            <dl className="divide-y divide-neutral-100">
+              <StepRow label="Users checked" count={{ state: 'known', n: coverage.checked }} />
+              <StepRow label="Match the condition" count={steps.matches}>
+                {unevaluable.state === 'known' && unevaluable.n > 0 && (
+                  <ul className="mt-1 space-y-1">
+                    {steps.matches.state === 'known' && (
+                      <li className="text-xs font-medium text-neutral-700">
+                        {matchSummary(steps.matches.n, unevaluable.n)}
+                      </li>
+                    )}
+                    {unevaluable.reasons.map((tally) => (
+                      <li key={tally.reason} className="text-xs text-neutral-600">
+                        {notEvaluatedLine(tally.n, tally.reason)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </StepRow>
+              <StepRow sign="−" label="Not in status scope" count={steps.notInStatusScope} />
+              <StepRow sign="−" label="Excluded by the rule" count={steps.excluded} />
+              <StepRow sign="=" label="Would be members" count={steps.wouldBe} emphasis />
+              <StepRow label="Matches of a non-default user type" count={steps.customType} />
+            </dl>
+          </div>
         </div>
-      </dl>
+      </div>
     </div>
   );
 };

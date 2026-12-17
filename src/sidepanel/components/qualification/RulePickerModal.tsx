@@ -49,7 +49,7 @@ function RulePickerModal<T extends MembershipRule>({
           onChange={setQuery}
           placeholder="Filter rules by name"
           ariaLabel="Filter rules by name"
-          hint={`${rules.length} ${rules.length === 1 ? 'rule' : 'rules'} loaded. No request is made.`}
+          hint={`${rules.length} ${rules.length === 1 ? 'rule' : 'rules'} loaded`}
         />
         {shown.length === 0 ? (
           <p className="text-sm text-neutral-600">No rule name contains “{query.trim()}”.</p>

@@ -46,7 +46,7 @@ const meta = {
       description: {
         component:
           'Explains a rule condition against one user as a **tree** — the `&&`/`||` structure the tenant actually wrote, rather than a flattened row-per-clause list.\n\n' +
-          'A `not-evaluated` clause is never dressed up as a failure: the "Raw expression" toggle switches to the tenant\'s own EL text, whose footer states `true`/`false` or, for an unevaluable condition, the reason — it never rounds "cannot tell" down to `false`.',
+          'A `not-evaluated` clause is never dressed up as a failure: the "Raw expression" switch flips to the tenant\'s own EL text, whose footer states `true`/`false` or, for an unevaluable condition, the reason — it never rounds "cannot tell" down to `false`.',
       },
     },
   },
@@ -131,15 +131,19 @@ export const TogglingTheRawView: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const toggle = canvas.getByRole('button', { name: 'Raw expression' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const toggle = canvas.getByRole('switch', { name: 'Raw expression' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const before = toggle.getBoundingClientRect().top;
 
     await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(canvas.getByText(/user\.title != "Intern"/)).toBeVisible();
+    // The switch keeps its place and its focus when the raw view replaces the tree.
+    await expect(toggle.getBoundingClientRect().top).toBe(before);
+    await expect(toggle).toHaveFocus();
 
     await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
   },
 };
 
@@ -151,4 +155,31 @@ export const CompactPanel: Story = {
     groupContext: groups,
   },
   parameters: { viewport: { value: 'sidepanelCompact' } },
+};
+
+/** Nested under a row that already names it: the summary and the tree, no eyebrow or switch. */
+export const TreeOnly: Story = {
+  args: {
+    expression: 'user.department == "Engineering" && user.title != "Intern"',
+    groupContext: groups,
+    compact: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
+  },
+};
+
+/** Beside a card that already shows the expression: the eyebrow stays, the switch goes. */
+export const WithoutRawSwitch: Story = {
+  args: {
+    expression: 'user.department == "Engineering" && user.title != "Intern"',
+    groupContext: groups,
+    rawSwitch: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
+    await expect(canvas.getByText('All must match · AND')).toBeVisible();
+  },
 };

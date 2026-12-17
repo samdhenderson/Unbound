@@ -19,7 +19,7 @@ export const scopeView: BuilderPreviewView = {
   previewQuote: null,
 };
 
-/** The step-down's opening sentence, said for the numbers the walk worked out. */
+/** The legend's sentence on the walk's numbers. */
 export const MATCH_LINE = (() => {
   const { matches, wouldBe } = outcome.stepDown;
   const group = outcome.coverage.scope?.group.name ?? 'the group';

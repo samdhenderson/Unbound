@@ -10,11 +10,12 @@
  * - The results panel is an ordinary block in flow, not an `absolute` overlay. A consumer inside
  *   a {@link module:sidepanel/components/shared/Modal} would be clipped at the modal body's
  *   `overflow-y-auto` padding box, which no z-index reaches past. Consumers must therefore
- *   tolerate content below the field moving down while results are open.
+ *   tolerate content below the field moving down while results are open. When the panel opens
+ *   it is scrolled into view (`block: 'nearest'`), so a field low in its scroller still shows it.
  *
  * @see docs/components.md
  */
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import AlertMessage from './AlertMessage';
 import ReadFailureAlert from './ReadFailureAlert';
 import type { ReadFailure } from '../../../shared/readFailure';
@@ -131,6 +132,11 @@ function SearchDropdown<T>({
   onRetry,
 }: SearchDropdownProps<T>) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const resultsOpen = showDropdown && results.length > 0;
+  useEffect(() => {
+    if (resultsOpen) resultsRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [resultsOpen]);
 
   if (selectedItem && renderSelected) {
     return (
@@ -193,8 +199,11 @@ function SearchDropdown<T>({
 
       {/* Results, in flow. The panel keeps its own bounded height and scroller so a
           200-hit search cannot outgrow its host. */}
-      {showDropdown && results.length > 0 && (
-        <div className="mt-1 bg-white border border-neutral-200 rounded-md shadow-sm max-h-60 overflow-y-auto scrollable-list">
+      {resultsOpen && (
+        <div
+          ref={resultsRef}
+          className="mt-1 bg-white border border-neutral-200 rounded-md shadow-sm max-h-60 overflow-y-auto scrollable-list"
+        >
           {results.map((item, index) => (
             <button
               key={getKey ? getKey(item) : index}

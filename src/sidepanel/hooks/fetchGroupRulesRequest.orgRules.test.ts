@@ -120,7 +120,7 @@ describe('loadOrgRules · read order', () => {
     expect(read.rules.map((r) => r.id)).toEqual(['0prFAKE1']);
     // Formatted against the same origin's group index.
     expect(read.rules[0].groupNames).toEqual(['Engineering']);
-    expect(read.stats).toEqual({ total: 1, active: 1, inactive: 0, conflicts: 0 });
+    expect(read.conflicts).toEqual([]);
   });
 
   it('serves a completed walk of an org with no rules as no rules, not as a fetch', async () => {
@@ -346,7 +346,6 @@ describe('noteRuleWrite', () => {
     const after = await loadOrgRules(makeApiRequest, ORG_A);
 
     expect(after.rules[0].status).toBe('ACTIVE');
-    expect(after.stats.active).toBe(1);
   });
 
   it('drops the membership rule inventory, so the next membership load re-reads the rules', async () => {

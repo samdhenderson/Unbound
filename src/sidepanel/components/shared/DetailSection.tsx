@@ -140,7 +140,10 @@ const DetailSection: React.FC<DetailSectionProps> = ({
   // edge, including in an untitled actions-only header; `min-w-0` lets an
   // actions cluster that itself wraps narrow to the card instead of overflowing.
   const header = hasHeader ? (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+    // A one-line title centres on its actions; a description keeps the block top-aligned.
+    <div
+      className={`flex flex-wrap gap-x-3 gap-y-2 ${description ? 'items-start' : 'items-center'}`}
+    >
       {(heading || description) && (
         <div className="min-w-0 grow basis-40">
           {heading}

@@ -143,6 +143,25 @@ function holders(count: number): string {
   return `${pluralize(count, 'user')} ${count === 1 ? 'holds' : 'hold'}`;
 }
 
+/**
+ * The spellings a case-variants strip shows on its row: the literal, then the variants the
+ * sentence names, each capped as the sentence caps it.
+ *
+ * @param data - The finding's data.
+ * @returns The spellings, and how many more the strip does not show.
+ */
+export function caseVariantSpellings(data: FindingOf<'case-variants'>['data']): {
+  shown: string[];
+  more: number;
+} {
+  return {
+    shown: [data.literal, ...data.variants.slice(0, NAMED_VARIANTS).map((v) => v.value)].map(
+      shownValue,
+    ),
+    more: Math.max(0, data.variants.length - NAMED_VARIANTS),
+  };
+}
+
 /** The case-variants sentence. */
 function caseVariantsText(data: FindingOf<'case-variants'>['data']): string {
   const { attribute, literal, exact, variants, scope } = data;

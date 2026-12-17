@@ -1,7 +1,7 @@
 /**
  * @module guide/chapters/parts/ruleBuilder/NewRuleFrame
- * @description The new-rule frame of the Rules chapter's builder scenes: the rung's strip,
- * envelope and condition for a draft seeded the way Home's Build seeds it.
+ * @description The new-rule frame of the Rules chapter's builder scenes: the rung's strip and
+ * cards for a draft seeded the way Home's Build seeds it.
  * @see docs/guide.md
  */
 import React, { useMemo } from 'react';
@@ -10,8 +10,8 @@ import RuleEnvelopeSection from '../../../../sidepanel/components/rules/builder/
 import RuleBuilderActionBar from '../../../../sidepanel/components/rules/builder/RuleBuilderActionBar';
 import { useRuleEnvelope } from '../../../../sidepanel/components/rules/builder/useRuleEnvelope';
 import {
+  builderCardMarks,
   builderSaveGate,
-  saveWithheldText,
 } from '../../../../sidepanel/components/rules/builder/ruleBuilderSave';
 import type { AdminTargetReport } from '../../../../sidepanel/selection/verbs/ruleAdminTargets';
 import { createDoc } from '../../../../shared/rules/builder/document';
@@ -41,8 +41,7 @@ const NEW_RULE_SEED: DraftSeed = {
 };
 
 /**
- * The whole rung for a new rule, minus the preview: its strip, its envelope
- * and its condition. Create is offered exactly when the panel's own gate
+ * The whole rung for a new rule, minus the preview: its strip and its cards. Create is offered exactly when the panel's own gate
  * offers it, so typing a name brings it onto the strip.
  */
 export const NewRuleFrame: React.FC = () => {
@@ -74,6 +73,13 @@ export const NewRuleFrame: React.FC = () => {
     envelope: builder.envelope,
     facts: FACTS,
   });
+  const marks = builderCardMarks({
+    gate,
+    isNew: true,
+    name: envelope.name,
+    groupIds: envelope.groupIds,
+    parseState: builder.state,
+  });
   return (
     <div className="flex flex-col gap-(--sp-rung)">
       <Marker n={1}>
@@ -102,14 +108,12 @@ export const NewRuleFrame: React.FC = () => {
           adminReport={NO_ADMIN_REPORT}
           excludedUserIds={[]}
           facts={FACTS}
-        />
-      </Marker>
-      <Marker n={3}>
-        <ConditionFrame
-          work={work}
-          ctx={ctx}
-          notice={gate.offered ? null : saveWithheldText(gate.reason, FACTS)}
-        />
+          required={{ name: marks.name.required, targets: marks.targets.required }}
+        >
+          <Marker n={3}>
+            <ConditionFrame work={work} ctx={ctx} marks={marks.condition} />
+          </Marker>
+        </RuleEnvelopeSection>
       </Marker>
     </div>
   );

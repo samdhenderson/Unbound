@@ -179,5 +179,11 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
 - **Depth.** Groups indent `MAX_INDENT_DEPTH` (3) levels. A deeper group folds to one tile and
   opens as a focused view (`useFocusedView`) with a breadcrumb back out.
 - **Keyboard.** Alt+↑/↓ moves the focused row, and Delete or Backspace on the row itself (never in
-  a field) deletes it.
+  a field) deletes it. The keyboard help and the line saying what the last edit did are
+  visually hidden: they exist for assistive tech.
+- **Marks, not sentences.** A kept island is a dashed tile with the mark **Kept as written**,
+  its reason (by `IslandReason`, `KEPT_REASON_TEXT`) on the mark, and **Edit in Text**. A
+  comparison that treats an unset attribute specially carries a badge (`UNSET_MARK`), its
+  sentence on the mark. A `case-variants` finding is a strip of the spellings held, its counted
+  sentence on the mark, and **Ignore case**. There is no footer under the editor.
 - **Words.** `sentenceCopy`, `sentenceLabels` and `expression/expressionCopy` are keyed by code.

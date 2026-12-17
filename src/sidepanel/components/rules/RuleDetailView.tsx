@@ -1,36 +1,33 @@
 /**
  * @module sidepanel/components/rules/RuleDetailView
- * @description The rule detail rung: one rule's condition, the attributes it reads, the groups it
- * feeds, its conflicts and its provenance, under the rung's own `ActionBar`.
+ * @description The rule detail rung: one rule's condition, the groups it feeds, who it alone
+ * holds there, the rules it conflicts with, and a user check, under the rung's own `ActionBar`.
  *
  * @remarks
- * - It is a `DetailSection` stack, not tabbed panes: a rule has one condition and three facts
- *   about it, all already in hand.
- * - **In Okta** holds the rule's created and updated dates, which the header does not state,
- *   and the way to Okta's rules page.
- * - It fetches nothing on arrival. Everything here is on the `FormattedRule` the list was
- *   rendering, so `RulesTab` pushes the rung straight from a row with no loading state.
- * - Requests happen only when asked for: a user evaluated against the rule, a target-group edit
- *   (`RuleTargetsEditor`) searched, reviewed and saved through the house `VerbRunner`, or a target
- *   group moved to another loaded rule (`RuleMovePicker`, `useRuleTargetMove`) through that same
- *   runner.
+ * - It is a `DetailSection` stack, not tabbed panes: a rule has one condition and a few facts
+ *   about it.
+ * - It fetches nothing on arrival. Everything but the impact and the check is on the
+ *   `FormattedRule` the list was rendering, so `RulesTab` pushes the rung straight from a row.
+ * - Requests happen only when asked for, each quoting its cost: the impact read ("Held only by
+ *   this rule"), a user checked against the rule, a target-group edit (`RuleTargetsEditor`)
+ *   saved through the house `VerbRunner`, or a target group moved to another loaded rule
+ *   (`RuleMovePicker`, `useRuleTargetMove`) through that same runner.
  */
-import React, { useMemo } from 'react';
-import {
-  AlertMessage,
-  DetailSection,
-  Rung,
-  TimestampFacts,
-  type GroupNameResolver,
-} from '../shared';
-import Icon from '../shared/Icon';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { AlertMessage, Rung, type GroupNameResolver } from '../shared';
 import RuleActionBar from './RuleActionBar';
 import RuleConditionSection from './RuleConditionSection';
 import RuleTargetsEditor from './RuleTargetsEditor';
+import RuleTargetsImpact from './RuleTargetsImpact';
+import RuleConflictsSection from './RuleConflictsSection';
 import RuleUserCheckSection from './RuleUserCheckSection';
+import RuleLifecycleConfirms from './RuleLifecycleConfirms';
 import UserPickerModal from '../qualification/UserPickerModal';
 import VerbRunner from '../selection/run/VerbRunner';
 import { useOktaApi } from '../../hooks/useOktaApi';
+import { ruleImpactQuote } from './ruleImpactQuote';
+import { useRuleImpact } from '../../hooks/useRuleImpact';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useRuleUserCheck } from '../../hooks/useRuleUserCheck';
 import { useRuleTargetEdit } from '../../hooks/useRuleTargetEdit';
 import { useRuleTargetRun } from './useRuleTargetRun';
@@ -38,30 +35,34 @@ import { useRuleTargetMove } from './useRuleTargetMove';
 import { useRuleArrival, type RuleArrival } from './useRuleArrival';
 import RuleMovePicker from './RuleMovePicker';
 import type { FormattedRule } from '../../../shared/types';
-import { getRelativeTime } from '../../../shared/utils/dateFormat';
+
+/** Why the impact read stands down with no Okta tab. */
+const NO_TAB_TEXT = 'No Okta admin tab is open in this window.';
+/** Why there is nothing to read when every target is deleted. */
+const NO_LIVE_TARGET_TEXT = 'Every target group was deleted.';
+/** Why a Broken rule's impact is not read: no member counts as held by a rule Okta can't evaluate. */
+const BROKEN_TEXT = 'Okta can no longer evaluate this rule.';
 
 /** Props for {@link RuleDetailView}. */
 export interface RuleDetailViewProps {
   /** The rule being browsed. */
   rule: FormattedRule;
-  /** Okta org origin, for the Admin Console rules-page link. */
+  /** Okta org origin, scoping the rung's client (the org snapshot it reads). */
   oktaOrigin?: string | null;
   /**
    * Names the group ids inside the condition. Supplied by `RulesTab`, which owns
-   * `useGroupNameResolver`; this rung fetches nothing. `rule.allGroupNamesMap`
-   * is the first source when the load path populated it.
+   * `useGroupNameResolver`. `rule.allGroupNamesMap` is the first source when the load path
+   * populated it.
    */
   resolveGroupName?: GroupNameResolver;
-  /** Open the read-only impact preview. Omitted when the rule targets no groups. */
-  onPreviewImpact?: () => void;
   /**
-   * The tab whose content script serves a qualification check's two requests.
-   * `null` (the default) offers no *Check user* verb at all.
+   * The tab whose content script serves the rung's reads and writes. `null` (the default)
+   * offers no user check and stands the impact read down.
    */
   targetTabId?: number | null;
   /** Whether the tab is visible. Gates the picker's search. Defaults to `true`. */
   isActive?: boolean;
-  /** Whether the strip's disclosure tier is open. */
+  /** Whether the strip's More tier is open. */
   tierOpen: boolean;
   onTierOpenChange: (open: boolean) => void;
   /** True while a confirmed lifecycle write is in flight. */
@@ -71,8 +72,12 @@ export interface RuleDetailViewProps {
   onRequestActivate: () => void;
   onCancelActivate: () => void;
   onConfirmActivate: () => void;
-  /** Request deactivation. Opens `RuleImpactModal`, which is this verb's confirm. */
+  /** Whether the deactivation confirm is armed. */
+  isConfirmingDeactivate?: boolean;
+  /** Arm the deactivation confirm. */
   onRequestDeactivate: () => void;
+  onCancelDeactivate?: () => void;
+  onConfirmDeactivate?: () => void;
   /**
    * Reload the rules after a target-group write, so the rung states what Okta
    * now holds. With {@link RuleDetailViewProps.onResumeRule}, required for the
@@ -86,14 +91,11 @@ export interface RuleDetailViewProps {
    * to, filtered in memory. Omitted, the edit rows offer no move.
    */
   rules?: readonly FormattedRule[];
-  /**
-   * Open the condition builder on this rule. Omitted, the *When* card offers no
-   * **Draft condition**.
-   */
+  /** Open the condition builder on this rule. Omitted, the strip offers no builder. */
   onDraftCondition?: () => void;
-  /** Whether a draft of this rule's condition is held; turns the verb into a notice. */
+  /** Whether a draft of this rule's condition is held. */
   hasConditionDraft?: boolean;
-  /** Drop the held condition draft, from the notice's **Discard**. */
+  /** Drop the held condition draft, from the *When* card's **Discard**. */
   onDiscardConditionDraft?: () => void;
   /** Defaults to `true`; pass `false` in a story, where there is nothing to scroll. */
   sticky?: boolean;
@@ -103,18 +105,19 @@ export interface RuleDetailViewProps {
   onArrivalSpent?: () => void;
 }
 
+const noop = () => {};
+
 /**
  * The rule detail rung.
  *
- * The header is not here: `RulesTab` keeps one `PageHeader` and feeds it {@link ruleIdentity}. This
- * opens on the strip and then on its first real section, and never repeats the rule's name, status,
- * id or counts.
+ * The header is not here: `RulesTab` keeps one `PageHeader` and feeds it {@link ruleIdentity}. It
+ * states the rule's name, status (a Broken rule's one line included), id and counts, so this body
+ * never repeats them.
  */
 const RuleDetailView: React.FC<RuleDetailViewProps> = ({
   rule,
   oktaOrigin,
   resolveGroupName: resolveFromHost,
-  onPreviewImpact,
   targetTabId = null,
   isActive = true,
   tierOpen,
@@ -124,7 +127,10 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
   onRequestActivate,
   onCancelActivate,
   onConfirmActivate,
+  isConfirmingDeactivate = false,
   onRequestDeactivate,
+  onCancelDeactivate = noop,
+  onConfirmDeactivate = noop,
   onTargetsSaved,
   onResumeRule,
   rules,
@@ -135,10 +141,6 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
   arrival = null,
   onArrivalSpent,
 }) => {
-  const hasConflicts = Boolean(rule.conflicts && rule.conflicts.length > 0);
-  // `getRelativeTime` is null for an absent or unparseable date, as in `TimestampFacts`.
-  const hasDates = Boolean(getRelativeTime(rule.created) ?? getRelativeTime(rule.lastUpdated));
-
   // Per-rule map first, host resolver second. `allGroupNamesMap` is populated
   // only when the rules were fetched with `resolveGroupNames: true` and the
   // org's group walk had rows, so a cold snapshot falls through to the resolver.
@@ -155,9 +157,9 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
   // The *Then add to groups* draft, and the run that saves it. `RulesTab` keys
   // this view by rule, so a different rule starts with a clean draft.
   const edit = useRuleTargetEdit(rule);
-  // One client for the rung, handed to every hook that writes rather than each
-  // mounting its own: a second would be a second `wrapOperation` island, and the
-  // ActivityBar's one cancel control could then target the wrong operation.
+  // One client for the rung, handed to every hook that reads or writes rather than
+  // each mounting its own: a second would be a second `wrapOperation` island, and
+  // the ActivityBar's one cancel control could then target the wrong operation.
   const api = useOktaApi({ targetTabId, oktaOrigin: oktaOrigin ?? null });
   const targets = useRuleTargetRun({
     rule,
@@ -169,13 +171,52 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
     onResumeRule,
   });
   const move = useRuleTargetMove({ rule, rules, targets, onTargetsSaved, onResumeRule });
+
+  // Who this rule alone holds in its target groups: read only when asked. A deleted target
+  // is not read: its row reads Deleted, and its failing read would abort the others.
+  const { id, name, groupIds, groupNames, missingGroupIds, status } = rule;
+  const read = useMemo(() => {
+    const missing = new Set(missingGroupIds ?? []);
+    const ids: string[] = [];
+    const names: string[] = [];
+    groupIds.forEach((groupId, index) => {
+      if (missing.has(groupId)) return;
+      ids.push(groupId);
+      names.push(groupNames?.[index] ?? groupId);
+    });
+    return { ids, names };
+  }, [groupIds, groupNames, missingGroupIds]);
+  const impact = useRuleImpact(api.captureRuleImpact, `${id}:${read.ids.join(',')}`);
+  const { open: openImpact } = impact;
+  const impactUnavailable =
+    status === 'INVALID' ? BROKEN_TEXT : targetTabId === null ? NO_TAB_TEXT : undefined;
+  const impactReason = read.ids.length === 0 ? NO_LIVE_TARGET_TEXT : impactUnavailable;
+  const canReadImpact = impactReason === undefined;
+  const readImpact = useCallback(
+    () => openImpact({ id, name, groupIds: read.ids, groupNames: read.names }),
+    [openImpact, id, name, read],
+  );
+  const impactQuote = useMemo(() => ruleImpactQuote(read.ids.length), [read.ids.length]);
+
+  // A link that starts the read brings it into view below the sticky bands and hands it focus.
+  const impactBody = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const arriveAtImpact = useCallback(() => {
+    readImpact();
+    window.requestAnimationFrame(() => {
+      const body = impactBody.current;
+      body?.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+      body?.querySelector<HTMLElement>('[data-impact-read] button')?.focus({ preventScroll: true });
+    });
+  }, [readImpact, reduced]);
+
   useRuleArrival({
     arrival,
     isActive,
     checkUser: check.checkUser,
     canEdit: targets.canEdit,
     beginEdit: edit.begin,
-    previewImpact: onPreviewImpact,
+    previewImpact: canReadImpact ? arriveAtImpact : undefined,
     onSpent: onArrivalSpent,
   });
 
@@ -184,38 +225,22 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
       strip={
         <RuleActionBar
           rule={rule}
-          onPreviewImpact={onPreviewImpact}
-          onCheckUser={check.openPicker}
+          onEditCondition={onDraftCondition}
+          hasConditionDraft={hasConditionDraft}
           tierOpen={tierOpen}
           onTierOpenChange={onTierOpenChange}
           isLifecycleLoading={isLifecycleLoading}
-          isConfirmingActivate={isConfirmingActivate}
           onRequestActivate={onRequestActivate}
-          onCancelActivate={onCancelActivate}
-          onConfirmActivate={onConfirmActivate}
           onRequestDeactivate={onRequestDeactivate}
           sticky={sticky}
         />
       }
     >
-      {/* A Broken rule's card offers no edit; this says why, once, under the strip. */}
-      {rule.status === 'INVALID' && (
-        <AlertMessage
-          message={{
-            text: 'This rule is Broken. Okta won’t accept edits to its target groups until its condition is fixed in Okta.',
-            type: 'danger',
-          }}
-        />
-      )}
-
       {/* An edit saved the groups and the resume did not land: the rule adds no
           one until it is turned back on, which is the one thing to do next. */}
       {targets.leftPaused && (
         <AlertMessage
-          message={{
-            text: 'The groups were saved. This rule is inactive and adds no one until it is activated.',
-            type: 'danger',
-          }}
+          message={{ text: 'Groups saved. The rule is inactive.', type: 'danger' }}
           action={targets.resume ? { label: 'Activate rule', onClick: targets.resume } : undefined}
         />
       )}
@@ -228,20 +253,9 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
         rule={rule}
         result={check.verdict?.condition}
         resolveGroupName={resolveGroupName}
-        onDraftCondition={onDraftCondition}
-        hasDraft={hasConditionDraft}
+        hasDraft={hasConditionDraft && onDraftCondition !== undefined}
         onDiscardDraft={onDiscardConditionDraft}
       />
-
-      {check.subject.status !== 'idle' && (
-        <RuleUserCheckSection
-          subject={check.subject}
-          verdict={check.verdict}
-          resolveGroupName={resolveGroupName}
-          onClear={check.clear}
-          onRetry={check.retry}
-        />
-      )}
 
       <RuleTargetsEditor
         rule={rule}
@@ -252,77 +266,54 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
         onMove={move.open}
         flash={targets.flash}
         onFlashEnd={targets.endFlash}
-      />
-
-      {hasConflicts && (
-        <DetailSection title="Conflicts">
-          <div className="space-y-2">
-            {rule.conflicts!.map((conflict, idx) => (
-              <div
-                key={idx}
-                className="rounded-md border border-warning bg-warning-light p-(--sp-card)"
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase ${
-                      conflict.severity === 'high'
-                        ? 'border border-danger-light bg-danger-light text-danger-text'
-                        : 'border border-warning bg-warning-light text-warning-text'
-                    }`}
-                  >
-                    {conflict.severity}
-                  </span>
-                  <div className="flex-1">
-                    <div className="mb-1 text-sm text-neutral-900">
-                      Conflicts with: <span className="font-semibold">{conflict.rule2.name}</span>
-                    </div>
-                    <div className="text-xs text-neutral-600">{conflict.reason}</div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </DetailSection>
-      )}
-
-      {(hasDates || oktaOrigin) && (
-        <DetailSection title="In Okta">
-          <TimestampFacts
-            facts={[
-              { label: 'Created', date: rule.created },
-              { label: 'Updated', date: rule.lastUpdated, recency: true },
-            ]}
+        readOnlyBody={
+          <RuleTargetsImpact
+            groupIds={rule.groupIds}
+            groupNames={rule.groupNames}
+            missingGroupIds={rule.missingGroupIds}
+            resolveGroupName={resolveGroupName}
+            view={impact}
+            quote={impactQuote}
+            onRead={readImpact}
+            onCancel={impact.cancel}
+            unavailableReason={impactReason}
+            bodyRef={impactBody}
           />
-          {oktaOrigin && (
-            <div className={hasDates ? 'mt-4' : undefined}>
-              {/*
-                A real `<a>`, not an `OpenInOktaLink` and not a strip descriptor.
-                Okta's Admin Console has **no per-rule route**, so the honest target
-                is the org's rules list and the copy says so.
-              */}
-              <a
-                href={`${oktaOrigin}/admin/groups#rules`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="press inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-sm font-medium text-neutral-900 hover:border-neutral-500 hover:bg-neutral-50"
-              >
-                <span>Open the rules page</span>
-                <Icon type="external-link" size="sm" />
-              </a>
-              <p className="mt-2 text-xs text-neutral-500">
-                Okta has no direct link to a single rule, so this opens the org&rsquo;s rules list.
-                Search it for <span className="font-medium text-neutral-700">{rule.name}</span>.
-              </p>
-            </div>
-          )}
-        </DetailSection>
+        }
+      />
+
+      <RuleConflictsSection ruleId={rule.id} conflicts={rule.conflicts} />
+
+      {check.openPicker && (
+        <RuleUserCheckSection
+          chosen={check.chosen}
+          subject={check.subject}
+          verdict={check.verdict}
+          resolveGroupName={resolveGroupName}
+          onChoose={check.openPicker}
+          onCheck={check.check}
+          onRetry={check.retry}
+        />
       )}
 
-      <UserPickerModal
-        picker={check.picker}
-        title="Check user"
-        hint="Reads the user and their groups — two requests, writes nothing."
+      <RuleLifecycleConfirms
+        rule={rule}
+        resolveGroupName={resolveGroupName}
+        isConfirmingActivate={isConfirmingActivate}
+        onCancelActivate={onCancelActivate}
+        onConfirmActivate={onConfirmActivate}
+        isConfirmingDeactivate={isConfirmingDeactivate}
+        onCancelDeactivate={onCancelDeactivate}
+        onConfirmDeactivate={onConfirmDeactivate}
+        impact={impact}
+        impactQuote={impactQuote}
+        onReadImpact={readImpact}
+        onCancelImpact={impact.cancel}
+        impactUnavailableReason={impactReason}
+        writeUnavailableReason={targetTabId === null ? NO_TAB_TEXT : undefined}
       />
+
+      <UserPickerModal picker={check.picker} title="Check user" />
 
       <RuleMovePicker {...move.picker} />
 

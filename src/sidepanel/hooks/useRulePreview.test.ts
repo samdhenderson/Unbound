@@ -250,6 +250,19 @@ describe('useRulePreview', () => {
     expect(requested).toEqual([]);
   });
 
+  it('re-reads a finished preview from Okta on a second press, quoting the same walks', async () => {
+    const { requested } = install();
+    const hook = render({ facts: VERIFIED });
+    await armed(hook);
+    const armedQuote = hook.result.current.quote;
+    await runToDone(hook);
+    expect(hook.result.current.quote).toEqual(armedQuote);
+    const firstRun = requested.length;
+    act(() => hook.result.current.run());
+    await waitFor(() => expect(hook.result.current.state.status).toBe('done'));
+    expect(requested.length).toBe(firstRun * 2);
+  });
+
   it('counts matches whose type is not the org default once the default type is passed, and withholds when it is not', async () => {
     const typed = (n: number, department: string, typeId: string) => ({
       ...user(n, department),

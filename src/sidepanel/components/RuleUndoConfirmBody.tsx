@@ -61,8 +61,8 @@ export const RuleTargetsConfirmBody: React.FC<RuleTargetsConfirmBodyProps> = ({ 
         </p>
       )}
       <p className="text-xs text-pretty text-neutral-600">
-        An active rule is deactivated while its groups are saved, then activated again. This is a
-        new write, logged in this history and linked to the original.
+        An active rule is deactivated while its groups are saved, then activated again. Okta has no
+        rollback: this is a new write, logged in this history.
       </p>
     </div>
   );
@@ -91,8 +91,8 @@ export const RuleConditionConfirmBody: React.FC<RuleConditionConfirmBodyProps> =
     <RuleDefinitionChange from={metadata.after} to={metadata.before} direction="restore" />
     <p className="text-sm text-pretty text-neutral-700">{conditionRestoreConsequence(facts)}</p>
     <p className="text-xs text-pretty text-neutral-600">
-      An active rule is deactivated while it is saved, then activated again. This is a new write,
-      logged in this history and linked to the original.
+      An active rule is deactivated while it is saved, then activated again. Okta has no rollback:
+      this is a new write, logged in this history.
     </p>
   </div>
 );

@@ -1,25 +1,28 @@
 /**
  * @module sidepanel/components/rules/builder/RuleLintList
- * @description The builder's findings beneath the condition editor, grouped by severity: problems,
- * then warnings, then notes.
+ * @description The builder's findings beneath the condition editor: its problems, then its notes
+ * behind an **N notes** disclosure.
  *
  * @remarks
  * - Each row states the finding in plain words ({@link lintCopy}), offers its location as
  *   `line:column` (selecting the span in the editor), names any other rule it is about as an
  *   openable chip, and carries its fix as one button.
  * - The region is static: rows are not announced per keystroke. A single polite status line says
- *   how many issues there are, and says nothing when there are none. A lint whose input has not
- *   loaded is silent, so zero findings is not asserted as a clean draft.
- * - Severity drives the glyph colour through a `Record`, never a string branch. The words come from
- *   `lintCopy`, so nothing here gates on copy.
+ *   how many issues (problems) and notes there are, "N issues, M notes", leaving out a part that
+ *   is zero, and says nothing when there are none. The issue count matches the card's badge. A
+ *   lint whose input has not loaded is silent, so zero findings is not asserted as a clean draft.
+ * - Which list a finding joins is its code's (`lintPlacement.LINT_PLACEMENT`), and severity drives the
+ *   glyph colour through a `Record`, never a string branch. The words come from `lintCopy`, so
+ *   nothing here gates on copy.
  */
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { Button, EntityLink, ListRow, type GroupNameResolver } from '../../shared';
 import Icon, { type IconType } from '../../shared/Icon';
 import type { Finding, LintSeverity } from '../../../../shared/rules/builder/lint';
 import { lineColOf } from '../../../../shared/rules/builder/document';
 import { pluralize } from '../../../../shared/utils/plural';
 import { fixLabel, lintCopy } from './lintCopy';
+import { isNote } from './lintPlacement';
 
 /** Props for {@link RuleLintList}. */
 export interface RuleLintListProps {
@@ -41,15 +44,6 @@ export interface RuleLintListProps {
   /** Names a rule id a finding points at; an unnamed id is shown as an id. */
   ruleNameById?: (ruleId: string) => string | undefined;
 }
-
-/** Severities in the order they are listed. */
-const SEVERITY_ORDER: readonly LintSeverity[] = ['danger', 'warning', 'info'];
-
-const SEVERITY_HEADING: Record<LintSeverity, string> = {
-  danger: 'Problems',
-  warning: 'Warnings',
-  info: 'Notes',
-};
 
 const SEVERITY_ICON: Record<LintSeverity, IconType> = {
   danger: 'alert',
@@ -143,33 +137,52 @@ const LintRow: React.FC<LintRowProps> = ({
 
 /** The findings list. */
 const RuleLintList: React.FC<RuleLintListProps> = ({ findings, ...rowProps }) => {
-  const groups = SEVERITY_ORDER.map((severity) => ({
-    severity,
-    rows: findings.filter((finding) => finding.severity === severity),
-  })).filter((group) => group.rows.length > 0);
+  const [open, setOpen] = useState(false);
+  const notesId = useId();
+  const problems = findings.filter((finding) => !isNote(finding));
+  const notes = findings.filter(isNote);
+  const rows = (list: readonly Finding[]) =>
+    list.map((finding, index) => (
+      <LintRow
+        key={`${finding.code}-${finding.span?.[0] ?? 'rule'}-${index}`}
+        finding={finding}
+        {...rowProps}
+      />
+    ));
 
   return (
     // The status line stays mounted at zero so the next count is announced; the margin does not.
-    <div className={findings.length > 0 ? 'mt-(--sp-card)' : undefined}>
+    <div className={findings.length > 0 ? 'mt-(--sp-card) space-y-2' : undefined}>
       <p role="status" className="sr-only">
-        {findings.length > 0 ? pluralize(findings.length, 'issue') : ''}
+        {[
+          problems.length > 0 ? pluralize(problems.length, 'issue') : '',
+          notes.length > 0 ? pluralize(notes.length, 'note') : '',
+        ]
+          .filter(Boolean)
+          .join(', ')}
       </p>
-      {groups.map(({ severity, rows }) => (
-        <div key={severity} className="mt-3 first-of-type:mt-0">
-          <h3 className="mb-1 text-xs font-semibold text-neutral-700">
-            {SEVERITY_HEADING[severity]} · {rows.length.toLocaleString()}
-          </h3>
-          <ul className="space-y-2">
-            {rows.map((finding, index) => (
-              <LintRow
-                key={`${finding.code}-${finding.span?.[0] ?? 'rule'}-${index}`}
-                finding={finding}
-                {...rowProps}
-              />
-            ))}
+      {problems.length > 0 && (
+        <ul className="space-y-2" aria-label="Problems">
+          {rows(problems)}
+        </ul>
+      )}
+      {notes.length > 0 && (
+        <div>
+          <Button
+            variant="ghost"
+            size="xs"
+            icon={open ? 'chevron-down' : 'chevron-right'}
+            expanded={open}
+            controls={notesId}
+            onClick={() => setOpen((was) => !was)}
+          >
+            {pluralize(notes.length, 'note')}
+          </Button>
+          <ul id={notesId} hidden={!open} className="mt-1 space-y-2" aria-label="Notes">
+            {open && rows(notes)}
           </ul>
         </div>
-      ))}
+      )}
     </div>
   );
 };

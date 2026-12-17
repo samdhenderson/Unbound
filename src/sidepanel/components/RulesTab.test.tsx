@@ -2,9 +2,9 @@
  * CHARACTERIZATION TESTS for RulesTab: the load/cache path, the activate and
  * deactivate flows and their gates, preview, and the search/filter/empty states.
  *
- * `RuleCard` and `RuleImpactModal` are stubbed so assertions target RulesTab's
- * orchestration; the rule detail rung is not stubbed, because which tier a verb
- * sits in — and what it takes to fire it — is part of that orchestration.
+ * `RuleCard` is stubbed so assertions target RulesTab's orchestration; the rule
+ * detail rung is not stubbed, because which tier a verb sits in — and what it
+ * takes to fire it — is part of that orchestration.
  *
  * Message passing is chrome-based (not fetch), so MSW does not apply: the chrome
  * messaging surface and the storage-backed modules are mocked instead.
@@ -19,9 +19,6 @@ import { ProgressProvider } from '../contexts/ProgressContext';
 import { withAddressBar } from '../../test/harness/addressBar';
 import type { FormattedRule } from '../../shared/types';
 import type { RuleDestination } from '../contexts/NavigationContext';
-
-// Child test doubles — observe the handler contracts RulesTab brokers.
-const captured = vi.hoisted(() => ({ impact: {} as Record<string, unknown> }));
 
 // The card brokers only `onOpenRule`; the write verbs belong to the rung's
 // `ActionBar`, which this suite drives for real.
@@ -39,21 +36,6 @@ vi.mock('./RuleCard', () => ({
       <button onClick={() => props.onOpenRule?.(props.rule)}>open {props.rule.id}</button>
     </div>
   ),
-}));
-
-vi.mock('./RuleImpactModal', () => ({
-  default: (
-    props: Record<string, unknown> & { isOpen: boolean; onConfirmDeactivate?: () => void },
-  ) => {
-    captured.impact = props;
-    if (!props.isOpen) return null;
-    return (
-      <div data-testid="impact-modal" data-mode={String(props.mode)}>
-        <span>{String(props.ruleName)}</span>
-        <button onClick={() => props.onConfirmDeactivate?.()}>confirm-deactivate</button>
-      </div>
-    );
-  },
 }));
 
 // The panel's one org-rules source. Real by default — the walk runs through the
@@ -77,7 +59,6 @@ function serveOrgRules(rules: FormattedRule[]): void {
   orgRulesServed.read = {
     rules,
     rawRules: [],
-    stats,
     conflicts: [],
     source: 'snapshot',
     obtainedAt: Date.now(),
@@ -137,13 +118,10 @@ function rule(over: Partial<FormattedRule> = {}): FormattedRule {
     userAttributes: ['department'],
     created: '2020-01-01T00:00:00.000Z',
     lastUpdated: '2024-01-01T00:00:00.000Z',
-    affectsCurrentGroup: false,
     conflicts: [],
     ...over,
   };
 }
-
-const stats = { total: 2, active: 1, inactive: 1, conflicts: 0 };
 
 /**
  * A raw Okta group rule. `fetchGroupRulesRequest` runs in-panel and formats these,
@@ -169,6 +147,10 @@ const DEFAULT_RAW_RULES = [
   rawRule({ id: 'r2', name: 'Sales Rule', status: 'INACTIVE' }),
 ];
 
+/** The impact card's reads: one group-meta GET per target group, tagged by its reason. */
+const impactReads = () =>
+  runtimeSendMessage.mock.calls.filter((c) => c[0]?.reason === 'Rule impact preview');
+
 /** Scheduler GETs for the rules read (`/api/v1/groups/rules?limit=200`). */
 const rulesFetchCalls = () =>
   runtimeSendMessage.mock.calls.filter((c) =>
@@ -183,8 +165,8 @@ function renderTab(props: Partial<React.ComponentProps<typeof RulesTab>> = {}) {
   );
 }
 
-// The filter chips and the two analysis panels sit behind the rules strip's
-// **More** tier and its `Filters` toggle; these helpers do the extra press.
+// The filter pills sit behind the strip's `Filters` toggle, and a verb that does not
+// fit sits behind **More**; these helpers do the extra press.
 
 /** Open the strip's **More** tier, if it is not already open. */
 async function openMoreTier(): Promise<void> {
@@ -192,13 +174,7 @@ async function openMoreTier(): Promise<void> {
   if (more && more.getAttribute('aria-expanded') !== 'true') await userEvent.click(more);
 }
 
-/** Open one of the strip's analysis panels (Stats / This group). */
-async function openPanel(label: RegExp): Promise<void> {
-  await openMoreTier();
-  await userEvent.click(screen.getByRole('button', { name: label }));
-}
-
-/** Disclose the filter panel that holds the chips and the sort selector. */
+/** Toggle the filter card that holds the Status pills and the Conflicts toggle. */
 async function openFilters(): Promise<void> {
   await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
 }
@@ -281,7 +257,7 @@ describe('RulesTab characterization', () => {
     expect(rulesFetchCalls()).toHaveLength(0);
   });
 
-  it('loads rules via the content script and renders stats + cards', async () => {
+  it('loads rules via the content script and renders cards, with the counts on the pills', async () => {
     renderTab();
     await rulesLoaded();
 
@@ -296,12 +272,42 @@ describe('RulesTab characterization', () => {
     expect(screen.getByText('Engineering Rule')).toBeInTheDocument();
     expect(screen.getByText('Sales Rule')).toBeInTheDocument();
 
-    // Stat tiles render their values, one press in: the grid is an analysis panel.
-    await openPanel(/^Stats/);
-    expect(
-      within(screen.getByText('Total Rules').closest('div')!).getByText('2'),
-    ).toBeInTheDocument();
-    expect(within(screen.getByText('Active').closest('div')!).getByText('1')).toBeInTheDocument();
+    // The totals the stat tiles carried now ride the filter pills, one press in.
+    await openFilters();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getByRole('button', { name: 'All (2)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Active (1)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Inactive (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conflicts (0)' })).toBeInTheDocument();
+  });
+
+  it('carries no stats panel and no request-count chip on the list', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
+
+    await openMoreTier();
+    expect(screen.queryByRole('button', { name: /Stats/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /This group/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/API Requests/i)).not.toBeInTheDocument();
+  });
+
+  it('counts the filters on the closed toggle, and counts the pills within the search', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
+    await openFilters();
+    // Closed, the toggle still says a filter is narrowing the list.
+    expect(screen.getByRole('button', { name: 'Filters, 1 applied' })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByPlaceholderText(/Search rules/i), 'Sales');
+    await openFilters();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getByRole('button', { name: 'Active (0)' })).toBeInTheDocument();
+    expect(status.getByRole('button', { name: 'Inactive (1)' })).toBeInTheDocument();
   });
 
   it('serves rules from the org snapshot without a content-script fetch', async () => {
@@ -315,22 +321,18 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-    Activating writes memberships into every target group, so the verb sits
-    behind **More** with a confirm that states what it does, and the endpoint
-    fires only on confirm.
+    Activating writes memberships into every target group, so the verb opens a
+    confirm that states what it does, and the endpoint fires only on confirm.
   */
   it('gates activation behind a confirm that states what it does', async () => {
     renderTab();
     await openRuleRung('r2');
 
     const activateEndpoint = '/api/v1/groups/rules/r2/lifecycle/activate';
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Activate rule' }));
 
-    // The dialog is up and nothing has been written yet.
-    expect(await screen.findByRole('dialog')).toHaveTextContent(
-      /will start adding every user its condition matches/,
-    );
+    // The dialog is up, states what activating adds, and nothing has been written yet.
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Every user the condition matches/);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: activateEndpoint }),
     );
@@ -355,7 +357,6 @@ describe('RulesTab characterization', () => {
     renderTab();
     await openRuleRung('r2');
 
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Activate rule' }));
     await userEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
@@ -368,26 +369,34 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-    Deactivation sits in the rung's **More** tier for the same reason as
-    activation (Okta does not retract membership on deactivate). Its gate is `RuleImpactModal`, which names who is affected rather
-    than describing it — so the verb needs no second dialog of its own.
+    Deactivation opens a confirm for the same reason as activation. It names who
+    this rule alone holds before the write: **Deactivate rule** stands down while
+    the impact has never been read, and fires once the read in the confirm lands.
   */
-  it('gates deactivation behind the impact modal, committing only on confirm', async () => {
+  it('gates deactivation behind a confirm that reads the impact first, committing only on confirm', async () => {
     renderTab();
     await openRuleRung('r1');
 
-    // Clicking Deactivate opens the modal in 'deactivate' mode — no API call yet.
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Deactivate rule' }));
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'deactivate');
+    const dialog = within(await screen.findByRole('dialog'));
     const deactivateEndpoint = '/api/v1/groups/rules/r1/lifecycle/deactivate';
+
+    // Waits for the read: pressing it now writes nothing.
+    const confirm = dialog.getByRole('button', { name: 'Deactivate rule' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(confirm);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: deactivateEndpoint }),
     );
 
-    // Confirming commits the deactivation (POST via the scheduler).
-    await userEvent.click(screen.getByRole('button', { name: 'confirm-deactivate' }));
+    // The read, quoted, then the write.
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview impact' }));
+    await waitFor(() =>
+      expect(dialog.getByRole('button', { name: 'Deactivate rule' })).not.toHaveAttribute(
+        'aria-disabled',
+      ),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Deactivate rule' }));
     await waitFor(() =>
       expect(runtimeSendMessage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -414,15 +423,16 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-   *Preview impact* writes nothing, so it stays in the row, as the rung's `primary`.
+   * *Preview impact* writes nothing: it reads on the page, in its card, and the
+   * card's button then reads Refresh.
    */
-  it('opens the impact modal in preview mode (read-only)', async () => {
+  it('reads the impact in the page card (read-only)', async () => {
     renderTab();
     await openRuleRung('r1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview impact' }));
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'preview');
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(impactReads()).toHaveLength(1);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: '/api/v1/groups/rules/r1/lifecycle/deactivate' }),
     );
@@ -444,7 +454,7 @@ describe('RulesTab characterization', () => {
     await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
 
     await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Active' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
     expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
   });
@@ -461,17 +471,64 @@ describe('RulesTab characterization', () => {
     await waitFor(() => expect(screen.getByTestId('rule-r3')).toBeInTheDocument());
 
     await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Active' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
     expect(screen.queryByTestId('rule-r3')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Broken' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Broken (1)' }));
     expect(screen.getByTestId('rule-r3')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r1')).not.toBeInTheDocument();
 
     // Inactive and Broken are different facts, so neither pill admits the other's rule.
-    await userEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Inactive (1)' }));
     expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
     expect(screen.queryByTestId('rule-r3')).not.toBeInTheDocument();
+  });
+
+  it('sorts from the count row, and a sort alone counts as no filter', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    const sort = screen.getByRole('combobox', { name: 'Sort rules' });
+    await userEvent.selectOptions(sort, 'similarity');
+    expect(sort).toHaveValue('similarity');
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('offers one way out of a filtered-empty list, and keeps its count line', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    await userEvent.click(screen.getByRole('button', { name: 'Active (1)' }));
+    await userEvent.type(screen.getByPlaceholderText(/Search rules/i), 'Nothing matches this');
+    expect(await screen.findByText('No matching rules')).toBeInTheDocument();
+    expect(screen.getByTestId('rules-count-line')).toHaveTextContent('Showing 0 of 2');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(screen.getByPlaceholderText(/Search rules/i)).toHaveValue('');
+    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
+    expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('closes the filter card on Escape and returns focus to the toggle', async () => {
+    renderTab();
+    await rulesLoaded();
+    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
+
+    await openFilters();
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const cardId = toggle.getAttribute('aria-controls');
+    expect(cardId && document.getElementById(cardId)).toBeTruthy();
+
+    screen.getByRole('button', { name: 'Active (1)' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Status' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 
   it('surfaces a load failure in the error banner', async () => {
@@ -519,7 +576,6 @@ describe('RulesTab characterization', () => {
   it('opens a deep-linked rule that the persisted filter would have hidden', async () => {
     loadTabState.mockResolvedValue({
       cachedRules: [rule(), rule({ id: 'r2', name: 'Sales Rule', status: 'INACTIVE' })],
-      cachedStats: stats,
       lastFetchTime: new Date('2024-01-01').toISOString(),
       activeFilter: 'active',
     });
@@ -566,97 +622,34 @@ describe('RulesTab characterization', () => {
 });
 
 /**
- * The "Current group" pill: the relation is derived at filter time from each rule's
- * `groupIds`, never from the `affectsCurrentGroup` flag. That flag is not
- * trustworthy — the org-wide rules payload is formatted without a current group,
- * and persisted TabState freezes whatever flag was current.
+ * The current-group feature left the list. A filter saved while it was offered must
+ * not hide rules behind a pill the reader can no longer press.
  */
-describe('RulesTab current-group filter', () => {
-  it('scopes to the current group for rules served from the org-wide payload', async () => {
-    // The payload is org-wide, so every rule it serves carries a falsy
-    // affectsCurrentGroup — including r1, which does feed the current group g1.
-    serveOrgRules([
-      rule({
-        id: 'r1',
-        name: 'Feeds Current Group',
-        groupIds: ['g1'],
-        affectsCurrentGroup: false,
-      }),
-      rule({
-        id: 'r2',
-        name: 'Feeds Another Group',
-        groupIds: ['g2'],
-        affectsCurrentGroup: false,
-      }),
-    ]);
-
-    renderTab({ currentGroupId: 'g1' });
-    await rulesLoaded();
-    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
-
-    await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Current group' }));
-
-    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-  });
-
-  it('excludes a rule that does not target the current group, even if flagged', async () => {
-    // r2 carries a stale `affectsCurrentGroup: true`; membership is decided by
-    // groupIds, not the flag.
-    serveOrgRules([
-      rule({ id: 'r1', name: 'Feeds Current Group', groupIds: ['g0', 'g1'] }),
-      rule({
-        id: 'r2',
-        name: 'Stale Flag Rule',
-        groupIds: ['g2'],
-        affectsCurrentGroup: true,
-      }),
-    ]);
-
-    renderTab({ currentGroupId: 'g1' });
-    await rulesLoaded();
-    await waitFor(() => expect(screen.getByTestId('rule-r2')).toBeInTheDocument());
-
-    await openFilters();
-    await userEvent.click(screen.getByRole('button', { name: 'Current group' }));
-
-    expect(screen.getByTestId('rule-r1')).toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-  });
-
-  it('yields an empty list when the restored filter has no current group', async () => {
-    // A persisted 'current-group' filter can outlive the group that set it. The
-    // chip is hidden without a currentGroupId, so the restored filter must match
-    // nothing rather than throw or fall back to showing everything.
+describe('RulesTab retired current-group filter', () => {
+  it('restores a saved current-group filter as All', async () => {
     loadTabState.mockResolvedValue({
       cachedRules: [
-        rule({ id: 'r1', groupIds: ['g1'], affectsCurrentGroup: true }),
+        rule({ id: 'r1', groupIds: ['g1'] }),
         rule({ id: 'r2', name: 'Sales Rule', groupIds: ['g2'] }),
       ],
-      cachedStats: stats,
       lastFetchTime: new Date('2024-01-01').toISOString(),
       activeFilter: 'current-group',
     });
 
     renderTab();
 
-    await waitFor(() => expect(screen.getByText('No Matching Rules')).toBeInTheDocument());
-    expect(screen.queryByTestId('rule-r1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('rule-r2')).not.toBeInTheDocument();
-    // No group detected → no chip to toggle it back off. Asserted with the filter
-    // panel open, or the absence would hold vacuously.
+    await waitFor(() => expect(screen.getByTestId('rule-r1')).toBeInTheDocument());
+    expect(screen.getByTestId('rule-r2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
     await openFilters();
-    const show = screen.getByRole('group', { name: 'Show' });
-    expect(within(show).getByRole('button', { name: 'All' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Current group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Current group/ })).not.toBeInTheDocument();
   });
 });
 
 /**
  * Pins the rung stack's navigation contract — pop, the Duplicates rung staying
  * mounted under a pushed rule, the per-rule reset of the detail rung, the
- * condition's group-name lookup, and the impact modal's hand-off.
+ * condition's group-name lookup.
  */
 describe('RulesTab rung navigation', () => {
   it('returns to the list, as it was left, when a rule rung is popped', async () => {
@@ -710,14 +703,16 @@ describe('RulesTab rung navigation', () => {
     );
   });
 
-  it('opens the next rule with a clean draft and a collapsed tier', async () => {
+  /*
+    The tier half of this test went with the rule strip's tier: the lifecycle verb is on the
+    row now and the strip has no **More** (`RuleActionBar.test.tsx`). The clean draft stays.
+  */
+  it('opens the next rule with a clean draft', async () => {
     const { rerender } = renderTab();
     await openRuleRung('r1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit groups' }));
     expect(screen.getByRole('button', { name: 'Done editing' })).toBeInTheDocument();
-    await openMoreTier();
-    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
 
     // A deep link while a rung is up opens the requested rule in its place.
     rerender(
@@ -729,7 +724,7 @@ describe('RulesTab rung navigation', () => {
     await screen.findByLabelText('Actions for Sales Rule');
     expect(screen.queryByRole('button', { name: 'Done editing' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit groups' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   });
 
   it('a cross-tab deep link resets the stack, so the rule it opens is one level deep', async () => {
@@ -773,22 +768,6 @@ describe('RulesTab rung navigation', () => {
     await screen.findByTestId('rule-action-bar');
     await waitFor(() => expect(groupReads().length).toBeGreaterThan(0));
   });
-
-  it('closes the impact modal before following one of its groups to the Groups tab', async () => {
-    const onNavigateToGroup = vi.fn();
-    renderTab({ onNavigateToGroup });
-    await openRuleRung('r1');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Preview impact' }));
-    await screen.findByTestId('impact-modal');
-
-    act(() => {
-      (captured.impact.onNavigateToGroup as (groupId: string) => void)('g1');
-    });
-
-    expect(onNavigateToGroup).toHaveBeenCalledWith('g1');
-    await waitFor(() => expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument());
-  });
 });
 
 /*
@@ -828,19 +807,20 @@ describe('RulesTab deep link destination', () => {
 
     rerender(<Host request={{ id: 'r1', destination: { open: { verb: 'preview-impact' } } }} />);
 
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'preview');
-    expect(within(modal).getByText('Engineering Rule')).toBeInTheDocument();
-
-    act(() => (captured.impact.onClose as () => void)());
-    await waitFor(() => expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument());
-    // Spent: closing the preview does not bring it back.
+    // The card reads on arrival and answers.
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
     expect(screen.getByLabelText('Actions for Engineering Rule')).toBeInTheDocument();
-    expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument();
+    expect(impactReads()).toHaveLength(1);
+
+    // Spent: nothing reads again on its own.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(impactReads()).toHaveLength(1);
 
     // The same link, followed to the rule already open, lands again.
     rerender(<Host request={{ id: 'r1', destination: { open: { verb: 'preview-impact' } } }} />);
-    expect(await screen.findByTestId('impact-modal')).toHaveAttribute('data-mode', 'preview');
+    await waitFor(() => expect(impactReads()).toHaveLength(2));
   });
 
   it('opens Edit groups on arrival', async () => {
@@ -871,6 +851,9 @@ describe('RulesTab deep link destination', () => {
     rerender(<Host request={{ id: 'r3', destination: { open: { verb: 'preview-impact' } } }} />);
 
     await screen.findByLabelText('Actions for Empty Rule');
-    expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Held only by this rule' }),
+    ).not.toBeInTheDocument();
+    expect(impactReads()).toHaveLength(0);
   });
 });

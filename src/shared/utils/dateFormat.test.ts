@@ -8,6 +8,7 @@ import {
   formatTime,
   formatWeekdayDate,
   getRelativeTime,
+  formatCalendarDate,
 } from './dateFormat';
 
 /** The weekday the runtime locale gives a moment, for asserting it is shown. */
@@ -154,5 +155,17 @@ describe('formatInstant', () => {
 
   it('does not format a date it cannot read', () => {
     expect(formatInstant('not a date')).toBe('not a date');
+  });
+});
+
+describe('formatCalendarDate', () => {
+  it('states the date with no weekday', () => {
+    const text = formatCalendarDate('2026-06-01T12:00:00.000Z');
+    expect(text).toContain('2026');
+    expect(text).not.toMatch(/Mon|Tue|Wed|Thu|Fri|Sat|Sun/);
+  });
+
+  it('says Never for an absent date', () => {
+    expect(formatCalendarDate(null)).toBe('Never');
   });
 });

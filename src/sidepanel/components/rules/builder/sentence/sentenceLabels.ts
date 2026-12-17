@@ -121,6 +121,7 @@ export const KEPT_REASON_TEXT: Record<IslandReason, string> = {
 /** The kept row's words. */
 export const KEPT_TEXT = {
   lead: 'Kept as written.',
+  mark: 'Kept as written',
   editInText: 'Edit in Text',
 } as const;
 

@@ -101,7 +101,7 @@ describe('formatRuleForDisplay conflict lookup equivalence', () => {
       const rules = generateRules(seed);
       const conflicts = detectConflictsOracle(rules);
       for (const rule of rules) {
-        expect(formatRuleForDisplay(rule, undefined, conflicts).conflicts, `seed ${seed}`).toEqual(
+        expect(formatRuleForDisplay(rule, conflicts).conflicts, `seed ${seed}`).toEqual(
           ruleConflictsOracle(rule, conflicts),
         );
       }
@@ -117,9 +117,7 @@ describe('formatRuleForDisplay conflict lookup equivalence', () => {
       severity: 'low',
       affectedGroups: [],
     };
-    expect(formatRuleForDisplay(rule, undefined, [self]).conflicts).toEqual(
-      ruleConflictsOracle(rule, [self]),
-    );
+    expect(formatRuleForDisplay(rule, [self]).conflicts).toEqual(ruleConflictsOracle(rule, [self]));
   });
 
   it('gives each formatted row its own conflict array', () => {
@@ -127,10 +125,10 @@ describe('formatRuleForDisplay conflict lookup equivalence', () => {
     const conflicts = detectConflicts(rules);
     const target = conflicts[0].rule1.id;
     const [rule] = rules.filter((r) => r.id === target);
-    const first = formatRuleForDisplay(rule, undefined, conflicts).conflicts ?? [];
+    const first = formatRuleForDisplay(rule, conflicts).conflicts ?? [];
     expect(first.length).toBeGreaterThan(0);
     first.length = 0;
-    expect(formatRuleForDisplay(rule, undefined, conflicts).conflicts).toEqual(
+    expect(formatRuleForDisplay(rule, conflicts).conflicts).toEqual(
       ruleConflictsOracle(rule, conflicts),
     );
   });

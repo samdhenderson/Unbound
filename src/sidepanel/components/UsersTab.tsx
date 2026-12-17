@@ -314,11 +314,7 @@ const UsersTab: React.FC<UsersTabProps> = ({
         rules={qualification.rulePicker.rules}
         onPick={qualification.pickRule}
       />
-      <GroupPickerModal
-        picker={qualification.groupPicker}
-        title="Check group"
-        hint="Every rule feeding the group is assessed against this user."
-      />
+      <GroupPickerModal picker={qualification.groupPicker} title="Check group" />
 
       {/* Add to Group Modal */}
       <AddToGroupModal

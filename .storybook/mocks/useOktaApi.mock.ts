@@ -20,6 +20,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { fn } from 'storybook/test';
+import type { QualificationSubjectResult } from '../../src/sidepanel/hooks/useOktaApi/qualificationSubject';
 
 /** A spy that resolves to `value` when awaited (the default shape for reads/writes). */
 const asyncFn = (value?: any) => fn(async () => value);
@@ -178,7 +179,13 @@ export function makeUseOktaApiValue(overrides: UseOktaApiValue = {}): UseOktaApi
     // A qualification subject — the whole user plus their complete group list
     // as one two-leg plan. The benign default is the user-not-found
     // leg, so a story that wants a verdict overrides it with `{ ok: true, … }`.
-    loadQualificationSubject: asyncFn({ ok: false, reason: 'user-not-found' }),
+    // Typed, not `asyncFn`'s `any`: a failed leg always carries its reason, which the
+    // status line reads. An untyped default once crashed the demo's Check.
+    loadQualificationSubject: fn(async (): Promise<QualificationSubjectResult> => ({
+      ok: false,
+      reason: 'user-not-found',
+      failure: { code: 'unreported' },
+    })),
     // The extension's one profile write. Three-state by design: an 'unknown'
     // MAY have applied and must never render as a plain failure.
     updateUserProfile: asyncFn({ outcome: 'saved' }),

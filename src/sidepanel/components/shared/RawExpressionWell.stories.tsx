@@ -15,7 +15,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The raw-condition view `ClauseLedger` shows behind its "Raw expression" toggle: ' +
+          'The raw-condition view `ClauseLedger` shows behind its "Raw expression" switch: ' +
           "the tenant's own EL text in a recessed well, plus a footer stating the " +
           'whole-expression resolved value. The footer never rounds "cannot tell" to ' +
           '`false` — an `unevaluable` result states the reason in place of a value.',

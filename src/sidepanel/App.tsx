@@ -281,7 +281,12 @@ const App: React.FC = () => {
             `overscroll-y-none` because the trackpad's rubber-band bounce at either end
             drags the whole content, sticky `PageHeader` included, away from the panel
             top and shows the canvas in the gap. With no bounce the band stays attached;
-            nested `.scrollable-list` scrollers keep their own scrolling. */}
+            nested `.scrollable-list` scrollers keep their own scrolling.
+
+            `relative` makes the scroller the containing block of every absolutely
+            positioned descendant. Without it an `sr-only` span or a tooltip with no
+            positioned ancestor is placed against the page, not the scroller, and a
+            tall rung makes the document scroll beside the scroller. */}
                     {/* The bottom reserve is the `ActivityBar`'s own measured height, published
             as `--activity-h` (the mechanism `PageHeader` uses for `--header-h`). The
             bar is `fixed`, so without a reserve it paints over the last rung of every
@@ -293,7 +298,7 @@ const App: React.FC = () => {
                     <div
                       ref={scrollRootRef}
                       data-testid="app-scroll-root"
-                      className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-y-none [overflow-anchor:none] pb-[var(--activity-h,36px)] scroll-pb-[var(--activity-h,36px)]"
+                      className="relative flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-y-none [overflow-anchor:none] pb-[var(--activity-h,36px)] scroll-pb-[var(--activity-h,36px)]"
                     >
                       <AppTabs
                         activeTab={activeTab}

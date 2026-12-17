@@ -118,14 +118,12 @@ export const AppTabs: React.FC<AppTabsProps> = ({
         <RulesTab
           isActive={isActive}
           targetTabId={tabContext.targetTabId ?? undefined}
-          currentGroupId={tabContext.currentGroupId}
           oktaOrigin={tabContext.oktaOrigin ?? undefined}
           selectedRuleId={nav.selectedRuleId}
           selectedRuleDestination={nav.ruleDestination}
           onRuleSelected={nav.onRuleSelected}
           ruleSeed={nav.ruleSeed}
           onRuleSeedOpened={nav.clearRuleSeed}
-          onNavigateToGroup={nav.handleNavigateToGroup}
           onExportRules={nav.handleExportRules}
           scrollRootRef={scrollRootRef}
           pageUser={page.pageType === 'user' ? page.userInfo : null}

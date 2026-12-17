@@ -129,8 +129,9 @@ interface InputProps {
 }
 
 /**
- * Padding and type scale per size. `sm` mirrors `Button`'s `sm` so a compact
- * field and a compact button line up in the same toolbar row.
+ * Padding and type scale per size. `sm` takes `Button`'s `sm` padding and type,
+ * but is 30px to the button's 36px: a field that must match a button's height
+ * in one row is a `PickerField`, which is on `Button`'s scale.
  */
 const sizeClasses: Record<InputSize, string> = {
   sm: 'px-3 py-1.5 text-xs', // 30px
