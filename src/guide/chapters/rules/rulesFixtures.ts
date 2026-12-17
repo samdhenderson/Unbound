@@ -17,6 +17,8 @@ import { DEMO_COMPARISON_PAIR, demoUsersById } from '../../../sidepanel/demo/use
 import { currentGroupsById, demoRules } from '../../../sidepanel/demo/snapshot';
 import { demoGroupMembers } from '../../../sidepanel/demo/memberships';
 import { fakeId } from '../../../sidepanel/demo/org';
+import type { RuleImpactView } from '../../../sidepanel/hooks/useRuleImpact';
+import { ruleImpactQuote } from '../../../sidepanel/components/rules/ruleImpactQuote';
 
 export const noop = () => {};
 
@@ -122,6 +124,17 @@ function engineeringImpact() {
 }
 
 export const impactSummary = engineeringImpact();
+
+/** The impact card's state once that read has landed. */
+export const impactView: RuleImpactView = {
+  status: 'done',
+  summary: impactSummary,
+  failure: null,
+  progress: null,
+};
+
+/** The read's quote, the one the panel prints on the card's button. */
+export const impactQuote = ruleImpactQuote(engineeringRule.groupIds.length);
 
 /** The demo org's rules as the Rules tab lists them. */
 export const formattedRules = demoRules.map((rule) => formatRuleForDisplay(rule));

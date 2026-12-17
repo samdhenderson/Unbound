@@ -137,10 +137,11 @@ const userCheck = vi.hoisted(() => ({
     searchError: null,
     pick: vi.fn(),
   },
+  chosen: null as { userId: string; name?: string } | null,
   subject: { status: 'idle' } as { status: string; userId?: string },
   check: { kind: 'none' },
   openPicker: undefined as (() => void) | undefined,
-  clear: vi.fn(),
+  read: vi.fn(),
 }));
 
 vi.mock('../../../hooks/useGroupUserCheck', () => ({
@@ -517,7 +518,7 @@ describe('GroupDetailView', () => {
     expect(screen.queryByRole('button', { name: 'Check user' })).not.toBeInTheDocument();
   });
 
-  it('mounts the user-check section above the tabs only while a subject is in scope, and keeps it across a tab switch', async () => {
+  it('mounts the user-check section above the tabs only once a user is chosen, and keeps it across a tab switch', async () => {
     const user = userEvent.setup();
     const { unmount } = render(
       <GroupDetailView onCompareGroups={vi.fn()} group={makeGroup()} targetTabId={1} />,
@@ -525,7 +526,7 @@ describe('GroupDetailView', () => {
     expect(screen.queryByTestId('stub-user-check')).not.toBeInTheDocument();
     unmount();
 
-    userCheck.subject = { status: 'loading', userId: '00uFAKEsubject' };
+    userCheck.chosen = { userId: '00uFAKEsubject', name: 'Ada Lovelace' };
     render(<GroupDetailView onCompareGroups={vi.fn()} group={makeGroup()} targetTabId={1} />);
     const section = screen.getByTestId('stub-user-check');
     const tablist = screen.getByRole('tablist');
@@ -535,7 +536,7 @@ describe('GroupDetailView', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Rules' }));
     expect(screen.getByTestId('stub-user-check')).toBeInTheDocument();
-    userCheck.subject = { status: 'idle' };
+    userCheck.chosen = null;
   });
 
   it("wires the action bar's Compare button to the group picker", async () => {

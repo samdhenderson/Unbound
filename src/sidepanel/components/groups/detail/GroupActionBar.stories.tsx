@@ -154,12 +154,14 @@ export const NoConnectedTab: Story = {
   },
 };
 
-/** *Check user* in the row, stating its cost, wired to the picker. */
+/** *Check user* in the row, saying what it answers, wired to the picker. */
 export const WhyNotAMemberInTheRow: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const check = canvas.getByRole('button', { name: 'Check user' });
-    await expect(check).toHaveAttribute('title', expect.stringMatching(/two requests/));
+    // Says what gets answered; the cost rides on the section's Check, which this only leads to.
+    await expect(check).toHaveAttribute('title', expect.stringMatching(/would add them/));
+    await expect(check.getAttribute('title')).not.toMatch(/request|walk/);
     await userEvent.click(check);
     await expect(args.onWhyNotMember).toHaveBeenCalledTimes(1);
   },

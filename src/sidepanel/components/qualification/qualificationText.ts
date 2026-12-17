@@ -1,6 +1,6 @@
 /**
  * @module sidepanel/components/qualification/qualificationText
- * @description Every sentence a qualification check puts on screen, keyed by the typed
+ * @description Every mark and sentence a qualification check puts on screen, keyed by the typed
  * verdicts in `shared/membership/qualificationTypes`.
  *
  * @remarks
@@ -12,123 +12,170 @@
  */
 
 import type { BadgeVariant } from '../shared';
+import { userStatusWord } from '../shared/status';
 import type {
   GroupUserVerdict,
-  QualificationUndeterminedReason,
   RuleUserHeadline,
   RuleUserVerdict,
 } from '../../../shared/membership/qualificationTypes';
 import type { ExclusionRoute } from '../../../shared/utils/membershipAnalysis';
+import type { GroupRuleStatus, UserStatus } from '../../../shared/types';
+import { ruleStatusBadge } from '../../../shared/ruleUtils';
+import { UNDETERMINED_WORD } from '../shared/verdictWords';
 
-/** The headline mark and the sentence under it, per {@link RuleUserHeadline}. */
+/** A badge: a word or two, its treatment, and what a short word cannot carry. */
 export interface HeadlinePresentation {
   /** A word or two, for the badge. */
   readonly label: string;
   readonly variant: BadgeVariant;
-  /** One sentence stating what the headline means for this user. */
-  readonly sentence: string;
+  /** The badge's `title`: what the status means. */
+  readonly title?: string;
+  /**
+   * Why a fact is absent, for a badge that names an absence. Rendered as the `title` and as
+   * screen-reader text, so the reason travels with the short word.
+   */
+  readonly reason?: string;
 }
 
+/**
+ * The headline of a compact card, per {@link RuleUserHeadline}. An inactive rule whose
+ * condition matches leads with what the condition says; the rule's status rides beside it.
+ */
 const HEADLINES: Record<RuleUserHeadline, HeadlinePresentation> = {
-  grants: {
-    label: 'Qualifies',
-    variant: 'success',
-    sentence: 'The condition matches and the rule is active, so it places this user in its groups.',
-  },
-  'inactive-would-match': {
-    label: 'Inactive',
-    variant: 'warning',
-    sentence: 'The condition matches, but the rule is not active, so it places nobody today.',
-  },
-  'does-not-match': {
-    label: 'Does not match',
-    variant: 'danger',
-    sentence: 'The condition does not match this user.',
-  },
-  excluded: {
-    label: 'Excluded',
-    variant: 'danger',
-    sentence: 'The rule excludes this user, whatever its condition says.',
-  },
-  undetermined: {
-    label: 'Not determined',
-    variant: 'neutral',
-    sentence: 'Whether the condition matches cannot be stated.',
-  },
+  grants: { label: 'Qualifies', variant: 'success' },
+  'inactive-would-match': { label: 'Matches', variant: 'neutral' },
+  'does-not-match': { label: 'Does not match', variant: 'danger' },
+  excluded: { label: 'Excluded', variant: 'danger' },
+  undetermined: { label: UNDETERMINED_WORD, variant: 'neutral' },
 };
 
-/** The mark and sentence for a rule × user headline. */
-export function headlinePresentation(headline: RuleUserHeadline): HeadlinePresentation {
-  return HEADLINES[headline];
+/**
+ * Whether a rule reaches a user of their status: `in`, `out` (verified), or `unverified`
+ * while the fact is pending and the status is not the one both readings include.
+ */
+export type StatusScope = 'in' | 'out' | 'unverified';
+
+/**
+ * A fact that qualifies the condition's verdict, which the clause ledger's chip cannot carry.
+ * Read from the typed verdict, never from copy.
+ */
+export type CheckQualifier =
+  /** The rule is not ACTIVE, so whatever the condition says places nobody today. */
+  | { readonly kind: 'rule-status'; readonly status: GroupRuleStatus }
+  /** The rule excludes the user, by name or by a group they are in. */
+  | { readonly kind: 'excluded'; readonly route: Exclude<ExclusionRoute, 'none'> }
+  /** The rule carries no condition, so there is no ledger to read. */
+  | { readonly kind: 'no-condition' }
+  /**
+   * A draft whose condition matches a user whose status Okta rules skip (`out`), or whose
+   * status the verified scope has not been read for (`unverified`).
+   */
+  | {
+      readonly kind: 'status-scope';
+      readonly scope: Exclude<StatusScope, 'in'>;
+      readonly userStatus: UserStatus;
+    };
+
+/** What the check reports beside the condition, for {@link checkQualifiers}. */
+export interface QualifierContext {
+  /**
+   * Set for a draft in the builder: the rule's status is not part of what a draft
+   * check says, and the user's status scope is.
+   */
+  readonly draft?: { readonly statusScope: StatusScope; readonly userStatus: UserStatus };
 }
 
-/** Why the headline is `undetermined`. Appended to the headline sentence. */
-export function undeterminedSentence(reason: QualificationUndeterminedReason): string {
-  return reason === 'no-condition'
-    ? 'The rule carries no condition expression.'
-    : 'A clause could not be evaluated for this user; the raw expression names it.';
+/**
+ * The qualifiers a check states beside the condition's verdict, in reading order. Together
+ * with the ledger's chip they tell every {@link RuleUserHeadline} apart.
+ */
+export function checkQualifiers(
+  verdict: RuleUserVerdict,
+  context: QualifierContext = {},
+): CheckQualifier[] {
+  const marks: CheckQualifier[] = [];
+  if (verdict.exclusion !== 'none') marks.push({ kind: 'excluded', route: verdict.exclusion });
+  if (verdict.undeterminedReason === 'no-condition') marks.push({ kind: 'no-condition' });
+  const { draft } = context;
+  if (!draft) {
+    if (!verdict.active) marks.push({ kind: 'rule-status', status: verdict.status });
+  } else if (
+    draft.statusScope !== 'in' &&
+    verdict.exclusion === 'none' &&
+    verdict.condition.outcome === 'match'
+  ) {
+    marks.push({ kind: 'status-scope', scope: draft.statusScope, userStatus: draft.userStatus });
+  }
+  return marks;
 }
 
-/** How the rule excludes the user. Only meaningful when `route !== 'none'`. */
-export function exclusionSentence(route: Exclude<ExclusionRoute, 'none'>): string {
-  return route === 'user'
-    ? "Named on the rule's exclusion list."
-    : 'A member of a group the rule excludes.';
+/**
+ * A compact card's badges, in reading order: the headline, then each qualifier it does not
+ * already state. An exclusion's own badge names the route, so it stands in for "Excluded".
+ * Every {@link RuleUserHeadline} reads from these words alone, never by elimination.
+ */
+export function compactPresentation(verdict: RuleUserVerdict): HeadlinePresentation[] {
+  const qualifiers = checkQualifiers(verdict).map(qualifierPresentation);
+  return verdict.headline === 'excluded'
+    ? qualifiers
+    : [HEADLINES[verdict.headline], ...qualifiers];
 }
 
-/** The sentence over a group × user verdict, keyed by its `kind`. */
-export function groupVerdictSentence(verdict: GroupUserVerdict, groupName: string): string {
-  switch (verdict.kind) {
-    case 'already-member':
-      return `This user is a member of ${groupName} today.`;
-    case 'app-managed':
-      return `${groupName} is managed by its application; no rule places anyone in it.`;
-    case 'inventory-unavailable':
-      return 'The rule inventory could not be loaded, so no rule can be assessed.';
-    case 'no-feeding-rule':
-      return `No rule assigns users into ${groupName}. Membership is granted directly.`;
-    case 'would-be-added':
-      return `An active rule qualifies this user for ${groupName}. Okta applies rules asynchronously.`;
-    case 'not-qualified':
-      return `No rule feeding ${groupName} qualifies this user.`;
-    case 'undetermined':
-      return `No rule feeding ${groupName} qualifies this user for certain, and at least one could not be determined.`;
+/** The badge for a {@link CheckQualifier}. */
+export function qualifierPresentation(mark: CheckQualifier): HeadlinePresentation {
+  switch (mark.kind) {
+    case 'rule-status': {
+      const badge = ruleStatusBadge(mark.status);
+      return { label: badge.text, variant: badge.variant, title: badge.title };
+    }
+    case 'excluded':
+      return {
+        label: mark.route === 'user' ? 'On exclusion list' : 'In excluded group',
+        variant: 'danger',
+      };
+    case 'no-condition':
+      return { label: 'No condition', variant: 'neutral' };
+    case 'status-scope':
+      return mark.scope === 'out'
+        ? { label: `Rules skip ${userStatusWord(mark.userStatus)}`, variant: 'warning' }
+        : {
+            label: `Unverified: rules reach ${userStatusWord(mark.userStatus)}`,
+            variant: 'neutral',
+            reason: 'Which user statuses Okta rules reach has not been verified.',
+          };
   }
 }
 
-/** The badge treatment for a group × user verdict. */
-export function groupVerdictVariant(kind: GroupUserVerdict['kind']): BadgeVariant {
-  switch (kind) {
-    case 'already-member':
-    case 'would-be-added':
-      return 'success';
-    case 'not-qualified':
-      return 'danger';
-    case 'app-managed':
-    case 'no-feeding-rule':
-    case 'inventory-unavailable':
-    case 'undetermined':
-      return 'neutral';
-  }
+/**
+ * The one fact a group verdict's badge cannot carry, or `null`. Okta applies rules
+ * asynchronously, so a user a rule qualifies is not a member until Okta runs it; without that
+ * line "Qualifies" beside a non-member reads as a contradiction an admin would act on.
+ */
+export function groupVerdictNote(kind: GroupUserVerdict['kind']): string | null {
+  return kind === 'would-be-added' ? 'Okta applies rules asynchronously.' : null;
 }
 
-/** The badge word for a group × user verdict. */
-export function groupVerdictLabel(kind: GroupUserVerdict['kind']): string {
+/** The badge for a group × user verdict, keyed by its `kind`. */
+export function groupVerdictPresentation(kind: GroupUserVerdict['kind']): HeadlinePresentation {
   switch (kind) {
     case 'already-member':
-      return 'Member';
+      return { label: 'Member', variant: 'success' };
     case 'would-be-added':
-      return 'Qualifies';
+      return { label: 'Qualifies', variant: 'success' };
     case 'not-qualified':
-      return 'Not qualified';
+      return { label: 'Not qualified', variant: 'danger' };
     case 'app-managed':
-      return 'App-managed';
+      return { label: 'App-managed', variant: 'neutral' };
     case 'no-feeding-rule':
-      return 'No feeding rule';
+      return { label: 'No feeding rule', variant: 'neutral' };
     case 'inventory-unavailable':
-      return 'Rules unavailable';
+      return {
+        label: 'Rules not loaded',
+        variant: 'neutral',
+        reason: 'The rules that feed this group did not load, so none was checked.',
+      };
     case 'undetermined':
-      return 'Not determined';
+      return { label: UNDETERMINED_WORD, variant: 'neutral' };
   }
 }
 

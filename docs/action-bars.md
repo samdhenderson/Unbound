@@ -94,13 +94,19 @@ runs the shared write flow through `VerbRunner`, with no confirm-then-close moda
 At most one `primary` per strip, and both questions must answer yes. Is its object the
 whole page, not a selection, a filter or a section? Does pressing it act, by opening a
 modal or performing the operation? Opening the modal counts. `GroupActionBar`'s **Add** is the reference. A fetch is never `primary`, and
-neither is a toggle that opens a read-only panel.
+neither is a toggle that opens a read-only panel. A strip whose write is withheld may lead with the one
+verb left that acts on the page: the rule builder's **Copy expression** is `primary` while Save
+or Create is withheld for a cause. On an unchanged rule nothing leads, and otherwise Copy follows
+the write, `secondary` ([rule-builder.md](./rule-builder.md#saving)).
 
-A read-only check that fetches a subject (_Check user_ on the rule and group rungs) sits
-in the row and is never `primary`. Its `title` names the requests it costs, and with no
-Okta tab it is omitted. Its answer is a `DetailSection` under the strip with its own Clear
-(ADR-0010). A check is named _Check_ plus its counterpart ([claims.md](./claims.md);
-ADR-0024).
+A read-only check that leads to a fetch (_Check user_ on the group rung) sits in
+the row and is never `primary`. The rule rung drops the strip verb: its check card is
+always on the page. It opens the picker and reads nothing, so its `title` says
+what gets answered and quotes no cost. With no Okta tab it is omitted. Its answer is a
+`DetailSection` under the strip (ADR-0010) that leads with the picker row: the chosen user,
+and a bare **Check**, which reads them and carries the cost (`Button`'s `sublabel`, with
+`costSentence` as its description). The strip verb is named _Check_ plus its counterpart
+([claims.md](./claims.md); ADR-0024).
 
 Where that leaves an export:
 
@@ -121,12 +127,15 @@ the model). A rung that grows an acting verb loses the fallback in the same chan
 
 A detail rung's strip is filled in this order (ADR-0024).
 
-| Slot         | Holds                                                              |
-| ------------ | ------------------------------------------------------------------ |
-| Row, primary | The one reversible acting verb, if the rung has one (_Add_)        |
-| Row          | Read-only verbs: _Compare_, then the check (_Check user_)          |
-| More         | Scoped exports (they open the Export tab), then verbs with no undo |
-| Under strip  | A check's answer, a `DetailSection` with its own Clear             |
+| Slot         | Holds                                                               |
+| ------------ | ------------------------------------------------------------------- |
+| Row, primary | The one reversible acting verb, if the rung has one (_Add_)         |
+| Row          | Read-only verbs: _Compare_, then the check (_Check user_)           |
+| More         | Scoped exports (they open the Export tab), then verbs with no undo  |
+| Under strip  | A check's answer, a `DetailSection` under the picker row or a Clear |
+
+A second reversible verb follows the primary on the row: the rule rung's _Deactivate rule_ and
+_Activate rule_ each undo the other, so neither goes behind **More**.
 
 ## An entity export opens the Export tab; only an answer downloads
 
@@ -138,8 +147,8 @@ blank, never `0` and never an error message.
 
 ## The open panel says so in words
 
-A panel toggle states its own state in its label (`This group (2)` becomes `Hide this
-group`), because a descriptor carries no `aria-pressed`. An open toggle takes `priority: 'pinned'`, so the control that closes a
+A panel toggle states its own state in its label (closed it names the panel, open it reads
+`Hide …`), because a descriptor carries no `aria-pressed`. An open toggle takes `priority: 'pinned'`, so the control that closes a
 panel is never behind **More** while the panel is open; closed, it is `tier`. A verb that
 pushes a rung (the rules list's **View duplicates**, the Users list's **View refusals and
 lockouts**) is not a toggle: it is `secondary` with `priority: 'flex'`. A rung's filter panel

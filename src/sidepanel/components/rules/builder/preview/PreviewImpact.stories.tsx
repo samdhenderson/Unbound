@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, within } from 'storybook/test';
+import { ONE_HOP_TEXT } from './previewCopy';
 import PreviewImpact from './PreviewImpact';
 import { NavigationProvider } from '../../../../contexts/NavigationContext';
 import { FAKE_GROUP, FAKE_OTHER_GROUP, fakeGroupName, fakeImpact } from './previewFixtures';
@@ -16,16 +17,17 @@ const meta = {
     docs: {
       description: {
         component:
-          'One hop, stated as one hop: the Group Push apps the snapshot holds as assigned each ' +
-          'target group, and the other rules assigning into it, with the snapshot’s age. A ' +
-          'collection whose walk has not finished is withheld, never shown as empty.',
+          'The **On the target groups** card: per target group, its Group Push apps and the ' +
+          'other rules feeding it, with the snapshot’s age on the header. A collection whose ' +
+          'walk has not finished is withheld, never shown as empty. **Read all apps** carries ' +
+          'its cost in the button.',
       },
     },
   },
   decorators: [
     (Story) => (
       <NavigationProvider handlers={navigationHandlers}>
-        <div className="w-[360px]">
+        <div className="w-[360px] max-w-full">
           <Story />
         </div>
       </NavigationProvider>
@@ -41,8 +43,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Apps and another rule on the target group. */
-export const Default: Story = {};
+/**
+ * Apps and another rule on the target group. The other-rules label carries the one-hop limit,
+ * and the snapshot's age says what it dates; both reachable by Tab.
+ */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByRole('button', { name: /^Other feeding rules/ }),
+    ).toHaveAccessibleDescription(ONE_HOP_TEXT);
+    await expect(canvas.getByRole('button', { name: /^Snapshot/ })).toHaveAccessibleDescription(
+      /^The org snapshot behind these rows was taken /,
+    );
+  },
+};
 
 /** The snapshot's walks have not finished: both lists withheld. */
 export const SnapshotIncomplete: Story = {
@@ -86,6 +101,10 @@ export const OffersAllApps: Story = {
     },
     onReadApps: fn(),
   },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', { name: 'Read all apps' });
+    await expect(button).toHaveAccessibleDescription(/^Takes 1 /);
+  },
 };
 
 /** The read is running. */
@@ -125,8 +144,7 @@ export const OffersRetry: Story = {
 
 /**
  * One target group's apps were read and another's were not: the read group lists
- * "Apps assigned this group", the unread one keeps its Group Push row, and the
- * scope sentence still says what that row covers.
+ * "Assigned apps", and the unread one keeps its Group Push row.
  */
 export const OneGroupReadOneUnread: Story = {
   args: {

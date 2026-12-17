@@ -190,7 +190,6 @@ function sectionFor(
   draft: TargetMoveDraft,
 ): PreflightSection {
   const name = draft.group.name;
-  const spoken = name ?? draft.group.id;
   return {
     id,
     heading: rule.name,
@@ -199,7 +198,7 @@ function sectionFor(
         ? { id: draft.group.id, label: name, tone: 'added', badge: 'Added' }
         : { id: draft.group.id, label: name, tone: 'removed', badge: 'Removed' },
     ],
-    note: id === 'destination' ? additionConsequence(spoken) : removalConsequence(spoken),
+    note: id === 'destination' ? additionConsequence() : removalConsequence(),
   };
 }
 

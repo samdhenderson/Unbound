@@ -70,9 +70,11 @@ condition's.**
    is never rewritten to agree with it; `unevaluable` is never rounded to
    `does-not-match`.
 
-5. **The verb is read-only, so it sits in the row; it fetches, so it is never
-   `primary`; and with no tab it is omitted, never disabled.** Its `title` names
-   the cost. Its answer is a `DetailSection` under the strip with its own Clear.
+5. **The check is read-only; it fetches, so it is never `primary`; and with no
+   tab it is omitted, never disabled.** Its cost is named on its button. Its
+   answer is a `DetailSection`. The user rung's, under the strip, carries its
+   own Clear. The rule and group sections hold a picker row and Check, with no
+   Clear.
 
 ## Consequences
 

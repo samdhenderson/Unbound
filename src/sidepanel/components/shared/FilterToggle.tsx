@@ -60,6 +60,8 @@ export interface FilterToggleProps {
    * semantics.
    */
   controls?: string;
+  /** Ref to the button, so a panel it discloses can return focus here on Escape. */
+  buttonRef?: React.Ref<React.ComponentRef<'button'>>;
 }
 
 /**
@@ -81,9 +83,9 @@ const GLYPH: Record<'md' | 'lg', 'sm' | 'md'> = {
 };
 
 /**
- * The filter toggle button. The active wash is driven by `open || activeCount > 0`,
- * so a collapsed panel with filters still applied stays visible as a state, which
- * matters because no word accompanies the glyph.
+ * The filter toggle button. The wash means open and nothing else; a collapsed panel
+ * with filters applied shows as the plain button carrying the count badge, so open
+ * and applied never look the same.
  *
  * @example
  * ```tsx
@@ -101,8 +103,10 @@ const FilterToggle: React.FC<FilterToggleProps> = ({
   label = 'Filters',
   title,
   controls,
+  buttonRef,
 }) => (
   <button
+    ref={buttonRef}
     type="button"
     onClick={onToggle}
     aria-pressed={controls ? undefined : open}
@@ -112,7 +116,7 @@ const FilterToggle: React.FC<FilterToggleProps> = ({
     className={`press relative flex shrink-0 items-center justify-center rounded-md border text-sm font-medium ${
       BOX[size]
     } ${
-      open || activeCount > 0
+      open
         ? 'bg-primary-light border-primary text-primary-text'
         : 'bg-white border-neutral-200 text-neutral-700 hover:border-neutral-400'
     }`}

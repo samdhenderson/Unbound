@@ -14,16 +14,14 @@ import {
 
 describe('removalConsequence', () => {
   it('says members stay while removal keeps them', () => {
-    expect(
-      removalConsequence('Engineering', { ...RULE_TARGET_FACTS, removalKeepsMembers: true }),
-    ).toBe('People this rule added to Engineering stay in Engineering.');
+    expect(removalConsequence({ ...RULE_TARGET_FACTS, removalKeepsMembers: true })).toBe(
+      'People this rule added stay in the group.',
+    );
   });
 
   it('says members are removed while removal does not keep them', () => {
-    expect(
-      removalConsequence('Engineering', { ...RULE_TARGET_FACTS, removalKeepsMembers: false }),
-    ).toBe(
-      'People this rule added to Engineering are removed from Engineering once the rule is active.',
+    expect(removalConsequence({ ...RULE_TARGET_FACTS, removalKeepsMembers: false })).toBe(
+      'People this rule added are removed once the rule is active.',
     );
   });
 });
@@ -40,9 +38,7 @@ describe('retireConsequence', () => {
 });
 
 describe('additionConsequence', () => {
-  it('names the group being added', () => {
-    expect(additionConsequence('Engineering')).toBe(
-      'Everyone this rule matches will be added to Engineering.',
-    );
+  it('states who is added', () => {
+    expect(additionConsequence()).toBe('Everyone this rule matches is added.');
   });
 });

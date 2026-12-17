@@ -1,7 +1,7 @@
 /**
  * @module sidepanel/components/RuleCard
- * @description A single Okta group rule as a list row: name, status, the relations it has
- * to the group you arrived from, and its condition. Pressing it opens the rule's rung.
+ * @description A single Okta group rule as a list row: name, status, what needs attention,
+ * and its condition. Pressing it opens the rule's rung.
  *
  * @remarks
  * - The rule's detail lives in {@link sidepanel/components/rules/RuleDetailView} under a real
@@ -17,10 +17,8 @@
  *   `<button>` covering the row, so Enter, Space, focus and disabled semantics come for free
  *   and the heading and badges stay plain content. The overlay carries its own `:active` state
  *   layer, so the row needs no `.press` of its own.
- * - The row is {@link sidepanel/components/shared/ListRow}, and `affectsCurrentGroup` maps onto
- *   its shared `selected` state. That tint means two things, this rule touches the group you
- *   are looking at or you ticked it, and they are deliberately not split apart by colour: a
- *   ticked row is told apart by its selection mark, which stays drawn while the rule is ticked.
+ * - The row is {@link sidepanel/components/shared/ListRow}; its `selected` tint means one thing,
+ *   that you ticked the rule.
  * - `selected` and `onToggleSelect` follow {@link sidepanel/components/groups/GroupListItem}'s
  *   treatment: the row hands `ListRow` a `selection`, and the shared row draws the mark above
  *   the `StretchedButton` overlay and takes over the whole card as a tick target in the list's
@@ -133,9 +131,7 @@ const RuleCard: React.FC<RuleCardProps> = memo(
     return (
       <ListRow
         elementRef={cardRef}
-        // A rule that touches the group you arrived from, or that the reader has ticked,
-        // reads as the selected one.
-        state={rule.affectsCurrentGroup || selected ? 'selected' : 'default'}
+        state={selected ? 'selected' : 'default'}
         flash={isFlashing}
         selection={{
           checked: selected,
@@ -171,11 +167,6 @@ const RuleCard: React.FC<RuleCardProps> = memo(
             <Badge variant={statusBadge.variant} title={statusBadge.title}>
               {statusBadge.text}
             </Badge>
-            {rule.affectsCurrentGroup && (
-              <Badge variant="primary" solid>
-                Current Group
-              </Badge>
-            )}
             {missingTargets > 0 && (
               <Badge variant="warning">
                 {missingTargets === 1 ? 'Target missing' : `${missingTargets} targets missing`}

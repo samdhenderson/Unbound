@@ -132,7 +132,7 @@ const PickerBody: React.FC<Omit<RuleMovePickerProps, 'group'> & { group: TargetG
       {candidates.length > 0 ? (
         <>
           <p className="text-sm text-neutral-700">
-            Choose the rule {groupName} moves to. It leaves {sourceName}.
+            {groupName} leaves {sourceName}.
           </p>
           <Input
             value={query}

@@ -54,6 +54,12 @@ export interface RuleImpactInput {
 export interface CaptureRuleImpactOptions {
   /** Progress callback: `(current, total, message)` as target groups load. */
   onProgress?: (current: number, total: number, message: string) => void;
+  /**
+   * The caller's own stop: polled before every rules page, before the member walks start
+   * and before each group, so a Cancel stops this read without the shared cancel, which
+   * would stop whatever else the panel is running.
+   */
+  isStopped?: () => boolean;
 }
 
 /** The operations this factory returns. */
@@ -99,7 +105,7 @@ export function createRuleImpactOperations(
    * in Okta, which reads as "another active rule still covers this member" and
    * understates who this rule holds alone.
    */
-  const fetchRawRules = async (): Promise<OktaGroupRule[]> => {
+  const fetchRawRules = async (stopIfAsked: () => void): Promise<OktaGroupRule[]> => {
     if (oktaOrigin) {
       const meta = await orgSnapshotStore.getMeta('rules', oktaOrigin);
       if (meta.complete) {
@@ -117,11 +123,13 @@ export function createRuleImpactOperations(
     }
 
     const rules = await fetchAllPages<OktaGroupRuleResponse>(
-      (url) =>
-        coreApi.makeApiRequest(url, {
+      (url) => {
+        stopIfAsked();
+        return coreApi.makeApiRequest(url, {
           priority: 'low',
           reason: 'List group rules for rule impact preview',
-        }),
+        });
+      },
       `/api/v1/groups/rules?limit=${OKTA_PAGE_SIZE}`,
       {
         // Malformed rows are dropped leniently by parseOktaList, never thrown on.
@@ -182,8 +190,12 @@ export function createRuleImpactOperations(
     rule: RuleImpactInput,
     opts?: CaptureRuleImpactOptions,
   ): Promise<RuleImpactSummary> => {
-    const rawRules = await fetchRawRules();
+    const stopIfAsked = () => {
+      if (opts?.isStopped?.()) throw new OperationCancelledError();
+    };
+    const rawRules = await fetchRawRules(stopIfAsked);
     const impactRules = rawRules.map(toImpactRule);
+    stopIfAsked();
 
     const total = rule.groupIds.length;
     const groupInputs = rule.groupIds.map((groupId, i) => ({
@@ -196,10 +208,12 @@ export function createRuleImpactOperations(
       'Rule impact preview',
       groupInputs,
       async ({ groupId, fallbackName }, _index, planId): Promise<TargetGroupMembers> => {
+        stopIfAsked();
         started += 1;
         opts?.onProgress?.(Math.min(started, total), total, `Loading members for ${fallbackName}…`);
 
         const meta = await fetchGroupMeta(groupId, fallbackName, planId);
+        stopIfAsked();
         // The member walks share this operation's plan rather than opening one
         // each, so a preview across five groups is one row in the bar, not five.
         const members = await getAllGroupMembers(groupId, { planId });
@@ -218,6 +232,7 @@ export function createRuleImpactOperations(
     if (outcome.cancelled) {
       throw new OperationCancelledError();
     }
+    stopIfAsked();
     const rejected = outcome.results.find((r) => r.status === 'rejected');
     if (rejected) {
       throw rejected.error instanceof Error

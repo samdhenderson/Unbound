@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The non-verdict states of a subject load: a spinner while the two requests run, a danger alert naming the leg that failed. Never a verdict — absent is not zero.',
+          'The non-verdict states of a subject load: a quiet placeholder the height of the answer’s first lines while the read runs (the Check button carries the spinner), a danger alert naming the leg that failed. Never a verdict — absent is not zero.',
       },
     },
   },
@@ -26,8 +26,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Two quiet bones hold the answer's place; the read is named to assistive tech only. */
 export const Loading: Story = {
   args: { state: { status: 'loading', userId: '00uFAKEQUAL001' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('status', { name: 'Reading the user and their groups' }),
+    ).toBeInTheDocument();
+  },
 };
 
 export const UserNotFound: Story = {

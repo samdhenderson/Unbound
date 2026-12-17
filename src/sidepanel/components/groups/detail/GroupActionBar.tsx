@@ -6,9 +6,10 @@
  * - *Add* is the `primary`: its object is the group, it opens a modal that writes, and an add
  *   is undone by a remove, so it owes no confirmation. *Compare* stays in the row because it
  *   reads two rosters and writes nothing.
- * - *Why not a member* also stays in the row: a read-only check that fetches one user whole
- *   (two requests) and assesses every feeding rule against them. It names that cost in its
- *   `title`, is never `primary`, and is omitted without a tab.
+ * - *Check user* also stays in the row: a read-only check that opens the user picker and reads
+ *   nothing. The section's own **Check** fetches the user and carries that cost, then assesses
+ *   every feeding rule against them. Its `title` says what gets answered; it is never
+ *   `primary`, and is omitted without a tab.
  * - *Export members* is `tier` under the flat export rule, because it forwards to the Export
  *   tab rather than producing a file in place. It is omitted entirely when
  *   {@link GroupActionBarProps.onExportGroup} is absent, never shipped disabled.
@@ -47,7 +48,7 @@ export interface GroupActionBarProps {
   onCompare: () => void;
   /**
    * Opens the user picker for a "check membership" check. Omitted when no Okta
-   * tab can serve the two requests a subject costs.
+   * tab can serve the reads a subject costs.
    */
   onWhyNotMember?: () => void;
   /**
@@ -217,7 +218,7 @@ const GroupActionBar: React.FC<GroupActionBarProps> = ({
             priority: 'flex',
             onClick: onWhyNotMember,
             title:
-              'Pick a user and see which rules feed this group and whether they qualify them. Reads the user and their groups — two requests, writes nothing.',
+              'Pick a user and check whether this group’s rules would add them. Writes nothing.',
           } satisfies ActionDescriptor,
         ]
       : []),

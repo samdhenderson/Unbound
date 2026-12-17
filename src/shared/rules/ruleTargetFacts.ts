@@ -57,29 +57,24 @@ export const RULE_TARGET_FACTS = {
 export type RuleTargetFacts = { readonly [K in keyof typeof RULE_TARGET_FACTS]: boolean };
 
 /**
- * The consequence line for a group being **removed** from a rule's targets.
+ * The consequence line for a group being **removed** from a rule's targets. It carries no group
+ * name: every surface that shows it already names the group beside it.
  *
- * @param groupName - The group's display name.
  * @param facts - The facts to branch on; defaults to {@link RULE_TARGET_FACTS}.
  * @returns Variant (a) when removal keeps members, variant (b) when it does not.
  */
-export function removalConsequence(
-  groupName: string,
-  facts: RuleTargetFacts = RULE_TARGET_FACTS,
-): string {
+export function removalConsequence(facts: RuleTargetFacts = RULE_TARGET_FACTS): string {
   return facts.removalKeepsMembers
-    ? `People this rule added to ${groupName} stay in ${groupName}.`
-    : `People this rule added to ${groupName} are removed from ${groupName} once the rule is active.`;
+    ? 'People this rule added stay in the group.'
+    : 'People this rule added are removed once the rule is active.';
 }
 
 /**
  * The consequence line for a group being **added** to a rule's targets. One
  * variant: adding a target is not one of the facts above.
- *
- * @param groupName - The group's display name.
  */
-export function additionConsequence(groupName: string): string {
-  return `Everyone this rule matches will be added to ${groupName}.`;
+export function additionConsequence(): string {
+  return 'Everyone this rule matches is added.';
 }
 
 /**

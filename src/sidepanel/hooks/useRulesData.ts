@@ -1,9 +1,9 @@
 /**
  * @module sidepanel/hooks/useRulesData
- * @description Owns the Rules tab's rule list, stats, and load pipeline.
+ * @description Owns the Rules tab's rule list and load pipeline.
  *
  * @remarks
- * - Holds the loaded rules, aggregate stats, API-cost and last-fetch metadata, and the loading
+ * - Holds the loaded rules, last-fetch metadata, and the loading
  *   flag. It exposes `loadRules(force)` plus a `hydrate` the tab uses to restore persisted
  *   state on mount.
  * - Every read goes through the panel's one org-rules source,
@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormattedRule, OktaGroupRule, RuleStats } from '../../shared/types';
+import type { FormattedRule, OktaGroupRule } from '../../shared/types';
 import { useProgress } from '../contexts/ProgressContext';
 import { createLogger } from '../../shared/utils/logger';
 import { useOktaApi } from './useOktaApi';
@@ -24,13 +24,9 @@ import { loadOrgRules, snapshotRulesCurrent, type OrgRulesRead } from './fetchGr
 
 const log = createLogger('RulesTab');
 
-/** The zeroed stats object, the default before anything has loaded. */
-const EMPTY_STATS: RuleStats = { total: 0, active: 0, inactive: 0, conflicts: 0 };
-
 /** State restored from persistence on mount (persisted fields may be null). */
 export interface RulesDataSnapshot {
   rules?: FormattedRule[] | null;
-  stats?: RuleStats | null;
   lastFetchTime?: string | null;
 }
 
@@ -55,9 +51,6 @@ interface UseRulesDataOptions {
 /** Return shape of {@link useRulesData}. */
 interface UseRulesDataReturn {
   rules: FormattedRule[];
-  stats: RuleStats;
-  /** API requests the last load cost, or `null` when it is not known. */
-  apiCost: number | null;
   lastFetchTime: string | null;
   isLoading: boolean;
   /**
@@ -65,7 +58,7 @@ interface UseRulesDataReturn {
    * sync when the snapshot is what answers, otherwise a fresh walk.
    */
   loadRules: (force?: boolean) => Promise<void>;
-  /** Restore persisted rules/stats/last-fetch on mount (no fetch). */
+  /** Restore persisted rules and last-fetch time on mount (no fetch). */
   hydrate: (snapshot: RulesDataSnapshot) => void;
   /**
    * Why the last load failed, as a reason code, or `null`. What the tab renders:
@@ -75,7 +68,7 @@ interface UseRulesDataReturn {
 }
 
 /**
- * Manage the Rules tab's data: the rule list, stats, load-cost metadata, and the
+ * Manage the Rules tab's data: the rule list, last-fetch time, and the
  * `loadRules` pipeline over the panel's one org-rules source.
  */
 export function useRulesData({
@@ -85,8 +78,6 @@ export function useRulesData({
   isActive = true,
 }: UseRulesDataOptions): UseRulesDataReturn {
   const [rules, setRules] = useState<FormattedRule[]>([]);
-  const [stats, setStats] = useState<RuleStats>(EMPTY_STATS);
-  const [apiCost, setApiCost] = useState<number | null>(null);
   const [readFailure, setLoadFailure] = useState<ReadFailure | null>(null);
   // A forced re-walk reports through the snapshot hook, whose reason lands a render later.
   const [syncFailed, setSyncFailed] = useState(false);
@@ -137,18 +128,13 @@ export function useRulesData({
 
   const hydrate = useCallback((persisted: RulesDataSnapshot) => {
     if (persisted.rules) setRules(persisted.rules);
-    if (persisted.stats) setStats(persisted.stats);
     if (persisted.lastFetchTime) setLastFetchTime(persisted.lastFetchTime);
   }, []);
 
   /** Publish one read from the org-rules source. */
-  const adopt = useCallback((read: OrgRulesRead, startedAt: number) => {
+  const adopt = useCallback((read: OrgRulesRead) => {
     setRules(read.rules);
-    setStats(read.stats);
     setLastFetchTime(new Date(read.obtainedAt).toISOString());
-    // A walk this load started is one listing; a snapshot read or a walk another
-    // reader already paid for costs this load nothing.
-    setApiCost(read.source === 'walk' && read.obtainedAt >= startedAt ? 1 : 0);
   }, []);
 
   const loadRules = useCallback(
@@ -162,7 +148,6 @@ export function useRulesData({
       onError('');
       setLoadFailure(null);
       setSyncFailed(false);
-      setApiCost(null);
 
       try {
         // Total is unknown at this point, so the bar is indeterminate.
@@ -184,9 +169,8 @@ export function useRulesData({
           return;
         }
 
-        const startedAt = Date.now();
         const read = await loadOrgRules(makeApiRequest, oktaOrigin, { force });
-        adopt(read, startedAt);
+        adopt(read);
         updateProgress(1, 1, `Loaded ${read.rules.length} rules successfully`);
         log.debug('Loaded rules', { count: read.rules.length, source: read.source });
         // Delay completion so the success message is readable.
@@ -222,10 +206,9 @@ export function useRulesData({
   useEffect(() => {
     if (!isActive || !snapshotAnswers) return;
     let cancelled = false;
-    const startedAt = Date.now();
     loadOrgRules(makeApiRequest, oktaOrigin)
       .then((read) => {
-        if (!cancelled) adopt(read, startedAt);
+        if (!cancelled) adopt(read);
       })
       // Throws: loadOrgRules, the org-rules walk; its message can be Okta's errorSummary. Fixed string only.
       .catch(() => log.error('Rules repaint from the snapshot failed'));
@@ -235,5 +218,5 @@ export function useRulesData({
   }, [isActive, snapshotAnswers, snapshot.records, makeApiRequest, oktaOrigin, adopt]);
 
   const loadFailure = syncFailed ? (snapshot.failure ?? { code: 'unreported' }) : readFailure;
-  return { rules, stats, apiCost, lastFetchTime, isLoading, loadRules, hydrate, loadFailure };
+  return { rules, lastFetchTime, isLoading, loadRules, hydrate, loadFailure };
 }

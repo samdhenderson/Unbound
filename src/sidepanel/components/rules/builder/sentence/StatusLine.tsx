@@ -1,11 +1,11 @@
 /**
  * @module sidepanel/components/rules/builder/sentence/StatusLine
- * @description The sentence editor's status line, at its foot. It says what the last
+ * @description The sentence editor's status line, for assistive tech. It says what the last
  * edit did, such as "Moved “title is VP” up.".
  *
  * @remarks
- * - A polite live region, so a screen reader announces each edit.
- * - A long line ends in an ellipsis, and its whole text is in the title.
+ * - A polite live region, so a screen reader announces each edit. Visually hidden: the edit
+ *   itself is what a sighted reader sees.
  * - Empty until an edit lands. A refused edit is said under its row instead.
  *
  * @see docs/rule-builder.md
@@ -20,12 +20,7 @@ interface StatusLineProps {
 
 /** Renders the last edit's status sentence. */
 const StatusLine: React.FC<StatusLineProps> = ({ text }) => (
-  <p
-    role="status"
-    aria-live="polite"
-    title={text ?? undefined}
-    className="min-h-4 truncate text-xs text-neutral-600"
-  >
+  <p role="status" aria-live="polite" className="sr-only">
     {text}
   </p>
 );

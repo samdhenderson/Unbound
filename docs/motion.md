@@ -302,7 +302,7 @@ A rule card loads collapsed, and a collapsed row is a fixed-height header, so ch
 state the row is in while loading before choosing a spinner.
 
 **Match `size` to the row's own padding** or the layout still jumps: `lg` for
-`AppListItem` / `RuleCard` / `PolicyCard` / `StatCard`, `md` for `MemberRow`, `sm` for
+`AppListItem` / `RuleCard` / `PolicyCard`, `md` for `MemberRow`, `sm` for
 the compact `GroupListItem`. **Match the element count too.** `row` draws four elements,
 so single-line rows want a single-line placeholder at any `size`. One hidden
 `role="status"` node carries the announced label, and the visual part is `aria-hidden`.

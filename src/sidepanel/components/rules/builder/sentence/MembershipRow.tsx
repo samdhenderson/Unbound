@@ -104,6 +104,7 @@ const MembershipRow: React.FC<MembershipRowProps> = ({ placed }) => {
       {(item.by === 'ids' || control.panel?.kind === 'groups') && searchGroups && (
         <TextLink
           size="sm"
+          className="relative after:absolute after:inset-x-0 after:-inset-y-1"
           onClick={openGroups}
           hasPopup="dialog"
           expanded={control.panel?.kind === 'groups'}

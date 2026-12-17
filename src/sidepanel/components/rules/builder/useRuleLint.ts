@@ -31,6 +31,7 @@ import {
   type HeldPopulation,
   type LintContext,
 } from '../../../../shared/rules/builder/lint';
+import { LINT_PLACEMENT } from './lintPlacement';
 import type { FormattedRule } from '../../../../shared/types';
 import type { OktaUserProfileSchema } from '../../../../shared/schemas/okta';
 import { useOrgSnapshot } from '../../../cache/useOrgSnapshot';
@@ -39,12 +40,6 @@ import type { RawOktaGroup } from '../../groups/groupSummary';
 
 /** How long the text must be still before it is linted. */
 const LINT_DEBOUNCE_MS = 250;
-
-/**
- * Codes the list does not show. An empty editor is a starting state, not a
- * fault (the footer already says `Empty`), so it gets no row.
- */
-const UNLISTED_CODES: ReadonlySet<Finding['code']> = new Set(['empty']);
 
 /** Options for {@link useRuleLintContext}. */
 export interface UseRuleLintContextOptions {
@@ -123,6 +118,11 @@ export interface LintEditor {
 export interface RuleLint {
   /** The findings the list shows, for the text as last linted. */
   findings: readonly Finding[];
+  /**
+   * The fix of a finding the list does not show, for the field's own error: the parse error's
+   * `==` (`double-equals`). `null` when there is none.
+   */
+  fieldFix: Finding | null;
   /** Whether the findings' spans and fixes point into the editor's current text. */
   current: boolean;
   /** The text the findings were computed from. */
@@ -162,9 +162,15 @@ function caretAfterPatches(patches: readonly TextPatch[]): number {
 export function useRuleLint(source: string, ctx: LintContext, editor: LintEditor): RuleLint {
   const lintedSource = useDebouncedValue(source, LINT_DEBOUNCE_MS);
   const doc = useMemo(() => createDoc(lintedSource), [lintedSource]);
+  const all = useMemo(() => lint(doc, ctx), [doc, ctx]);
   const findings = useMemo(
-    () => lint(doc, ctx).filter((finding) => !UNLISTED_CODES.has(finding.code)),
-    [doc, ctx],
+    () => all.filter((finding) => LINT_PLACEMENT[finding.code] !== 'unlisted'),
+    [all],
+  );
+  // An unlisted finding's fix (the parse error's `==`) belongs beside the field's error.
+  const fieldFix = useMemo(
+    () => all.find((finding) => LINT_PLACEMENT[finding.code] === 'unlisted' && finding.fix) ?? null,
+    [all],
   );
   const current = lintedSource === source;
   const { selectRange, edit } = editor;
@@ -185,5 +191,5 @@ export function useRuleLint(source: string, ctx: LintContext, editor: LintEditor
     [current, source, edit],
   );
 
-  return { findings, current, lintedSource, locate, applyFix };
+  return { findings, fieldFix, current, lintedSource, locate, applyFix };
 }

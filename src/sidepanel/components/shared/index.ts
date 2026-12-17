@@ -27,10 +27,13 @@ export { default as Modal, type GuardClose } from './Modal';
 export { default as Input } from './Input';
 export { default as Checkbox } from './Checkbox';
 export { default as Select } from './Select';
+export { default as PickerField } from './PickerField';
+export { default as Switch } from './Switch';
 export { default as Textarea } from './Textarea';
 export { default as PageHeader } from './PageHeader';
 export { default as Tabs } from './Tabs';
 export { default as Tooltip } from './Tooltip';
+export { default as ReasonMark } from './ReasonMark';
 export { default as CollapsibleSection } from './CollapsibleSection';
 export { default as DetailSection } from './DetailSection';
 export { default as InsightCard } from './InsightCard';
@@ -90,6 +93,9 @@ export type { IconButtonVariant, IconButtonSize } from './IconButton';
 export type { TextLinkTone, TextLinkSize, TextLinkWeight } from './TextLink';
 export type { WashButtonProps } from './WashButton';
 export type { InputSize, InputComboboxProps } from './Input';
+export type { PickerFieldProps, PickerFieldSize } from './PickerField';
+export type { SwitchProps } from './Switch';
+export type { ReasonMarkProps, ReasonMarkTone } from './ReasonMark';
 export type { SpinnerSize } from './LoadingSpinner';
 export type { SkeletonVariant, SkeletonSize } from './Skeleton';
 export type {
@@ -137,6 +143,7 @@ export type { ClauseLedgerClauseProps } from './ClauseLedgerClause';
 export type { GroupReferenceChipProps } from './GroupReferenceChip';
 export type { RawExpressionWellProps } from './RawExpressionWell';
 export type { SelectionSummaryButtonProps } from './SelectionSummaryButton';
+export type { ChipState } from './SelectionChips';
 export type { KeyMarkProps } from './KeyMark';
 export type {
   BrandMarkProps,

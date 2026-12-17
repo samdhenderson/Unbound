@@ -177,7 +177,7 @@ export const RuleBroken: Story = {
       ],
       notice: {
         tone: 'danger',
-        text: 'Okta marks this rule invalid and can no longer evaluate it. It can only be deleted.',
+        text: 'Okta can no longer evaluate this rule.',
       },
     },
   },
@@ -185,7 +185,7 @@ export const RuleBroken: Story = {
     await expectWhole(canvasElement, [
       'Broken',
       'attributes read',
-      'Okta marks this rule invalid and can no longer evaluate it. It can only be deleted.',
+      'Okta can no longer evaluate this rule.',
     ]);
   },
 };

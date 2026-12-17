@@ -104,11 +104,7 @@ const GroupDetailViewOverlays: React.FC<GroupDetailViewOverlaysProps> = ({
       {/* The bulk deprovisioned cleanup's run surface — the same write flow. */}
       <VerbRunner run={removeDeprovisioned.run} basket={EMPTY_BASKET} />
 
-      <UserPickerModal
-        picker={userCheck.picker}
-        title="Check user"
-        hint="Reads the user and their groups — two requests, writes nothing."
-      />
+      <UserPickerModal picker={userCheck.picker} title="Check user" />
     </>
   );
 };

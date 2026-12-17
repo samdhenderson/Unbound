@@ -8,7 +8,7 @@ import React from 'react';
 import { Marker } from '../../shell/Callout';
 import Assemble from '../../show/Assemble';
 import RuleCard from '../../../sidepanel/components/RuleCard';
-import RuleImpactModal from '../../../sidepanel/components/RuleImpactModal';
+import RuleTargetsImpact from '../../../sidepanel/components/rules/RuleTargetsImpact';
 import { ClauseLedger, DetailSection, FilterPill } from '../../../sidepanel/components/shared';
 import type { OktaGroupRule, OktaUser } from '../../../shared/types';
 import type { RuleGroupContext } from '../../../shared/ruleEvaluator';
@@ -16,7 +16,8 @@ import {
   engineeringRule,
   githubRule,
   groupContextOf,
-  impactSummary,
+  impactQuote,
+  impactView,
   listRows,
   nameGroup,
   noop,
@@ -115,16 +116,15 @@ export const PersonPicker: React.FC<{ person: PersonKey; onPick: (key: PersonKey
 /** The person each beat checks the rule against. Beat 1 is Tomas, beat 2 on is Amara. */
 const personOnBeat = (beat: number): PersonKey => (beat >= 2 ? 'amara' : 'tomas');
 
-/** The preview's pieces: the two stat cards, then the eyebrow and each target row. */
-const PREVIEW_PIECES =
-  '[role="dialog"] .grid > *, [role="dialog"] [class*="space-y-(--sp-rung)"] > *';
+/** The card's pieces: each target row, then the foot with its count. */
+const IMPACT_PIECES = '[data-impact-card] li, [data-impact-foot]';
 
 /**
  * The stage for every beat. Beat 0 is the list, its rows landing one at a
  * time on the canvas. From beat 1 the frame is the rule's detail: the person
  * switch and both ledgers, keyed on the person so a flip mounts them afresh and
- * they rise in with the new verdict. Beat 3 opens Deactivate's finished preview,
- * and its pieces cascade in over the ledgers.
+ * they rise in with the new verdict. Beat 3 lands the rule's impact card, read,
+ * its target rows cascading in under the ledgers.
  */
 export const ShowStage: React.FC<{ beat: number }> = ({ beat }) => {
   const person = personOnBeat(beat);
@@ -162,18 +162,19 @@ export const ShowStage: React.FC<{ beat: number }> = ({ beat }) => {
         </>
       )}
       {beat >= 3 ? (
-        <Assemble selector={PREVIEW_PIECES}>
-          <RuleImpactModal
-            isOpen
-            ruleName={engineeringRule.name}
-            mode="deactivate"
-            status="done"
-            summary={impactSummary}
-            failure={null}
-            progress={null}
-            onClose={noop}
-            onConfirmDeactivate={noop}
-          />
+        <Assemble selector={IMPACT_PIECES}>
+          <div data-impact-card>
+            <DetailSection title="Then add to groups">
+              <RuleTargetsImpact
+                groupIds={engineeringRule.groupIds}
+                resolveGroupName={nameGroup}
+                view={impactView}
+                quote={impactQuote}
+                onRead={noop}
+                onCancel={noop}
+              />
+            </DetailSection>
+          </div>
         </Assemble>
       ) : null}
     </div>

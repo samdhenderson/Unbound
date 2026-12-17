@@ -4,6 +4,13 @@ import UsersChapter from './users';
 import { CHAPTER_PARAMETERS, awaitShow, readerCanvas, withGuideShell } from './chapterStory';
 
 /** The Users chapter, in the shell, rail on Users. */
+/** The Check Rules scene alone: other scenes in the chapter draw clause ledgers too. */
+function checkRulesScene(canvas: ReturnType<typeof readerCanvas>) {
+  const scene = canvas.getByRole('heading', { level: 3, name: 'Check Rules' }).closest('section');
+  if (!scene) throw new Error('no Check Rules scene');
+  return within(scene);
+}
+
 const meta = {
   title: 'Components/User guide/Chapters/Users',
   component: UsersChapter,
@@ -125,8 +132,9 @@ async function draftSales(canvas: ReturnType<typeof readerCanvas>): Promise<void
 export const ForwardScenes: Story = {
   play: async ({ canvasElement }) => {
     const canvas = readerCanvas(canvasElement);
-    await expect(canvas.getByText('Qualifies')).toBeInTheDocument();
-    await expect(canvas.getByText('Does not match')).toBeInTheDocument();
+    const scene = checkRulesScene(canvas);
+    await expect(scene.getByText('Rule matches this user')).toBeInTheDocument();
+    await expect(scene.getByText('Rule does not match')).toBeInTheDocument();
     await expect(
       canvas.getByRole('heading', { level: 3, name: 'Check Rules' }),
     ).toBeInTheDocument();
@@ -196,7 +204,8 @@ export const LinkedHover: Story = {
     // Legend to frame: hover the first sentence, the first card goes hot.
     const firstRow = canvas.getByText(/every clause holds against her profile/).closest('span')!;
     await userEvent.hover(firstRow);
-    const firstCard = canvas.getByText('Qualifies').closest('[data-hot]')!;
+    const scene = checkRulesScene(canvas);
+    const firstCard = scene.getByText('Rule matches this user').closest('[data-hot]')!;
     await expect(firstCard).toHaveAttribute('data-hot', 'true');
     await userEvent.unhover(firstRow);
     await expect(firstCard).toHaveAttribute('data-hot', 'false');
@@ -210,12 +219,12 @@ export const LinkedHover: Story = {
     const [clear] = canvas.getAllByRole('button', { name: 'Clear' });
     await userEvent.click(clear);
     await expect(canvas.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
-    await expect(canvas.getByText('Qualifies').closest('.disclose')).toHaveAttribute(
+    await expect(scene.getByText('Rule matches this user').closest('.disclose')).toHaveAttribute(
       'data-open',
       'false',
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Check again' }));
-    await expect(canvas.getByText('Qualifies').closest('.disclose')).toHaveAttribute(
+    await expect(scene.getByText('Rule matches this user').closest('.disclose')).toHaveAttribute(
       'data-open',
       'true',
     );

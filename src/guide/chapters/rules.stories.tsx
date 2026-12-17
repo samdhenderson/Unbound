@@ -19,9 +19,9 @@ export const Default: Story = {};
 
 /**
  * The show, with motion on: three rows land, the condition is read against
- * Tomas, the person flips to Amara, then Deactivate's finished preview cascades
+ * Tomas, the person flips to Amara, then the rule's read impact card cascades
  * in. The play waits for the still and asserts what it holds: the last caption,
- * the open preview, its headline figure, and Amara still pressed.
+ * the card, its headline figure, a row per target group, and Amara still pressed.
  */
 export const Show: Story = {
   parameters: { ...CHAPTER_PARAMETERS, motion: 'on' },
@@ -29,9 +29,10 @@ export const Show: Story = {
     await awaitShow(canvasElement);
     const show = within(canvasElement.querySelector<HTMLElement>('.guide-show') as HTMLElement);
     await expect(show.getByText(/held only by this rule\.$/)).toBeInTheDocument();
-    const dialog = show.getByRole('dialog', { name: 'Deactivate rule?' });
-    await expect(within(dialog).getByText('held only by this rule')).toBeInTheDocument();
-    await expect(within(dialog).getAllByText(/only via this rule$/)[0]).toBeInTheDocument();
+    await expect(show.getByText('Held only by this rule')).toBeInTheDocument();
+    await expect(show.getByText(/^of \d+ members$/)).toBeInTheDocument();
+    const targets = show.getByRole('list', { name: 'Target groups' });
+    await expect(within(targets).getAllByRole('listitem')[0]).toBeInTheDocument();
     await expect(show.getByRole('button', { name: 'Amara' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -62,9 +63,9 @@ export const Choreography: Story = {
 export const RawExpressionShown: Story = {
   play: async ({ canvasElement }) => {
     const canvas = readerCanvas(canvasElement);
-    const [toggle] = await canvas.findAllByRole('button', { name: 'Raw expression' });
+    const [toggle] = await canvas.findAllByRole('switch', { name: 'Raw expression' });
     await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
   },
 };
 
@@ -117,35 +118,32 @@ export const LegendLinked: Story = {
 };
 
 /**
- * The row verb: Preview impact writes nothing, so it opens the read-only
- * preview whose footer offers Close and no Deactivate.
+ * The impact read lives on the targets card, not behind a strip verb: it is
+ * already read, so its button offers Refresh, and nothing opens a dialog.
  */
-export const PreviewOpened: Story = {
+export const ImpactCardRead: Story = {
   play: async ({ canvasElement }) => {
     const canvas = readerCanvas(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'Preview impact' }));
-    const dialog = await canvas.findByRole('dialog', { name: 'Rule impact preview' });
-    await expect(within(dialog).getByText('held only by this rule')).toBeVisible();
-    await expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect(canvas.getByText('Held only by this rule')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Preview impact' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
   },
 };
 
 /**
- * The tier verb: Deactivate lives behind More on the rule's own strip, and the
- * dialog it opens is the confirm. Cancel closes it without writing.
+ * The lifecycle verb: Deactivate sits on the rule's own strip, and the dialog it
+ * opens is the confirm. Cancel closes it without writing.
  */
 export const ImpactOpened: Story = {
   play: async ({ canvasElement }) => {
     const canvas = readerCanvas(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'More' }));
     await userEvent.click(await canvas.findByRole('button', { name: 'Deactivate rule' }));
-    const dialog = await canvas.findByRole('dialog', { name: 'Deactivate rule?' });
+    const dialog = await canvas.findByRole('dialog', { name: /^Deactivate / });
     await expect(dialog).toBeVisible();
-    await expect(within(dialog).getByText('held only by this rule')).toBeVisible();
+    await expect(within(dialog).getByText('Held only by this rule')).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await expect(
-      canvas.queryByRole('dialog', { name: 'Deactivate rule?' }),
-    ).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('dialog', { name: /^Deactivate / })).not.toBeInTheDocument();
   },
 };
 

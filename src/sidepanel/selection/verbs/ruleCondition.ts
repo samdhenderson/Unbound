@@ -357,7 +357,7 @@ export function editRuleConditionVerb(
 
       const turnsOn = !plan.steps.includes('pause') && plan.steps.includes('resume');
       const lines = [
-        ...(plan.expressionChanged ? ['The rule’s condition is replaced with the one shown.'] : []),
+        ...(plan.expressionChanged ? ['The condition is replaced.'] : []),
         ...(plan.renamed ? [`The rule is renamed from ${raw.name} to ${plan.name}.`] : []),
         ...changeLines(now.groupIds, plan.groupIds, names),
         ...admin.lines,

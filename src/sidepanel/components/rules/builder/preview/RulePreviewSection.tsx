@@ -1,28 +1,28 @@
 /**
  * @module sidepanel/components/rules/builder/preview/RulePreviewSection
- * @description The builder rung's "Who this catches" section: the preview of the condition
- * in the editor, read from Okta and decided by the rule evaluator, before anything is
- * written.
+ * @description The builder rung's preview of the condition in the editor ("Who this catches"
+ * and "On the target groups"): read from Okta and decided by the rule evaluator, before
+ * anything is written.
  *
  * @remarks
  * - A container: {@link useBuilderPreview} owns the preview and the group scope,
  *   {@link usePreviewImpact} reads the one-hop impact off the org snapshot, and
- *   {@link usePinnedUserCheck} holds the user open in the Okta tab.
+ *   {@link usePinnedUserCheck} holds the test user (the one open in the Okta tab by default).
  * - The render is {@link RulePreviewBody}'s, which the stories exercise state by state.
  *
  * @see docs/rule-builder.md
  */
 import React, { useEffect, useMemo } from 'react';
 import { useOktaApi } from '../../../../hooks/useOktaApi';
-import { DetailSection, type GroupNameResolver } from '../../../shared';
+import type { GroupNameResolver } from '../../../shared';
 import type { FormattedRule, UserInfo } from '../../../../../shared/types';
 import { useBuilderPreview } from './useBuilderPreview';
 import { usePreviewImpact } from './usePreviewImpact';
 import { withAssignedApps } from './impactModel';
 import { usePreviewAppsRead } from './usePreviewAppsRead';
 import { usePinnedUserCheck } from './usePinnedUserCheck';
-import { SECTION_DESCRIPTION } from './previewCopy';
 import RulePreviewBody from './RulePreviewBody';
+import UserPickerModal from '../../../qualification/UserPickerModal';
 import type { PreviewSummary } from '../../../../selection/verbs/ruleConditionOutcome';
 import type { HeldPopulation } from '../../../../../shared/rules/builder/lint';
 import type { GroupHit } from '../../RuleTargetPicker';
@@ -100,10 +100,10 @@ const RulePreviewSection: React.FC<RulePreviewSectionProps> = ({
     () => withAssignedApps(snapshotImpact, appsRead.read),
     [snapshotImpact, appsRead.read],
   );
-  const pinned = usePinnedUserCheck({ pageUser, targetTabId, source, rule });
+  const pinned = usePinnedUserCheck({ pageUser, targetTabId, source, rule, isActive });
 
   return (
-    <DetailSection title="Who this catches" description={SECTION_DESCRIPTION}>
+    <>
       <RulePreviewBody
         view={preview.view}
         impact={impact}
@@ -116,10 +116,13 @@ const RulePreviewSection: React.FC<RulePreviewSectionProps> = ({
         onWalkScope={preview.walkScope}
         onClearScope={preview.clearScope}
         onCancel={preview.cancel}
+        onChoosePinned={pinned.picker.open}
         onCheckPinned={pinned.check}
+        onRetryPinned={pinned.retry}
         resolveGroupName={resolveGroupName}
       />
-    </DetailSection>
+      <UserPickerModal picker={pinned.picker} title="Test against" />
+    </>
   );
 };
 

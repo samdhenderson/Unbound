@@ -18,7 +18,6 @@ const baseRule: FormattedRule = {
   userAttributes: ['department'],
   created: '2024-01-15T09:00:00.000Z',
   lastUpdated: '2026-06-01T14:30:00.000Z',
-  affectsCurrentGroup: false,
 };
 
 /** One group rule as a list row, with a way into its detail rung. */
@@ -103,11 +102,6 @@ export const Broken: Story = {
     await expect(canvas.getByText('Broken')).toBeInTheDocument();
     await expect(canvas.queryByText('Inactive')).not.toBeInTheDocument();
   },
-};
-
-/** Assigns into the group you arrived from — takes `ListRow`'s shared `selected` state. */
-export const AffectsCurrentGroup: Story = {
-  args: { rule: { ...baseRule, affectsCurrentGroup: true } },
 };
 
 /** A detected conflict is counted on the row; the detail is on the rule's rung. */

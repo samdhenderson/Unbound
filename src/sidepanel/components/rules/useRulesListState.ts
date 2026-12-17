@@ -5,15 +5,17 @@
  * arrival.
  *
  * @remarks
- * - Also derives the list the rung renders: each rule's current-group relation is
- *   re-stamped from its own target `groupIds`, then search, the two axes and the sort apply
- *   in that order.
+ * - Also derives the list the rung renders (search, then the two axes, then the sort) and
+ *   the count on each filter pill.
  */
-import { useEffect, useMemo, useState } from 'react';
-import type { FormattedRule, RuleStats } from '../../../shared/types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormattedRule } from '../../../shared/types';
 import {
   restoreRuleFilters,
+  ruleFilterCounts,
+  ruleMatchesShow,
   ruleMatchesStatus,
+  type RuleFilterCounts,
   type RuleShowFilter,
   type RuleStatusFilter,
 } from './ruleListFilters';
@@ -26,27 +28,14 @@ import { createLogger } from '../../../shared/utils/logger';
 
 const log = createLogger('RulesTab');
 
-/**
- * Does this rule assign users into the given group? Derived from the rule's own
- * target `groupIds` rather than its `affectsCurrentGroup` flag: the org-wide
- * rules payload is formatted without a current group, and persisted TabState
- * freezes whatever flag was current when it was written.
- */
-const targetsGroup = (rule: FormattedRule, groupId?: string): boolean =>
-  groupId ? rule.groupIds.includes(groupId) : false;
-
 /** Options for {@link useRulesListState}. */
 interface UseRulesListStateOptions {
   /** Every loaded rule. */
   rules: FormattedRule[];
-  /** The loaded rules' counts, persisted alongside them. */
-  stats: RuleStats;
   /** When the loaded rules were fetched, persisted alongside them. */
   lastFetchTime: string | null;
   /** Restore a persisted rules payload into the data hook. */
   hydrate: (snapshot: RulesDataSnapshot) => void;
-  /** Id of the currently detected group; scopes the "Current Group" chip. */
-  currentGroupId?: string;
   /** Whether the tab is on screen; every arrival records a visit. */
   isActive: boolean;
 }
@@ -74,8 +63,14 @@ export interface RulesListState {
    * auto-load doesn't race a fetch ahead of the hydrate.
    */
   restoreAttempted: boolean;
-  /** The list the rung renders: scoped, searched, filtered and sorted. */
+  /** The list the rung renders: searched, filtered and sorted. */
   filteredRules: FormattedRule[];
+  /** The count on each filter pill, or `null` while no rules are loaded. */
+  filterCounts: RuleFilterCounts | null;
+  /** Reset the two filter axes. The search and the sort stay. */
+  clearFilters: () => void;
+  /** Reset the search and the two filter axes. The sort stays. */
+  clearSearchAndFilters: () => void;
 }
 
 /**
@@ -85,10 +80,8 @@ export interface RulesListState {
  */
 export function useRulesListState({
   rules,
-  stats,
   lastFetchTime,
   hydrate,
-  currentGroupId,
   isActive,
 }: UseRulesListStateOptions): RulesListState {
   const [searchQuery, setSearchQuery] = useState('');
@@ -109,7 +102,6 @@ export function useRulesListState({
           log.debug('Loaded persisted state from TabStateManager');
           hydrate({
             rules: savedState.cachedRules,
-            stats: savedState.cachedStats,
             lastFetchTime: savedState.lastFetchTime,
           });
           if (savedState.searchQuery) setSearchQuery(savedState.searchQuery);
@@ -142,7 +134,6 @@ export function useRulesListState({
       // Throws: a TabStateManager write (chrome.storage.session); no Okta text. Fixed string only.
       saveRulesTabState({
         cachedRules: rules,
-        cachedStats: stats,
         lastFetchTime,
         searchQuery,
         statusFilter,
@@ -150,38 +141,36 @@ export function useRulesListState({
         sortMode,
       }).catch(() => log.error('Failed to persist state'));
     }
-  }, [rules, stats, lastFetchTime, searchQuery, statusFilter, showFilter, sortMode]);
+  }, [rules, lastFetchTime, searchQuery, statusFilter, showFilter, sortMode]);
 
-  // Re-derive each rule's current-group relation before anything reads it: this tab is
-  // the only place that knows the detected group, so it stamps the truth onto the rules
-  // it hands down rather than trusting a flag baked at cache-write time.
-  const scopedRules = useMemo(
+  const searchedRules = useMemo(() => filterRules(rules, searchQuery), [rules, searchQuery]);
+
+  // Both axes combine, then the chosen sort order (which can pair up similar rules so
+  // near-duplicates sit next to each other for review).
+  const filteredRules = useMemo(
     () =>
-      rules.map((r) => {
-        const affectsCurrentGroup = targetsGroup(r, currentGroupId);
-        return Boolean(r.affectsCurrentGroup) === affectsCurrentGroup
-          ? r
-          : { ...r, affectsCurrentGroup };
-      }),
-    [rules, currentGroupId],
+      sortRules(
+        searchedRules.filter(
+          (r) => ruleMatchesStatus(r, statusFilter) && ruleMatchesShow(r, showFilter),
+        ),
+        sortMode,
+      ),
+    [searchedRules, statusFilter, showFilter, sortMode],
   );
 
-  // Apply search, then both axes — they combine — then the chosen sort order (which
-  // can pair up similar rules so near-duplicates sit next to each other for review).
-  const filteredRules = useMemo(() => {
-    let result = filterRules(scopedRules, searchQuery).filter((r) =>
-      ruleMatchesStatus(r, statusFilter),
-    );
-    switch (showFilter) {
-      case 'conflicts':
-        result = result.filter((r) => r.conflicts && r.conflicts.length > 0);
-        break;
-      case 'current-group':
-        result = result.filter((r) => targetsGroup(r, currentGroupId));
-        break;
-    }
-    return sortRules(result, sortMode);
-  }, [scopedRules, searchQuery, statusFilter, showFilter, sortMode, currentGroupId]);
+  const filterCounts = useMemo(
+    () => (rules.length > 0 ? ruleFilterCounts(searchedRules, statusFilter, showFilter) : null),
+    [rules.length, searchedRules, statusFilter, showFilter],
+  );
+
+  const clearFilters = useCallback(() => {
+    setStatusFilter('all');
+    setShowFilter('all');
+  }, []);
+  const clearSearchAndFilters = useCallback(() => {
+    setSearchQuery('');
+    clearFilters();
+  }, [clearFilters]);
 
   return {
     searchQuery,
@@ -194,5 +183,8 @@ export function useRulesListState({
     setSortMode,
     restoreAttempted,
     filteredRules,
+    filterCounts,
+    clearFilters,
+    clearSearchAndFilters,
   };
 }

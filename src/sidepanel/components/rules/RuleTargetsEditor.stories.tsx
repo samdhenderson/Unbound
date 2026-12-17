@@ -119,9 +119,7 @@ export const EditingNothingStaged: Story = {
   args: { seed: { editMode: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByText('Nothing changed. These groups match what Okta has.'),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText('Nothing changed.')).toBeInTheDocument();
     await expect(canvas.queryByRole('button', { name: 'Review change' })).not.toBeInTheDocument();
   },
 };
@@ -140,9 +138,7 @@ export const StagedDiff: Story = {
     await expect(canvas.getByText('Added')).toBeInTheDocument();
     await expect(canvas.getByText('Removed')).toBeInTheDocument();
     await expect(
-      canvas.getByText(
-        'People this rule added to Contractors are removed from Contractors once the rule is active.',
-      ),
+      canvas.getByText('People this rule added are removed once the rule is active.'),
     ).toBeInTheDocument();
     await expect(
       canvas.getByText('Groups after this change: 2 · 1 added, 1 removed'),
@@ -207,9 +203,7 @@ export const PickAGroup: Story = {
     await userEvent.type(canvas.getByPlaceholderText('Search groups by name…'), 'eng');
     await userEvent.click(await canvas.findByText('Engineering Managers'));
     await expect(canvas.getByText('Added')).toBeInTheDocument();
-    await expect(
-      canvas.getByText('Everyone this rule matches will be added to Engineering Managers.'),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText('Everyone this rule matches is added.')).toBeInTheDocument();
   },
 };
 

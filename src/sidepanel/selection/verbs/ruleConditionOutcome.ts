@@ -85,9 +85,8 @@ export interface DescribedConditionRun {
 /** Why a plan refuses, keyed by its code, worded for a whole-rule edit. */
 export const CONDITION_BLOCK_SENTENCE: Record<BlockReason, string> = {
   ...BLOCK_SENTENCE,
-  broken:
-    'This rule is Broken. Okta accepts only a delete for a Broken rule, so this edit was not sent.',
-  unchanged: 'Nothing changed. The name, target groups and condition match what Okta has.',
+  broken: 'This rule is Broken. Okta can no longer evaluate it, so this edit was not sent.',
+  unchanged: 'Nothing changed.',
 };
 
 /** The pause sentence, shown in a confirm whose plan pauses the rule. */

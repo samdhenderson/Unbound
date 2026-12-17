@@ -165,7 +165,6 @@ function seedRulesCache(rawRules: OktaGroupRule[], ageMs = 0) {
     [RULES_CACHE_KEY]: {
       rules: [],
       rawRules,
-      stats: { total: rawRules.length, active: rawRules.length, inactive: 0, conflicts: 0 },
       conflicts: [],
       timestamp: Date.now() - ageMs,
       ttl: 5 * 60 * 1000,
@@ -443,5 +442,55 @@ describe('hostile ids reach the transport as one encoded segment', () => {
       '/api/v1/groups/rules?limit=200',
       '/api/v1/groups/x%2Flifecycle%2Fdeactivate',
     ]);
+  });
+});
+
+/**
+ * The card's Cancel stops this read through `isStopped`, never the shared cancel, so it must
+ * hold before `runOperation` (which resets the shared token) as well as inside it.
+ */
+describe("the caller's own stop", () => {
+  it('stops before the member walks when Cancel lands during the rules listing', async () => {
+    let stopped = false;
+    const makeApiRequest = vi.fn(async (): Promise<RequestResult> => {
+      stopped = true;
+      return { success: true, data: [], headers: {} };
+    });
+    const runOperation = vi.fn() as unknown as CoreApi['runOperation'];
+    const core = makeCore({ makeApiRequest, runOperation });
+    const getAllGroupMembers = vi.fn();
+    const { captureRuleImpact } = createRuleImpactOperations(core, getAllGroupMembers);
+
+    await expect(
+      captureRuleImpact(
+        { id: '0prFAKE1', name: 'Rule One', groupIds: ['00gFAKE1'] },
+        { isStopped: () => stopped },
+      ),
+    ).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(runOperation).not.toHaveBeenCalled();
+    expect(getAllGroupMembers).not.toHaveBeenCalled();
+  });
+
+  it('walks no further group once stopped', async () => {
+    let stopped = false;
+    const makeApiRequest = vi.fn(async (): Promise<RequestResult> => ({
+      success: true,
+      data: [],
+      headers: {},
+    }));
+    const getAllGroupMembers = vi.fn(async () => {
+      stopped = true;
+      return [member];
+    });
+    const core = makeCore({ makeApiRequest });
+    const { captureRuleImpact } = createRuleImpactOperations(core, getAllGroupMembers);
+
+    await expect(
+      captureRuleImpact(
+        { id: '0prFAKE1', name: 'Rule One', groupIds: ['00gFAKE1', '00gFAKE2'] },
+        { isStopped: () => stopped },
+      ),
+    ).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(getAllGroupMembers).toHaveBeenCalledTimes(1);
   });
 });

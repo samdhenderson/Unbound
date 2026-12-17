@@ -14,8 +14,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
    component. Use `Button`/`IconButton`/`FilterPill`/`SortPill`, `Input`, `Select`, `Textarea` or
    `Checkbox`. If a shape is missing, add a variant to the shared component instead of inlining bespoke
    classes. The only raw controls are the [documented exceptions](#documented-raw-control-exceptions).
-2. **Import from the barrel** `components/shared` (its `index.ts`, the one import point), not deep paths. Seven shared components are not in it
-   and are imported from their own files: `Icon`, `StatCard`, `ClausePhrase`, `ActionBarAction`,
+2. **Import from the barrel** `components/shared` (its `index.ts`, the one import point), not deep paths. Six shared components are not in it
+   and are imported from their own files: `Icon`, `ClausePhrase`, `ActionBarAction`,
    `ActionBarSelection`, `MenuItemRow` and `PopoverOptionRow` (the last four belong to `ActionBar`,
    `Menu` and `Popover`).
 3. **No raw hex and no ad-hoc spacing.** See [design-system.md](./design-system.md).
@@ -36,6 +36,16 @@ string (`Button.tsx` is the model).
   Tailwind classes only.
 - `Input` and `Select` share one height scale (sm 30px, md 38px, lg 46px, default `md`), so pass the same
   `size` to both in a row. `Select` draws the registry `chevron-down` itself, so never style its caret.
+  That scale is not `Button`'s: an `sm` `Input` is 30px beside an `sm` `Button`'s 36px. A field that
+  sits beside a button in one row and opens a picker is a `PickerField`, which takes `Button`'s heights
+  from `controlHeight.ts`.
+- `Button`'s `sublabel` is a small second line under the label, such as the counts a read
+  spends (`costPhrase`, "1 request + 1 walk"). A two-line button holds its size's fixed height,
+  border included, and takes the label's colour so it keeps the label's contrast. The line caps
+  at 128px and truncates. `xs` cannot take one. With a `title` the line is decorative: the title
+  is the accessible description and states it in full (`costSentence`), and the name stays the
+  label ("Check"). Without one the line is part of the name. While `loading` a two-line button
+  keeps its width and its focus (`aria-disabled`, `aria-busy`, click suppressed).
 - Status names use the shared `StatusType` (`success | warning | danger | info`), never `error`.
 - **`Button`'s `ghost` and `link` are different kinds of quiet.** `ghost` is still a box that keeps its
   horizontal padding, for a toggle or disclosure trigger. `link` drops horizontal padding and underlines
@@ -52,6 +62,12 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
 - `FactList` is the one label-and-value list: a `dl` of `Fact label="…"` children, `layout` `rows`
   (label beside value, the default, right for one fact alone) or `tiles` (label over value, wrapping).
   Leave out a fact Okta did not report rather than stating a stand-in.
+- `ReasonMark` is a short word or `Badge` that carries its cause (`Not stated`, `Cancelled`): a
+  focusable mark, the reason in a tooltip and read once as its description. Never a `title`.
+- `SelectionChips` shows a multi-select's picks as removable chips. `getState` marks a pending
+  change on each (`added`, `removed` with a visible **Put back**, `missing`), each with a glyph or
+  stroke and a hidden word as well as its tone, so none rests on colour alone. A `missing` chip's
+  reason (`getReason`) sits on its alert mark as a `ReasonMark`. Remove and Put back are 24px targets.
 - `TimestampFacts` states an entity's Okta dates in a rung body as `FactList` tiles (with how long ago
   when `recency` is set), since the page header states none; a date Okta did not report is left out.
 - Controls with their own shape: `ChoiceCard` (one of a few exclusive choices, as a card with a radio
@@ -64,6 +80,9 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
   is a truncating `<code>` plus a ghost icon button, for one identifier in a line of metadata.
   `CopyIconButton` is that icon button alone, for an id the surface (the place on screen) already shows another way.
 - `ClauseLedger` renders the tree from `explainRuleExpression` with its `&&`/`||` structure intact.
+  Its **Raw expression** `Switch` sits on the root's line, beside the connective or "Condition", and
+  the line stays in the raw view. `badges` sets a caller's qualifying marks left of the verdict chip,
+  wrapping beneath it.
 
 ### `BrandMark` and `KeyMark`
 
@@ -114,8 +133,8 @@ A pane may instead render conditionally when its container lifts all the state i
 and anything in it that fetches, polls or listens is gated on `isActive && pane === key`.
 
 **One question, one load, a few short sections: use the stack.** `RuleDetailView` is a `DetailSection`
-stack because a rule has one condition and a few facts about it, all already on the `FormattedRule` the
-list was rendering. Page-level verbs belong to the verb strip, never flex-wrapped at the bottom of a card
+stack because a rule has one condition and a few facts about it, most already on the `FormattedRule` the
+list was rendering. Its one read, who the rule alone holds, sits in the foot of the _Then add to groups_ card under the rows it counts, waits for a press and quotes its cost; a section's verb (Edit groups) takes the header and a read the foot, so the two never share a corner. Page-level verbs belong to the verb strip, never flex-wrapped at the bottom of a card
 ([action-bars.md](./action-bars.md)).
 
 ## Documented raw-control exceptions
@@ -124,10 +143,13 @@ ESLint enforces the raw-control rule outside `components/shared`, and no file ou
 exception.
 
 Inside `components/shared` a raw element is acceptable only where the semantics fit no `Button` variant.
-`FilterToggle` is a raw `<button>` because its active wash maps onto no variant and `Button` emits
+`FilterToggle` is a raw `<button>` because its open-state wash maps onto no variant and `Button` emits
 `aria-expanded` but no `aria-pressed` ([component-primitives.md](./component-primitives.md#the-filter-row)).
 `ChoiceCard`, `DisclosureRow`, `ProportionRow`, `LegendItem` and a selectable `SpreadBar` segment are raw
-`<button>`s for the same kind of reason: each is a shape no `Button` variant draws.
+`<button>`s for the same kind of reason: each is a shape no `Button` variant draws. So are
+`PickerField` (a field that opens a picker dialog, `aria-haspopup="dialog"`) and `Switch`
+(`role="switch"` with `aria-checked`, a view setting such as the clause ledger's **Raw expression**;
+a filter toggle stays a `FilterPill`).
 `MenuItemRow` (`<div role="menuitem">` or `menuitemcheckbox`) and `PopoverOptionRow`
 (`<div role="option">`) are not buttons: a menu line needs `aria-checked` and a disabled item that stays
 visible and named, and a combobox (a text field with a pop-up list of options) option must not be interactive, because focus stays in the field

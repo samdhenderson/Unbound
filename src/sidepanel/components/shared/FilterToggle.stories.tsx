@@ -15,9 +15,9 @@ const meta = {
       description: {
         component:
           'Opens and closes a filter panel and carries a count badge of the currently ' +
-          'active filters. It takes the active wash both when the panel is expanded and ' +
-          'when any filter is applied with the panel closed, so a hidden filter shortening ' +
-          'the list below stays visible. The badge is hidden at zero.\n\n' +
+          'active filters. The tinted wash means one thing, the panel is open; closed with ' +
+          'filters applied it is the plain button with the badge, so a hidden filter ' +
+          'shortening the list stays visible without looking open. The badge is hidden at zero.\n\n' +
           'It is icon-only: the funnel says "filters", so the word beside it said it twice ' +
           'and spent width the `flex-1` search field next to it needs at 360px. The name ' +
           'reaches assistive tech through `aria-label` (`Filters`, `Filters, 2 applied`), ' +
@@ -95,7 +95,7 @@ export const Open: Story = {
   },
 };
 
-/** The count badge, and the wash that says the list is shortened. */
+/** Closed with filters applied: the plain button and the badge, no wash. */
 export const WithActiveCount: Story = {
   args: { activeCount: 4 },
   play: async ({ canvasElement }) => {

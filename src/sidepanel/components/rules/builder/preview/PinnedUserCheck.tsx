@@ -1,121 +1,57 @@
 /**
  * @module sidepanel/components/rules/builder/preview/PinnedUserCheck
- * @description The user open in the Okta tab, checked against the draft condition. It is
- * offered with its cost, loaded on a press, and then shows a mark (matches, does not match,
- * excluded, not determined) that follows every edit, over the clause ledger that explains it.
+ * @description The draft condition tested against one user: the picker row (any user, the one
+ * open in the Okta tab by default), then the load status or the same {@link RuleUserReport} the
+ * rule rung shows, which follows every edit.
  *
  * @remarks
- * - Rendered only while a user is open in the Okta tab. With none there is nothing to check,
- *   so the block is omitted rather than shown disabled.
+ * - Rendered only while an Okta tab is connected. With none there is nothing to read, so the
+ *   block is omitted rather than shown disabled.
  */
 import React from 'react';
-import {
-  Badge,
-  Button,
-  ClauseLedger,
-  LoadingSpinner,
-  type BadgeVariant,
-  type GroupNameResolver,
-} from '../../../shared';
-import { costSentence } from '../../../../selection/verbs/costSentence';
-import { unevaluableReasonText } from '../../../../../shared/rules/unevaluableReasonText';
-import type { RuleUserVerdict } from '../../../../../shared/membership/qualificationTypes';
-import { exclusionSentence } from '../../../qualification/qualificationText';
+import type { GroupNameResolver } from '../../../shared';
+import QualificationSubjectStatus from '../../../qualification/QualificationSubjectStatus';
+import RuleUserReport from '../../../qualification/RuleUserReport';
+import UserCheckPicker from '../../../qualification/UserCheckPicker';
 import type { PinnedUserView } from './usePinnedUserCheck';
-import {
-  PINNED_FAILURE_TEXT,
-  PINNED_VERDICT,
-  pinnedLoadingText,
-  pinnedPrompt,
-  pinnedStatusNote,
-} from './previewCopy';
 
 /** Props for {@link PinnedUserCheck}. */
 export interface PinnedUserCheckProps {
-  /** The pinned user's state. Never `null` here, because the caller omits the block. */
+  /** The test user's state. Never `null` here, because the caller omits the block. */
   view: NonNullable<PinnedUserView>;
-  /** Load the pinned user. */
-  onCheck: () => void;
+  /** Open the user picker. */
+  onChoose: () => void;
+  /** Read the chosen user. Absent omits Check. */
+  onCheck?: () => void;
+  /** Read a failed user again. */
+  onRetry?: () => void;
   /** Names group ids in the ledger. */
   resolveGroupName?: GroupNameResolver;
 }
 
-/** The verdict's key: exclusion first, then the condition's own outcome. */
-type VerdictKey = keyof typeof PINNED_VERDICT;
-
-const VERDICT_VARIANT: Record<VerdictKey, BadgeVariant> = {
-  match: 'success',
-  'no-match': 'danger',
-  excluded: 'danger',
-  unevaluable: 'neutral',
-};
-
-/** Which mark a verdict earns. Read from the typed verdict, never from copy. */
-function verdictKey(verdict: RuleUserVerdict): VerdictKey {
-  return verdict.exclusion !== 'none' ? 'excluded' : verdict.condition.outcome;
-}
-
-/** The pinned test user block. */
-const PinnedUserCheck: React.FC<PinnedUserCheckProps> = ({ view, onCheck, resolveGroupName }) => {
-  if (view.kind === 'offer' || view.kind === 'failed') {
-    return (
-      <div className="space-y-1">
-        <p className="text-sm text-neutral-700">{pinnedPrompt(view.name)}</p>
-        {view.kind === 'failed' && (
-          <p role="alert" className="text-xs text-danger-text">
-            {PINNED_FAILURE_TEXT[view.reason]}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-(--sp-field)">
-          <Button size="sm" onClick={onCheck}>
-            {view.kind === 'failed' ? 'Try again' : 'Check this user'}
-          </Button>
-          {view.kind === 'offer' && (
-            <span className="text-xs text-neutral-600">{costSentence(view.quote)}</span>
-          )}
-        </div>
-      </div>
-    );
-  }
-  if (view.kind === 'loading') {
-    return (
-      <div role="status" className="flex items-center gap-(--sp-inline) text-sm text-neutral-700">
-        <LoadingSpinner size="sm" />
-        {pinnedLoadingText(view.name)}
-      </div>
-    );
-  }
-
-  const { verdict, user, groupContext, name } = view;
-  const key = verdictKey(verdict);
-  const mark = PINNED_VERDICT[key];
-  const condition = verdict.condition;
+/** The test user block. */
+const PinnedUserCheck: React.FC<PinnedUserCheckProps> = ({
+  view,
+  onChoose,
+  onCheck,
+  onRetry,
+  resolveGroupName,
+}) => {
+  const { chosen, subject, verdict, statusScope } = view;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-(--sp-inline)">
-        <span className="text-sm font-semibold text-neutral-900">{name}</span>
-        <Badge variant={VERDICT_VARIANT[key]}>{mark.label}</Badge>
-      </div>
-      <p className="text-sm text-neutral-700">
-        {mark.sentence}
-        {key === 'unevaluable' &&
-          condition.outcome === 'unevaluable' &&
-          ` ${unevaluableReasonText(condition.reasonCode)}`}
-      </p>
-      {verdict.exclusion !== 'none' && (
-        <p className="text-xs text-neutral-600">{exclusionSentence(verdict.exclusion)}</p>
+    <div className="space-y-(--sp-card)">
+      <UserCheckPicker chosen={chosen} subject={subject} onChoose={onChoose} onCheck={onCheck} />
+      {subject.status === 'loaded' && verdict && statusScope ? (
+        <RuleUserReport
+          verdict={verdict}
+          user={subject.user}
+          groupContext={subject.groupContext}
+          resolveGroupName={resolveGroupName}
+          draft={{ statusScope, userStatus: subject.user.status }}
+        />
+      ) : (
+        <QualificationSubjectStatus state={subject} onRetry={onRetry} />
       )}
-      {key === 'match' && view.statusScope !== 'in' && (
-        <p className="text-xs text-neutral-600">
-          {pinnedStatusNote(user.status, view.statusScope)}
-        </p>
-      )}
-      <ClauseLedger
-        expression={verdict.expression}
-        user={user}
-        groupContext={groupContext}
-        resolveGroupName={resolveGroupName}
-      />
     </div>
   );
 };
