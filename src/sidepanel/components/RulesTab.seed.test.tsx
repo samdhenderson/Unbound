@@ -132,7 +132,6 @@ beforeEach(() => {
   vi.mocked(loadOrgRules).mockResolvedValue({
     rules: [],
     rawRules: [],
-    stats: { total: 0, active: 0, inactive: 0, conflicts: 0 },
     conflicts: [],
     source: 'snapshot',
     obtainedAt: Date.now(),

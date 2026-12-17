@@ -230,7 +230,7 @@ narrow layout.
 system Chrome with real CSS and classic scrollbars. It walks every page the demo org can
 show that has a sticky `ActionBar` (the strip of verbs under a page header), scrolls until the strip docks (merges with the header into one pinned surface), and asserts that the
 docked verbs sit on the header's content edges, that neither the document nor the app's
-scroller (its one scrolling region) scrolls sideways, and that under reduced motion the verbs do not move. It runs
+scroller (its one scrolling region) scrolls sideways, that the document never scrolls beside the scroller, and that under reduced motion the verbs do not move. It runs
 at 360px and 600px, or at `--width=N`, and exits `1` on a violation and `2` when a page
 could not be reached or never docked. Run it after any change to `.dock-band`, the gutter
 tokens, or where a strip sits on its rung (a screen inside a tab), because the story suite compiles no Tailwind.

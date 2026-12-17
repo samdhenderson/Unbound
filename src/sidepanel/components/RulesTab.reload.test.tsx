@@ -38,8 +38,6 @@ vi.mock('./rules/RuleDuplicatesView', () => ({
   ),
 }));
 
-const stats = { total: 2, active: 1, inactive: 1, conflicts: 0 };
-
 function rule(over: Partial<FormattedRule> = {}): FormattedRule {
   return {
     id: 'r1',
@@ -52,7 +50,6 @@ function rule(over: Partial<FormattedRule> = {}): FormattedRule {
     userAttributes: ['department'],
     created: '2020-01-01T00:00:00.000Z',
     lastUpdated: '2024-01-01T00:00:00.000Z',
-    affectsCurrentGroup: false,
     conflicts: [],
     ...over,
   };
@@ -114,7 +111,6 @@ beforeEach(() => {
   loadOrgRulesMock.mockResolvedValue({
     rules: [rule(), rule({ id: 'r2', name: 'Sales Rule', status: 'INACTIVE' })],
     rawRules: [],
-    stats,
     conflicts: [],
     source: 'snapshot',
     obtainedAt: Date.now(),
@@ -135,7 +131,9 @@ describe('RulesTab re-read after a write', () => {
   it('re-reads unforced after a merge on the Duplicates rung settles', async () => {
     renderTab();
     await screen.findByRole('button', { name: 'open r1' });
-    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    // **More** is drawn only while a verb does not fit the row.
+    const more = screen.queryByRole('button', { name: 'More' });
+    if (more) await userEvent.click(more);
     await userEvent.click(screen.getByRole('button', { name: 'View duplicates' }));
     expect(readForces()).toEqual([false]);
 

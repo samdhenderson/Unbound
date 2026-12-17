@@ -4,9 +4,11 @@ import RuleBuilderView, { type RuleBuilderViewProps } from './RuleBuilderView';
 import {
   ruleDraftKey,
   useRuleDrafts,
+  type DraftEnvelope,
   type RuleDraftKey,
   type RuleDraftMode,
 } from './useRuleDrafts';
+import { stylesLoaded } from '../../../../test/harness/layout';
 import { NavigationProvider } from '../../../contexts/NavigationContext';
 import type { FormattedRule } from '../../../../shared/types';
 import type { OktaUserProfileSchema } from '../../../../shared/schemas/okta';
@@ -46,18 +48,24 @@ const profileSchema: OktaUserProfileSchema = {
   },
 };
 
-/** Story-only props: an optional draft to start the store with, and the editor it is in. */
+/** Story-only props: an optional draft to start the store with, the editor it is in, and its envelope. */
 type HarnessProps = Omit<RuleBuilderViewProps, 'drafts'> & {
   initialDraft?: string;
   initialMode?: RuleDraftMode;
+  initialEnvelope?: DraftEnvelope;
 };
 
 /** Mounts the tab's draft store around the rung, as `RulesTab` does. */
-const Harness = ({ initialDraft, initialMode = 'text', ...props }: HarnessProps) => {
+const Harness = ({
+  initialDraft,
+  initialMode = 'text',
+  initialEnvelope,
+  ...props
+}: HarnessProps) => {
   const drafts = useRuleDrafts(
     initialDraft === undefined
       ? []
-      : [[props.draftKey, { source: initialDraft, mode: initialMode }]],
+      : [[props.draftKey, { source: initialDraft, mode: initialMode, envelope: initialEnvelope }]],
   );
   return <RuleBuilderView {...props} drafts={drafts} />;
 };
@@ -72,22 +80,25 @@ const meta = {
     docs: {
       description: {
         component:
-          'The builder rung: a group-rule condition as editable mono text, read back with its ' +
-          'group ids shown as named chips once it parses, under a strip holding **Save** (or ' +
-          '**Create**) and **Copy expression**. These stories mount no write side, so Save is ' +
-          'withheld and the Condition section states why, once.\n\n' +
-          'Text that does not parse states where parsing stopped (line and column) under the ' +
-          'field. The header is `RulesTab`’s (`ruleBuilderIdentity`), so the body never repeats ' +
-          'the rule’s name as a title; the envelope section above the condition edits the name, ' +
-          'targets and shows exclusions (`RuleEnvelopeSection`). ' +
-          'The text lives in the tab’s draft store, so these stories wrap the rung in one.',
+          'The builder rung: four cards, **Name**, **Condition**, **Added to** and **Except**, ' +
+          'under a strip holding **Save** (or **Create**) and **Copy expression**. These stories ' +
+          'mount no write side, so Save is withheld as not connected: Copy leads the strip and ' +
+          'the Condition card is marked **Copy only**, its reason on the mark.\n\n' +
+          'Each withheld reason sits on the card that causes it: **Required** on an empty field ' +
+          'a new rule needs, the parse error once on the field. Text that does not parse states ' +
+          'where parsing stopped (line and column). The header is `RulesTab`’s ' +
+          '(`ruleBuilderIdentity`). The text lives in the tab’s draft store, so these stories ' +
+          'wrap the rung in one.',
       },
     },
   },
   decorators: [
-    (Story) => (
+    (Story, context) => (
       <NavigationProvider handlers={navigationHandlers}>
-        <div className="p-(--sp-gutter)">
+        <div
+          className="p-(--sp-gutter)"
+          style={{ maxWidth: (context.parameters.frameWidth as number | undefined) ?? 440 }}
+        >
           <Story />
         </div>
       </NavigationProvider>
@@ -145,7 +156,8 @@ export const ExistingRuleValid: Story = {
 
 /**
  * A draft that does not parse: the field is marked invalid, the note under it says
- * where parsing stops, and Copy still works — the text is the admin's to take.
+ * where parsing stops, **Use == to compare** sits beside it, and Copy still works — the text
+ * is the admin's to take.
  */
 export const UnparseableText: Story = {
   args: {
@@ -163,7 +175,13 @@ export const UnparseableText: Story = {
       'aria-disabled',
       'true',
     );
-    await expect(canvas.getByText('Visual comes back once the text parses.')).toBeInTheDocument();
+    // Said once, on the field: once the lint has settled (250 ms), it does not list the
+    // parse failure again.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvas.queryByText(/Not a valid expression/)).toBeNull();
+    await expect(canvas.queryByText(/\d+ issues?/)).toBeNull();
+    // The parse error's fix sits beside the field's error, not in the lint list.
+    await expect(canvas.getByRole('button', { name: 'Use == to compare' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Copy expression' })).toBeEnabled();
     await userEvent.click(canvas.getByRole('button', { name: 'More' }));
     await expect(canvas.getByRole('button', { name: 'Discard draft' })).toBeInTheDocument();
@@ -171,17 +189,22 @@ export const UnparseableText: Story = {
 };
 
 /**
- * No Okta tab: the rung states its own consequence once, at the top — what still
- * works and what does not. The connection and how to fix it are the panel's
- * connection banner's to say. The Condition description, the groups field and the
- * preview do not repeat it.
+ * No Okta tab, so nothing can be saved: Copy expression leads the strip, and the Condition
+ * card is marked **Copy only**, its reason on the mark. No sentence says it elsewhere. The
+ * connection and how to fix it are the panel's connection banner's to say.
  */
 export const DisconnectedRung: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByText(/You can edit and copy this condition/)).toHaveLength(1);
-    await expect(canvas.queryByText(/Open an Okta admin tab to connect/)).toBeNull();
-    await expect(canvas.getByRole('button', { name: 'Copy expression' })).toBeEnabled();
+    const condition = canvas.getByRole('region', { name: 'Condition' });
+    await expect(
+      within(condition).getByRole('button', { name: 'Copy only' }),
+    ).toHaveAccessibleDescription(
+      'No Okta tab is connected, so nothing here can be saved. Copy the expression instead.',
+    );
+    await expect(canvas.queryByRole('alert')).toBeNull();
+    const strip = within(canvas.getByTestId('rule-builder-action-bar'));
+    await expect(strip.getAllByRole('button')[0]).toHaveAccessibleName('Copy expression');
     await expect(canvas.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   },
 };
@@ -296,7 +319,12 @@ export const LintFixUnknownAttribute: Story = {
       ),
     ).toBeInTheDocument();
     // The editor's completions keep a status line of their own, so this one is found by text.
-    await expect(canvas.getByText('1 issue')).toHaveAttribute('role', 'status');
+    const counts = canvas.getAllByText('1 issue');
+    await expect(counts.some((node) => node.getAttribute('role') === 'status')).toBe(true);
+    // The card's header counts it too.
+    await expect(
+      within(canvas.getByRole('region', { name: 'Condition' })).getAllByText('1 issue'),
+    ).toHaveLength(2);
 
     await userEvent.click(
       canvas.getByRole('button', { name: 'Select line 1, column 1 in the editor' }),
@@ -321,9 +349,8 @@ const conditionBlock = (canvas: ReturnType<typeof within>, text: string) =>
 /**
  * Visual mode on a two-clause draft: the Condition section shows expression blocks
  * instead of the text field, each comparison with its Comparison select and its
- * Compared with field. Typing a new value rewrites only that literal in the source,
- * which the footer's disclosure shows read-only — and the Text editor holds the same
- * bytes.
+ * Compared with field. Typing a new value rewrites only that literal in the source, and
+ * the Text editor holds the same bytes.
  */
 export const VisualTwoClauses: Story = {
   args: {
@@ -358,10 +385,6 @@ export const VisualTwoClauses: Story = {
       }),
     ).toHaveFocus();
 
-    const footer = canvas.getByRole('button', { name: /^Expression · \d+ chars$/ });
-    await userEvent.click(footer);
-    await expect(footer).toHaveAttribute('aria-expanded', 'true');
-
     await userEvent.click(within(editor).getByRole('tab', { name: 'Text' }));
     await expect(canvas.getByRole('textbox', { name: 'Condition expression' })).toHaveValue(
       'user.department == "Engineering" AND user.title == "Director"',
@@ -371,8 +394,8 @@ export const VisualTwoClauses: Story = {
 
 /**
  * Visual mode on a draft that calls a function the editor does not know: the comparison
- * around it is a row, and the unknown call stays as written, with
- * why — and **Open in Text to edit** opens the text editor with exactly that call selected.
+ * around it is a row, and the unknown call stays as written, its reason on the row's name —
+ * and **Open in Text to edit** opens the text editor with exactly that call selected.
  */
 export const VisualWithIsland: Story = {
   args: {
@@ -381,8 +404,6 @@ export const VisualWithIsland: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Parses')).toBeInTheDocument();
-
     await userEvent.click(
       canvas.getByRole('button', {
         name: 'frobnicate(user.title). Kept as written. Calls a function Visual does not know. Open in Text to edit',
@@ -395,5 +416,158 @@ export const VisualWithIsland: Story = {
     await expect(field.value.slice(field.selectionStart, field.selectionEnd)).toBe(
       'frobnicate(user.title)',
     );
+  },
+};
+
+/** A rule that adds users to the group the story rule's condition reads: a one-hop cascade note. */
+const feeder: FormattedRule = {
+  ...rule,
+  id: '00rFAKE0000000000002',
+  name: 'Full-time – from HR',
+  condition: 'user.employeeType == "FTE"',
+  conditionExpression: 'user.employeeType == "FTE"',
+  groupIds: [GROUP_B],
+  groupNames: ['Full-time employees'],
+};
+
+/** The badge slot of every card: the same right edge on each, measured where styles load. */
+async function expectMarksAligned(canvasElement: HTMLElement) {
+  if (!stylesLoaded()) return;
+  const edges = [...canvasElement.querySelectorAll('[data-card-marks]')].map((node) =>
+    Math.round(node.getBoundingClientRect().right),
+  );
+  await expect(new Set(edges).size).toBe(1);
+  await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
+}
+
+/**
+ * A new rule, filled in: a name, a condition and a target, so no card is marked
+ * **Required**. The target is a newly added chip (a plus mark), and the cards read Name,
+ * Condition, Added to, in that order.
+ */
+export const NewRuleFilled: Story = {
+  args: {
+    draftKey: 'new:5' satisfies RuleDraftKey,
+    rule: null,
+    initialDraft: 'user.department == "Engineering"',
+    initialEnvelope: { name: 'Engineering – all staff', groupIds: [GROUP_A] },
+    resolveGroupName: (id: string) => (id === GROUP_A ? 'Engineering – All' : undefined),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const cards = canvas
+      .getAllByRole('region')
+      .map((region) => region.getAttribute('aria-labelledby'));
+    await expect(cards.map((id) => document.getElementById(id ?? '')?.textContent)).toEqual([
+      'Name',
+      'Condition',
+      'Added to',
+    ]);
+    await expect(canvas.queryByText('Required')).toBeNull();
+    await expect(
+      within(canvas.getByRole('region', { name: 'Added to' })).getByText(', added'),
+    ).toBeInTheDocument();
+    await expectMarksAligned(canvasElement);
+  },
+};
+
+/** A new rule with nothing in it: each card a create needs carries **Required**. */
+export const NewRuleRequired: Story = {
+  args: { draftKey: 'new:6' satisfies RuleDraftKey, rule: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const name of ['Name', 'Condition', 'Added to']) {
+      await expect(
+        within(canvas.getByRole('region', { name })).getByText('Required'),
+      ).toBeInTheDocument();
+    }
+    await expectMarksAligned(canvasElement);
+  },
+};
+
+/**
+ * An existing rule with changes staged: a new name, one target added and the old one
+ * removed. The chips show the change (added with a plus, removed struck with **Put back**),
+ * and Discard's confirm lists each change as a row.
+ */
+export const EditWithChanges: Story = {
+  args: {
+    initialDraft: 'user.department == "Engineering"',
+    initialEnvelope: { name: 'Engineering – everyone', groupIds: [GROUP_B] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const added = within(canvas.getByRole('region', { name: 'Added to' }));
+    await expect(added.getByText(', added')).toBeInTheDocument();
+    await expect(
+      added.getByRole('button', { name: 'Put back Engineering – All' }),
+    ).toBeInTheDocument();
+    await expect(
+      within(canvas.getByRole('region', { name: 'Except' })).getByRole('button', {
+        name: 'Read-only',
+      }),
+    ).toHaveAccessibleDescription('Exclusions are edited in Okta.');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'More' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard draft' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(
+      dialog.getByText('Engineering – Auto-assign by department → Engineering – everyone'),
+    ).toBeInTheDocument();
+    await expect(dialog.getByText('Condition')).toBeInTheDocument();
+    await expect(dialog.getByText('Full-time employees')).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep draft' }));
+    await expectMarksAligned(canvasElement);
+  },
+};
+
+/**
+ * Problems show under the editor and are counted in the card's header; notes (advice,
+ * here the rule that fills a group this condition reads) wait behind **1 note**.
+ */
+export const LintProblemsAndNotes: Story = {
+  args: {
+    initialDraft: `user.departmnt == "Engineering" AND isMemberOfAnyGroup("${GROUP_B}")`,
+    rules: [rule, feeder],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const condition = within(canvas.getByRole('region', { name: 'Condition' }));
+    await expect(
+      await condition.findByText(/^user\.departmnt is not an attribute/),
+    ).toBeInTheDocument();
+    const notes = condition.getByRole('button', { name: '1 note' });
+    await expect(notes).toHaveAttribute('aria-expanded', 'false');
+    await expect(condition.queryByText(/feeds this rule/)).toBeNull();
+    await userEvent.click(notes);
+    await expect(condition.getByText(/feeds this rule/)).toBeInTheDocument();
+    await expect(condition.getAllByText('1 issue').length).toBeGreaterThan(0);
+  },
+};
+
+/** The rule's long group names, at the compact width: chips truncate, nothing scrolls sideways. */
+const longNamed: FormattedRule = {
+  ...rule,
+  name: 'Engineering platform reliability on-call rotation – auto-assign by department and title',
+  groupNames: ['Engineering platform reliability on-call rotation, primary and secondary'],
+  allGroupNamesMap: {
+    [GROUP_A]: 'Engineering platform reliability on-call rotation, primary and secondary',
+    [GROUP_B]: 'Full-time employees in every region, contractors and interns excluded',
+  },
+};
+
+export const CompactLongNames: Story = {
+  args: { rule: longNamed },
+  parameters: { frameWidth: 360, viewport: { value: 'sidepanelCompact' } },
+  play: async ({ canvasElement }) => {
+    await expectMarksAligned(canvasElement);
+  },
+};
+
+export const CompactNewRule: Story = {
+  args: { draftKey: 'new:7' satisfies RuleDraftKey, rule: null },
+  parameters: { frameWidth: 360, viewport: { value: 'sidepanelCompact' } },
+  play: async ({ canvasElement }) => {
+    await expectMarksAligned(canvasElement);
   },
 };

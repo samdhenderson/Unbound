@@ -1,6 +1,34 @@
 import { describe, it, expect } from 'vitest';
 import { parseRuleSource } from '../../../../shared/rules/ruleParser';
-import { parseProblem, sourceLocation } from './ruleBuilderCopy';
+import { parseFailureText, parseProblem, sourceLocation } from './ruleBuilderCopy';
+import type { ParseErrorKind } from '../../../../shared/rules/parseErrorKind';
+
+const HEDGE = /\b(likely|probably|approximately|may|might)\b/i;
+
+const KINDS: readonly ParseErrorKind[] = [
+  'unclosed-quote',
+  'unclosed-paren',
+  'unclosed-call',
+  'unclosed-brace',
+  'unclosed-bracket',
+  'unknown-character',
+  'ended-early',
+  'unexpected-token',
+  'missing-colon',
+  'unreadable',
+];
+
+describe('parseFailureText', () => {
+  it.each(KINDS)('%s: asserts or withholds, never guesses', (kind) => {
+    for (const token of [null, ')']) {
+      for (const surface of ['groupRule', 'mapping'] as const) {
+        const text = parseFailureText('parse-error', { kind, token, index: 3 }, 'abcdef', surface);
+        expect(text).not.toMatch(HEDGE);
+        expect(text?.replace(/“[^”]*”/g, '')).not.toContain('?');
+      }
+    }
+  });
+});
 
 describe('sourceLocation', () => {
   it('counts lines and characters from 1', () => {

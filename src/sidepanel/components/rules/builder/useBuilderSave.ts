@@ -1,8 +1,7 @@
 /**
  * @module sidepanel/components/rules/builder/useBuilderSave
- * @description The builder rung's save wiring: the verb run ({@link useRuleConditionRun}), the
- * "not connected" fact the rung's alert states once, and the Condition section's description,
- * which carries the save gate's reason when there is one to say.
+ * @description The builder rung's save wiring: the verb run ({@link useRuleConditionRun}) and
+ * each card's marks for a withheld save (`ruleBuilderSave.builderCardMarks`).
  *
  * @remarks
  * - A saved text becomes the new baseline and clears the draft's undo history, so a save is a
@@ -16,6 +15,7 @@ import {
   type RuleConditionRun,
   type UseRuleConditionRunOptions,
 } from './useRuleConditionRun';
+import { builderCardMarks, type BuilderCard, type CardMark } from './ruleBuilderSave';
 
 /** Options for {@link useBuilderSave}. */
 export interface UseBuilderSaveOptions extends Omit<UseRuleConditionRunOptions, 'onSaved'> {
@@ -23,27 +23,28 @@ export interface UseBuilderSaveOptions extends Omit<UseRuleConditionRunOptions, 
   noteSaved: (expression: string) => void;
   /** Clear the draft's undo history, after a save. */
   clearHistory: () => void;
+  /** The draft's name and targets as they stand, for the **Required** marks. */
+  envelope: { readonly name: string; readonly groupIds: readonly string[] };
 }
 
 /** What {@link useBuilderSave} hands the rung. */
 export interface BuilderSave {
   /** The verb run: gate, verbs, basket, undo. */
   saving: RuleConditionRun;
-  /** Whether Save is withheld only because no Okta tab is connected. */
-  disconnected: boolean;
-  /** The Condition section's description, with the gate's reason when it is not `disconnected`. */
-  description: string;
+  /** Each card's marks for a withheld save. */
+  marks: Readonly<Record<BuilderCard, CardMark>>;
 }
 
 /**
  * Wire Save and Create for the rung.
  *
  * @param options - See {@link UseBuilderSaveOptions}.
- * @returns The run, the disconnected fact and the section description.
+ * @returns The run and each card's marks.
  */
 export function useBuilderSave({
   noteSaved,
   clearHistory,
+  envelope,
   ...options
 }: UseBuilderSaveOptions): BuilderSave {
   const saving = useRuleConditionRun({
@@ -53,13 +54,13 @@ export function useBuilderSave({
       clearHistory();
     },
   });
-
-  // Why Save is not here, said once: it rides the section's own description. Not
-  // connected is the rung's alert's to say, so the description leaves it out.
-  const disconnected = !saving.gate.offered && saving.gate.reason === 'not-connected';
-  const description = useMemo(
-    () => (saving.notice && !disconnected ? saving.notice : ''),
-    [saving.notice, disconnected],
+  const { gate } = saving;
+  const parseState = options.builder.state;
+  const isNew = options.rule === null;
+  const { name, groupIds } = envelope;
+  const marks = useMemo(
+    () => builderCardMarks({ gate, isNew, name, groupIds, parseState }),
+    [gate, isNew, name, groupIds, parseState],
   );
-  return { saving, disconnected, description };
+  return { saving, marks };
 }

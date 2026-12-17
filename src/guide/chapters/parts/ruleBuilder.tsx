@@ -46,7 +46,7 @@ import { ConditionFrame } from './ruleBuilder/ConditionFrame';
 import { NewRuleFrame } from './ruleBuilder/NewRuleFrame';
 import { PreviewFrame } from './ruleBuilder/PreviewFrame';
 import { MATCH_LINE } from './ruleBuilder/previewScope';
-import { editNotice, useGuideBuilder, type DraftSeed } from './ruleBuilder/useGuideBuilder';
+import { editMarks, useGuideBuilder, type DraftSeed } from './ruleBuilder/useGuideBuilder';
 
 /** The scene that opens the builder on a new rule. */
 export const NewRuleScene: React.FC = () => (
@@ -55,10 +55,10 @@ export const NewRuleScene: React.FC = () => (
     intro={`Rules are written in the builder, a rung of its own on the Rules tab. ${newRuleEntry().label} on the rules strip opens it empty. A group's Create feeding rule opens it with that group as the one target, and Home's Build hands over the condition your answer built as well; nothing else is filled in. This draft came from Build on On-Call - Engineering, a group managed by hand. Give it a name.`}
     legend={[
       {
-        text: 'Create is on the strip only while the draft could be created: a name, at least one target group, and a condition that parses. Until then the Condition section says what is missing, once. Copy expression is always there, and copies the text exactly as written.',
+        text: 'Create is on the strip only while the draft could be created: a name, at least one target group, and a condition that parses. Until then each card still missing one is marked Required, and Copy expression leads the strip. Copy is always there, and copies the text exactly as written.',
       },
       {
-        text: `Name counts to Okta's 50 characters. Assign to holds the targets as chips, counts to 100, and searches the org's groups to add one.`,
+        text: `The cards read Name, Condition, Added to and, on a rule you already have, Except. Name counts to Okta's 50 characters. Added to holds the targets as chips, counts to 100, and searches the org's groups to add one. A chip shows its change: a plus for one you add, struck through with Put back for one you remove.`,
       },
       {
         text: 'The condition, as text. It completes profile attributes after user. and functions on a bare word. Text that does not parse is flagged on the field, with its line and character.',
@@ -88,18 +88,18 @@ const VisualFrame: React.FC = () => {
   const ctx = useMemo(() => lintContextFor(githubRule.id), []);
   return (
     <Marker n={1}>
-      <ConditionFrame work={work} ctx={ctx} notice={editNotice(work)} />
+      <ConditionFrame work={work} ctx={ctx} marks={editMarks(work)} />
     </Marker>
   );
 };
 
-/** The label a rule's When card gives the way into the builder, as the gate words it. */
+/** The label a rule's strip gives the way into the builder, as the gate words it. */
 const entryLabel = conditionEntryLabel(githubRule.status, FACTS);
 
 /** What saving an existing rule's changed condition rests on, said from the facts. */
 const SAVE_SENTENCE = conditionSaveAvailability(FACTS).available
   ? 'Save opens a confirm that quotes what the write costs. An active rule is deactivated, saved and activated again, and the save is refused if the rule changed in Okta after the draft began.'
-  : `Saving a changed condition onto an existing rule waits on one check against a live org: that Okta stores a changed condition exactly as sent. Until it is recorded, the Condition section says so, the strip offers Copy expression, and the way in reads ${entryLabel}. A draft that changes only the name or the targets saves now.`;
+  : `Saving a changed condition onto an existing rule waits on one check against a live org: that Okta stores a changed condition exactly as sent. Until it is recorded, the Condition card is marked Copy only, Copy expression leads the strip, and the way in reads ${entryLabel}. A draft that changes only the name or the targets saves now.`;
 
 /** What undoing a saved condition does to people the rule already added, from the facts. */
 const RESTORE_SENTENCE =
@@ -111,7 +111,7 @@ const RESTORE_SENTENCE =
 export const VisualTextScene: React.FC = () => (
   <Scene
     title="Visual and Text"
-    intro={`To change a rule you have, open it and press ${entryLabel} on its When card. This is a draft of ${githubRule.name}: its two clauses, and a third typed since. Change a block, switch to Text, then press Undo edit.`}
+    intro={`To change a rule you have, open it and press ${entryLabel} on its strip. This is a draft of ${githubRule.name}: its two clauses, and a third typed since. Change a block, switch to Text, then press Undo edit.`}
     legend={[
       {
         text: (
@@ -123,8 +123,9 @@ export const VisualTextScene: React.FC = () => (
             the whole group goes in brackets with the new condition; a block’s And with… or Or with…
             brackets just that block and the new one. Groups nest, each in its own frame, and the
             conditional is a block of its own: If, then, otherwise. Text the editor does not model,
-            such as number arithmetic or a function it does not know, is kept as written, says why,
-            and offers Edit as text, which opens the text with it selected.
+            such as number arithmetic or a function it does not know, is kept as written on a dashed
+            tile, with its reason on the mark, and offers Edit in Text, which opens the text with it
+            selected.
           </>
         ),
       },
@@ -162,7 +163,7 @@ const LintFrame: React.FC = () => {
   const ctx = useMemo(() => lintContextFor(githubRule.id), []);
   return (
     <Marker n={1}>
-      <ConditionFrame work={work} ctx={ctx} notice={editNotice(work)} />
+      <ConditionFrame work={work} ctx={ctx} marks={editMarks(work)} />
     </Marker>
   );
 };
@@ -174,7 +175,7 @@ export const LintScene: React.FC = () => (
     intro="The builder checks the condition as you type, against the org's profile schema, its groups and its other rules. This draft has a misspelt attribute, and leaves contractors out by group name. Press a fix."
     legend={[
       {
-        text: 'Problems, then warnings, then notes. Each says what is wrong, where (line and column, which selects it in the text), and carries its fix as one button. departmnt is not in the schema, so the fix is the attribute that is.',
+        text: 'Problems show under the editor, and the card counts them in its header. Notes, which are advice, wait behind their own count until opened. Each says what is wrong, where (line and column, which selects it in the text), and carries its fix as one button. departmnt is not in the schema, so the fix is the attribute that is.',
       },
       {
         text: "A name match changes who the rule adds whenever a group is renamed or created. With the org's complete group list in hand, the builder counts the groups the name matches today and pins the clause to their ids; without it, it prints no count and offers no pin. After the pin, notes name the rules that fill those groups, one hop out.",
@@ -194,16 +195,16 @@ export const LintScene: React.FC = () => (
 export const PreviewScene: React.FC = () => (
   <Scene
     title="Preview"
-    intro="Who this would catch sits under the condition. Preview runs a user search that returns everyone the condition could match, and the panel's own evaluator decides each one. A condition no search can bound gets Preview within a group instead: pick a group, and the panel reads its members, holds them in memory only, and drops them when you leave. Every count is then a count of that group, and totals for the whole org are not stated. Both say what they will spend before you press. This is a finished walk of Engineering against the GitHub rule."
+    intro="Who this catches sits under the condition. Preview runs a user search that returns everyone the condition could match, and the panel's own evaluator decides each one. A condition no search can bound gets Preview within a group instead: pick a group, and the panel reads its members, holds them in memory only, and drops them when you leave. Every count is then a count of that group, and totals for the whole org are not stated. Both say what they will spend before you press. This is a finished walk of Engineering against the GitHub rule."
     legend={[
       {
         text: `Every count is exact, or withheld with its reason; nothing is estimated. ${MATCH_LINE} Who would join needs the target group's members, which Preview reads and a group walk reads only for the group it walked.`,
       },
       {
-        text: "Under the counts: the apps that push this group and the other rules that target it, one hop out, from the org snapshot. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it is the user open in your Okta tab, loaded only when you press for it.",
+        text: "Each target group gets one row: who would join and who would leave, and the people behind them. Breakdown holds the arithmetic. Then the person check: pick a person and the condition is read against them clause by clause. Priya's department is misspelt in Okta, and her ledger shows the clause that fails. In the panel it starts on the user open in your Okta tab, you can pick anyone else, and nothing is read until you press Check. The card below lists the apps that push each target group and the other rules that feed it, from the org snapshot.",
       },
     ]}
-    outro="A finished Preview answers for the text it read and is dropped on the next edit; a held group is decided again on every edit, at no cost, while it holds every attribute the edit reads. Who would leave is withheld unless three things hold: what Okta does with people who stop matching has been checked, Okta credits their membership to this rule, and no other active rule on the group matches them."
+    outro="A finished Preview answers for the text it read and is dropped on the next edit; a held group is decided again on every edit, at no cost, while it holds every attribute the edit reads. Who would leave is withheld until what Okta does with people who stop matching has been checked."
   >
     <PreviewFrame />
   </Scene>

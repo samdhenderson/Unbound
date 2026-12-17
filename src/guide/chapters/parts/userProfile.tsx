@@ -84,16 +84,16 @@ export const CheckRulesScene: React.FC = () => {
         {
           text: (
             <Row n={1} bind={checkLink}>
-              Qualifies: every clause holds against her profile and the rule is active. Under the
-              verdict, each group the rule fills carries Member or Not a member, and she already
-              holds this one.
+              Rule matches this user: every clause holds against her profile, and no badge beside it
+              says otherwise, so the active rule places her. Under the ledger, each group the rule
+              fills carries Member or Not a member, and she already holds this one.
             </Row>
           ),
         },
         {
           text: (
             <Row n={2} bind={checkLink}>
-              Does not match: the ledger marks the clause that failed. Her employee type is
+              Rule does not match: the ledger marks the clause that failed. Her employee type is
               FULL_TIME and this rule wants CONTRACTOR, so the three country clauses beside it never
               get a say.
             </Row>

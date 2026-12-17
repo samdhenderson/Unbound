@@ -46,7 +46,7 @@ import type { useOktaApi } from '../../../hooks/useOktaApi';
 import { useVerbRun, type VerbRun } from '../../selection/run/useVerbRun';
 import type { RuleBuilder } from './useRuleBuilder';
 import type { RuleDraftKey, RuleDrafts } from './useRuleDrafts';
-import { builderSaveGate, saveWithheldText, type BuilderSaveGate } from './ruleBuilderSave';
+import { builderSaveGate, type BuilderSaveGate } from './ruleBuilderSave';
 import { useRuleConditionUndo, type RuleConditionUndo } from './useRuleConditionUndo';
 
 /** What the tab hands the builder so it can write. Absent: the builder only drafts. */
@@ -103,8 +103,6 @@ export interface RuleConditionRun {
   basket: SelectionBasket;
   /** Whether Save / Create is offered, and why not. */
   gate: BuilderSaveGate;
-  /** The one sentence stating why Save / Create is not offered; `null` when it is. */
-  notice: string | null;
   /** Save an existing rule. Absent unless offered. */
   save?: () => void;
   /** Save and turn on an inactive rule. Absent unless offered. */
@@ -351,7 +349,6 @@ export function useRuleConditionRun({
     run,
     basket,
     gate,
-    notice: gate.offered ? null : saveWithheldText(gate.reason, facts),
     ...(offered && rule ? { save: () => startEdit(false) } : {}),
     ...(withActivate && rule ? { saveAndActivate: () => startEdit(true) } : {}),
     ...(offered && !rule ? { create: () => startCreate(false) } : {}),

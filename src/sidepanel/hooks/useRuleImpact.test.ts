@@ -1,8 +1,8 @@
 /**
  * @module sidepanel/hooks/useRuleImpact.test
- * @description Behaviour of the rule-impact modal driver — chiefly the two
+ * @description Behaviour of the rule page's impact read — chiefly the two
  * stale-capture guards that stop a capture started for one rule from clobbering
- * the state of a modal that has since been reopened for another rule (or closed),
+ * the state of a card that has since been read for another rule (or cancelled),
  * plus the failure path that turns a rejected capture into a readable error.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -59,16 +59,20 @@ const makeCapture = () => {
   const calls: {
     rule: RuleImpactInput;
     onProgress?: (current: number, total: number, message: string) => void;
+    isStopped?: () => boolean;
     deferred: Deferred<RuleImpactSummary>;
   }[] = [];
 
   const captureRuleImpact = vi.fn(
     (
       rule: RuleImpactInput,
-      opts?: { onProgress?: (current: number, total: number, message: string) => void },
+      opts?: {
+        onProgress?: (current: number, total: number, message: string) => void;
+        isStopped?: () => boolean;
+      },
     ) => {
       const d = deferred<RuleImpactSummary>();
-      calls.push({ rule, onProgress: opts?.onProgress, deferred: d });
+      calls.push({ rule, onProgress: opts?.onProgress, isStopped: opts?.isStopped, deferred: d });
       return d.promise;
     },
   );
@@ -116,10 +120,9 @@ describe('useRuleImpact', () => {
     const { captureRuleImpact, calls } = makeCapture();
     const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-    act(() => result.current.open(ruleB, 'deactivate'));
+    act(() => result.current.open(ruleB));
 
     expect(result.current.rule).toEqual(ruleB);
-    expect(result.current.mode).toBe('deactivate');
     expect(result.current.status).toBe('loading');
     expect(result.current.progress).toEqual({
       current: 0,
@@ -144,18 +147,18 @@ describe('useRuleImpact', () => {
   });
 
   describe('stale-capture guards', () => {
-    it('ignores a resolved capture belonging to a rule the modal has moved off', async () => {
+    it('ignores a resolved capture belonging to a rule the hook has moved off', async () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
+      act(() => result.current.open(ruleA));
       // Reopened for another rule while rule A's capture is still in flight.
-      act(() => result.current.open(ruleB, 'deactivate'));
+      act(() => result.current.open(ruleB));
 
       calls[0].deferred.resolve(summaryFor(ruleA));
       await flush();
 
-      // Rule A's late answer must not land on rule B's modal.
+      // Rule A's late answer must not land on rule B's answer.
       expect(result.current.summary).toBeNull();
       expect(result.current.status).toBe('loading');
       expect(result.current.rule).toEqual(ruleB);
@@ -173,12 +176,12 @@ describe('useRuleImpact', () => {
       expect(result.current.summary?.ruleId).toBe(ruleB.id);
     });
 
-    it('ignores a rejected capture belonging to a rule the modal has moved off', async () => {
+    it('ignores a rejected capture belonging to a rule the hook has moved off', async () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
-      act(() => result.current.open(ruleB, 'deactivate'));
+      act(() => result.current.open(ruleA));
+      act(() => result.current.open(ruleB));
 
       calls[0].deferred.reject(new Error('rule A capture failed'));
       await flush();
@@ -196,12 +199,12 @@ describe('useRuleImpact', () => {
       expect(result.current.summary?.ruleId).toBe(ruleB.id);
     });
 
-    it('ignores progress reported by a capture the modal has moved off', () => {
+    it('ignores progress reported by a capture the hook has moved off', () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
-      act(() => result.current.open(ruleB, 'deactivate'));
+      act(() => result.current.open(ruleA));
+      act(() => result.current.open(ruleB));
 
       act(() => calls[0].onProgress?.(1, 1, 'Loading members for Vendor Access…'));
 
@@ -220,11 +223,11 @@ describe('useRuleImpact', () => {
       });
     });
 
-    it('ignores a capture that settles after the modal was closed', async () => {
+    it('ignores a capture that settles after the hook was closed', async () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
+      act(() => result.current.open(ruleA));
       act(() => result.current.close());
 
       expect(result.current.rule).toBeNull();
@@ -239,11 +242,11 @@ describe('useRuleImpact', () => {
       expect(result.current.progress).toBeNull();
     });
 
-    it('ignores a capture that fails after the modal was closed', async () => {
+    it('ignores a capture that fails after the hook was closed', async () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
+      act(() => result.current.open(ruleA));
       act(() => result.current.close());
 
       calls[0].deferred.reject(new Error('rule A capture failed'));
@@ -260,7 +263,7 @@ describe('useRuleImpact', () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'deactivate'));
+      act(() => result.current.open(ruleA));
       calls[0].deferred.reject(new Error('Failed to fetch group rules'));
       await flush();
 
@@ -268,7 +271,7 @@ describe('useRuleImpact', () => {
       expect(result.current.failure).toEqual({ code: 'unreported' });
       expect(result.current.summary).toBeNull();
       expect(result.current.progress).toBeNull();
-      // The rule stays put so the modal can keep naming what failed.
+      // The rule stays put so the card can keep naming what failed.
       expect(result.current.rule).toEqual(ruleA);
     });
 
@@ -276,7 +279,7 @@ describe('useRuleImpact', () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
+      act(() => result.current.open(ruleA));
       calls[0].deferred.reject('cancelled');
       await flush();
 
@@ -288,12 +291,12 @@ describe('useRuleImpact', () => {
       const { captureRuleImpact, calls } = makeCapture();
       const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-      act(() => result.current.open(ruleA, 'preview'));
+      act(() => result.current.open(ruleA));
       calls[0].deferred.reject(new Error('Failed to fetch group rules'));
       await flush();
       expect(result.current.status).toBe('error');
 
-      act(() => result.current.open(ruleB, 'deactivate'));
+      act(() => result.current.open(ruleB));
       expect(result.current.failure).toBeNull();
       expect(result.current.status).toBe('loading');
 
@@ -308,7 +311,7 @@ describe('useRuleImpact', () => {
     const { captureRuleImpact, calls } = makeCapture();
     const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
 
-    act(() => result.current.open(ruleA, 'preview'));
+    act(() => result.current.open(ruleA));
     calls[0].deferred.resolve(summaryFor(ruleA));
     await flush();
     expect(result.current.summary?.ruleId).toBe(ruleA.id);
@@ -320,5 +323,74 @@ describe('useRuleImpact', () => {
     expect(result.current.summary).toBeNull();
     expect(result.current.failure).toBeNull();
     expect(result.current.progress).toBeNull();
+  });
+
+  describe('cancel', () => {
+    it('stops a first read and returns to idle, telling the capture to stop', async () => {
+      const { captureRuleImpact, calls } = makeCapture();
+      const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
+
+      act(() => result.current.open(ruleA));
+      expect(calls[0].isStopped?.()).toBe(false);
+      act(() => result.current.cancel());
+
+      // Retargeted from "the shared cancelOperation was called": the stop is now the read's own.
+      expect(calls[0].isStopped?.()).toBe(true);
+      expect(result.current.status).toBe('idle');
+      expect(result.current.progress).toBeNull();
+
+      // The cancelled capture's late answer does not land.
+      calls[0].deferred.resolve(summaryFor(ruleA));
+      await flush();
+      expect(result.current.status).toBe('idle');
+      expect(result.current.summary).toBeNull();
+    });
+
+    it('hands back the last answer when a refresh is cancelled', async () => {
+      const { captureRuleImpact, calls } = makeCapture();
+      const { result } = renderHook(() => useRuleImpact(captureRuleImpact));
+
+      act(() => result.current.open(ruleA));
+      calls[0].deferred.resolve(summaryFor(ruleA));
+      await flush();
+
+      act(() => result.current.open(ruleA));
+      expect(result.current.status).toBe('loading');
+      act(() => result.current.cancel());
+
+      expect(result.current.status).toBe('done');
+      expect(result.current.summary?.ruleId).toBe(ruleA.id);
+
+      calls[1].deferred.reject(new Error('cancelled'));
+      await flush();
+      expect(result.current.status).toBe('done');
+      expect(result.current.failure).toBeNull();
+    });
+  });
+
+  describe('scope', () => {
+    it('drops the answer when the rule’s target groups change', async () => {
+      const { captureRuleImpact, calls } = makeCapture();
+      const { result, rerender } = renderHook(
+        ({ scope }) => useRuleImpact(captureRuleImpact, scope),
+        {
+          initialProps: { scope: 'a:g1' },
+        },
+      );
+
+      act(() => result.current.open(ruleA));
+      calls[0].deferred.resolve(summaryFor(ruleA));
+      await flush();
+      expect(result.current.status).toBe('done');
+
+      rerender({ scope: 'a:g1,g2' });
+      expect(result.current.status).toBe('idle');
+      expect(result.current.summary).toBeNull();
+
+      // A cancelled refresh under the new groups has no old answer to hand back.
+      act(() => result.current.open(ruleA));
+      act(() => result.current.cancel());
+      expect(result.current.status).toBe('idle');
+    });
   });
 });

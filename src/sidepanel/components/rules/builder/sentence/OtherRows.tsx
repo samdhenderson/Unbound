@@ -6,13 +6,14 @@
  * - A function row is any other boolean function, shown as its label then its labelled
  *   arguments.
  * - A value row is a value standing where a condition goes (`user.isContractor`).
- * - A kept row is text Visual does not model. It sits on a dashed white tile, in mono, with
- *   "Kept as written." and why, and **Edit in Text**.
+ * - A kept row is text Visual does not model. It sits on a dashed white tile, in mono, with the
+ *   short mark **Kept as written** (its reason, chosen by the island's reason code, on the mark)
+ *   and **Edit in Text**.
  * - A folded group is a group nested past the indent limit, shown as one dashed tile
  *   ("any of 3 conditions · title is “VP”, …") with **Open**.
  */
 import React from 'react';
-import { TextLink } from '../../../shared';
+import { ReasonMark, TextLink } from '../../../shared';
 import type { Placed } from '../../../../../shared/rules/builder/sentence/editKit';
 import { foldSummary } from '../../../../../shared/rules/builder/sentence/fold';
 import type {
@@ -89,12 +90,16 @@ export const KeptRow: React.FC<{ placed: Placed & { readonly item: SentenceKept 
       variant="kept"
       control={control}
       below={
-        <p className="text-xs text-neutral-600">
-          {`${KEPT_TEXT.lead} ${KEPT_REASON_TEXT[reason]} `}
-          <TextLink size="sm" onClick={() => editing.editAsText(span)}>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <ReasonMark reason={KEPT_REASON_TEXT[reason]}>{KEPT_TEXT.mark}</ReasonMark>
+          <TextLink
+            size="sm"
+            className="relative after:absolute after:inset-x-0 after:-inset-y-1"
+            onClick={() => editing.editAsText(span)}
+          >
             {KEPT_TEXT.editInText}
           </TextLink>
-        </p>
+        </div>
       }
     >
       <code className="min-w-0 font-mono text-xs break-all text-neutral-900">

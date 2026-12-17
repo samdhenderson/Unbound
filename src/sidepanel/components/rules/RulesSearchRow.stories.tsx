@@ -29,7 +29,17 @@ const meta = {
       },
     },
   },
+  // The card the toggle controls lives in the rung; a stand-in carries its id here.
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <div id="rules-filter-card" />
+      </>
+    ),
+  ],
   argTypes: {
+    filtersId: { description: "DOM id of the filter card: the toggle's aria-controls." },
     searchQuery: { description: 'Current search text.' },
     onSearchChange: { description: 'Called with the full next query on each keystroke.' },
     filtersOpen: { description: 'Whether the filter panel below the band is open.' },
@@ -44,6 +54,7 @@ const meta = {
     filtersOpen: false,
     onToggleFilters: fn(),
     activeFilterCount: 0,
+    filtersId: 'rules-filter-card',
   },
 } satisfies Meta<typeof RulesSearchRow>;
 
@@ -116,6 +127,6 @@ export const Interactive: Story = {
 
     const toggle = canvas.getByRole('button', { name: 'Filters' });
     await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   },
 };

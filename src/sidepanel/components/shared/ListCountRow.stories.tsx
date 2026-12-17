@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import ListCountRow, { type ListCountRowProps } from './ListCountRow';
 import { SELECT_MODE_OFF, SELECT_MODE_ON, useSelectMode } from './selectMode';
+import Select from './Select';
 
 const selection = {
   boundary: 'available' as const,
@@ -385,4 +386,33 @@ export const AboveAList: Story = {
       </ul>
     </div>
   ),
+};
+
+/**
+ * A list-level control beside Select, as the rules list's sort sits: one trailing
+ * cluster, the control first.
+ */
+export const WithControls: Story = {
+  args: {
+    selection: undefined,
+    controls: (
+      <Select
+        size="sm"
+        fullWidth={false}
+        ariaLabel="Sort rules"
+        value="default"
+        onChange={fn()}
+        options={[
+          { value: 'default', label: 'Sort: Default' },
+          { value: 'name', label: 'Sort: Name' },
+        ]}
+      />
+    ),
+  },
+  render: (args) => <WithMode {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('combobox', { name: 'Sort rules' })).toBeInTheDocument();
+    await expect(labels(canvasElement)).toEqual(['Select']);
+  },
 };

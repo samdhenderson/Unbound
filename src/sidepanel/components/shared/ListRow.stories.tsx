@@ -250,8 +250,8 @@ const StagedBody = ({ name, change }: { name: string; change: 'Added' | 'Removed
       </div>
       <div className="mt-0.5 truncate text-xs text-neutral-700">
         {change === 'Added'
-          ? 'Everyone this rule matches will be added to this group.'
-          : 'People this rule added to this group are removed from it.'}
+          ? 'Everyone this rule matches is added.'
+          : 'People this rule added are removed once the rule is active.'}
       </div>
     </div>
     <Badge variant={change === 'Added' ? 'success' : 'danger'}>{change}</Badge>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as copy from './expressionCopy';
 import { blockName } from '../sentence/blockName';
+import { KEPT_REASON_TEXT } from '../sentence/sentenceLabels';
 import { createDoc } from '../../../../../shared/rules/builder/document';
 import { projectTree } from '../../../../../shared/rules/builder/tree/project';
 
@@ -35,7 +36,7 @@ describe('expressionCopy', () => {
   });
 
   it('gives every island reason a complete sentence', () => {
-    const reasons = Object.entries(copy.ISLAND_REASON_TEXT);
+    const reasons = Object.entries(KEPT_REASON_TEXT);
     expect(reasons).toHaveLength(18);
     for (const [reason, text] of reasons) expect(text, reason).toMatch(/^[A-Z].+\.$/);
   });

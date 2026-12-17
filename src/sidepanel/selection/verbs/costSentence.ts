@@ -65,6 +65,43 @@ function joinClauses(parts: readonly string[]): string {
  * // => 'Takes 3 requests and 3 membership walks.'
  */
 export function costSentence(cost: VerbCost): string {
+  const spend = spendClause(cost);
+  const reads = spend === '' ? 'Takes no requests.' : `Takes ${spend}.`;
+
+  if (cost.writes === 0) return reads;
+  return `${reads} Makes ${pluralize(cost.writes, CHANGE)} in Okta.`;
+}
+
+/** A walk counted without its kind, for the short quote. */
+const WALK: NounForms = { one: 'walk', other: 'walks' };
+
+/**
+ * The read half of {@link costSentence}, short enough to sit inside the control that spends it
+ * (`Button`'s `sublabel`): the request count, then the walk count, joined by `+`. A walk is
+ * counted, not named, so the control pairs it with the sentence as its description. A
+ * read-only cost only: it says nothing about writes.
+ *
+ * A walk that fans out (`upTo`, or a name search that walks every group it finds) is one
+ * walk only in name, so a cost carrying one is quoted in the sentence's own words instead.
+ *
+ * @example
+ * costPhrase({ requests: 1, walks: [{ count: 1, kind: 'user-membership' }], writes: 0 });
+ * // => '1 request + 1 walk'
+ */
+export function costPhrase(cost: VerbCost): string {
+  const walks = (cost.walks ?? []).filter((walk) => walk.count > 0);
+  if (walks.some((walk) => walk.upTo !== undefined || walk.kind === 'group-name-search')) {
+    return spendClause(cost);
+  }
+  const parts: string[] = [];
+  if (cost.requests > 0) parts.push(pluralize(cost.requests, REQUEST));
+  const walkCount = walks.reduce((sum, walk) => sum + walk.count, 0);
+  if (walkCount > 0) parts.push(pluralize(walkCount, WALK));
+  return parts.join(' + ') || 'No requests';
+}
+
+/** The counted reads, joined: `''` when there are none. */
+function spendClause(cost: VerbCost): string {
   const parts: string[] = [];
   if (cost.requests > 0) parts.push(pluralize(cost.requests, REQUEST));
   // One clause per kind, in the order the verb declared them — a walk of nothing
@@ -75,9 +112,5 @@ export function costSentence(cost: VerbCost): string {
       walk.upTo === undefined ? '' : `, up to ${walk.upTo}${walk.count > 1 ? ' each' : ''}`;
     parts.push(`${pluralize(walk.count, WALK_NOUNS[walk.kind])}${cap}`);
   }
-
-  const spend = parts.length === 0 ? 'Takes no requests.' : `Takes ${joinClauses(parts)}.`;
-
-  if (cost.writes === 0) return spend;
-  return `${spend} Makes ${pluralize(cost.writes, CHANGE)} in Okta.`;
+  return joinClauses(parts);
 }

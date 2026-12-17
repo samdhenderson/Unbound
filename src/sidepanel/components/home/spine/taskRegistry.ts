@@ -327,7 +327,7 @@ const ruleVerb = (
 const SCAN_NOTE = `The scan reads the app’s assignments at ${ASSIGNMENT_SCAN_PACE_PER_MINUTE} pages a minute, then the members of each assigned group. Nothing is written to Okta.`;
 
 /** What Preview impact reads, stated for its chooser. */
-const IMPACT_NOTE = `Preview impact reads each target group’s roster, ${PER_PAGE}, and the org’s rules.`;
+const IMPACT_NOTE = `Preview impact reads each target group (1 request), its roster, ${PER_PAGE}, and the org’s rules.`;
 
 const BUILD: (detail: string) => TaskDef = (detail) => ({
   id: 'build',

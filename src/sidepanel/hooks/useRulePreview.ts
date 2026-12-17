@@ -62,6 +62,9 @@ export type { RulePreviewResult, RulePreviewSource } from './rulePreviewAssembly
 
 const log = createLogger('useRulePreview');
 
+/** Retrying a failed schema read: the one profile-schema request. */
+export const SCHEMA_RETRY_QUOTE: VerbCost = { requests: 1, writes: 0 };
+
 /** Why there is no preview to offer. A code; the sentence is copy. */
 export type RulePreviewWithheldReason =
   /** No Okta tab is connected, so nothing can be read. */
@@ -122,9 +125,13 @@ export interface UseRulePreviewOptions {
 export interface RulePreview {
   /** Where the preview stands. */
   state: RulePreviewState;
-  /** What a run will read, or `null` when no run is on offer. */
+  /**
+   * What pressing spends: the run when armed, the same read again when done (Re-read) or
+   * failed (Retry), or the schema request when the schema failed; `null` when nothing is on
+   * offer.
+   */
   quote: VerbCost | null;
-  /** Start the preview. A no-op unless armed (or failed, to retry). */
+  /** Start the preview, read a finished one again, or retry a failed one. A no-op while running. */
   run: () => void;
   /** Stop a running preview and drop its result. */
   cancel: () => void;
@@ -274,8 +281,8 @@ export function useRulePreview({
     const verdicts = facts;
     const runKey = key;
     if (!current || !tree || ticketRef.current) return;
-    // Armed only: a finished preview for these inputs is not re-read by a second press.
-    if (runState?.key === runKey && runState.phase !== 'failed') return;
+    // A run in flight is not doubled; a finished one is read again from Okta (Re-read).
+    if (runState?.key === runKey && runState.phase === 'running') return;
 
     const ticket = { stopped: false };
     ticketRef.current = ticket;
@@ -351,6 +358,14 @@ export function useRulePreview({
     return { status: 'armed', quote: plan.quote, source: plan.source };
   }, [ast, targetTabId, runState, key, schemaState.status, candidate, plan]);
 
-  const quote = state.status === 'armed' ? state.quote : null;
+  // What pressing spends: the plan's walks to run, re-read or retry; the schema request to retry it.
+  const quote =
+    state.status === 'armed'
+      ? state.quote
+      : state.status === 'failed' && state.reason === 'schema-unavailable'
+        ? SCHEMA_RETRY_QUOTE
+        : (state.status === 'done' || state.status === 'failed') && plan
+          ? plan.quote
+          : null;
   return { state, quote, run, cancel };
 }

@@ -5,7 +5,7 @@
  * envelope. Consumed by `TabStateManager`.
  */
 
-import type { FormattedRule, RuleStats, GroupSummary } from '../types';
+import type { FormattedRule, GroupSummary } from '../types';
 import type { RuleSortMode } from '../rules/similarity';
 
 /**
@@ -33,8 +33,8 @@ export interface RulesTabState extends BaseTabState {
   // `src/sidepanel/`.
   /** The list's `Status` axis. */
   statusFilter: 'all' | 'active' | 'inactive' | 'broken';
-  /** The list's `Show` axis. */
-  showFilter: 'all' | 'conflicts' | 'current-group';
+  /** The list's `Show` axis. An older record may hold a retired value; `restoreRuleFilters` reads it as `all`. */
+  showFilter: 'all' | 'conflicts';
   /**
    * The single chip a state saved before the two-axis panel holds. Read once by
    * `restoreRuleFilters`, never written.
@@ -42,7 +42,6 @@ export interface RulesTabState extends BaseTabState {
   activeFilter?: string;
   sortMode: RuleSortMode;
   cachedRules: FormattedRule[] | null;
-  cachedStats: RuleStats | null;
   lastFetchTime: string | null;
 }
 

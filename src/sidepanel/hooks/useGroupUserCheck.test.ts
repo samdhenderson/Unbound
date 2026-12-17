@@ -1,7 +1,7 @@
 /**
  * `useGroupUserCheck` — composition only. The subject load is mocked at the
  * `useOktaApi` facade; the picker's search is never exercised. What these pin:
- * a subject with rules still loading is pending, a failed rules load is
+ * a pick reads nothing until Check, a subject with rules still loading is pending, a failed rules load is
  * `inventory-unavailable`, a loaded pair is a verdict, and a group change
  * retracts the subject.
  */
@@ -19,6 +19,14 @@ vi.mock('./useOktaApi', () => ({
 }));
 
 import { useGroupUserCheck } from './useGroupUserCheck';
+
+type Hook = { current: ReturnType<typeof useGroupUserCheck> };
+
+/** Pick the user, then press Check: picking alone reads nothing. */
+async function pickAndRead(result: Hook) {
+  act(() => result.current.picker.pick(subjectUser));
+  await act(async () => result.current.read?.());
+}
 
 const group = (over: Partial<GroupSummary> = {}): GroupSummary => ({
   id: '00gFAKEGROUP01',
@@ -84,16 +92,26 @@ describe('useGroupUserCheck', () => {
   it('is none until a subject is loaded, then a verdict over the feeding rules', async () => {
     const { result } = setup();
     expect(result.current.check).toEqual({ kind: 'none' });
-    await act(async () => result.current.picker.pick(subjectUser));
+    await pickAndRead(result);
     expect(result.current.check).toMatchObject({
       kind: 'verdict',
       verdict: { kind: 'would-be-added', grantingRuleIds: [feeding.id] },
     });
   });
 
+  it('reads nothing on a pick, only on Check', async () => {
+    const { result } = setup();
+    act(() => result.current.picker.pick(subjectUser));
+    expect(result.current.chosen).toEqual({ userId: subjectUser.id, name: 'Ada L' });
+    expect(result.current.subject.status).toBe('idle');
+    expect(api.loadQualificationSubject).not.toHaveBeenCalled();
+    await act(async () => result.current.read?.());
+    expect(api.loadQualificationSubject).toHaveBeenCalledWith(subjectUser.id);
+  });
+
   it('is pending, never a verdict, while the rules are still loading', async () => {
     const { result, rerender } = setup({ feedingRules: [], rulesStatus: 'loading' });
-    await act(async () => result.current.picker.pick(subjectUser));
+    await pickAndRead(result);
     expect(result.current.check).toEqual({ kind: 'pending' });
     rerender({ feedingRules: [feeding], rulesStatus: 'done' });
     expect(result.current.check.kind).toBe('verdict');
@@ -101,13 +119,13 @@ describe('useGroupUserCheck', () => {
 
   it('reports a failed rules load as inventory-unavailable, not as no feeding rule', async () => {
     const { result } = setup({ feedingRules: [], rulesStatus: 'error' });
-    await act(async () => result.current.picker.pick(subjectUser));
+    await pickAndRead(result);
     expect(result.current.check).toMatchObject({ verdict: { kind: 'inventory-unavailable' } });
   });
 
   it('retracts the subject when the group changes, without another load', async () => {
     const { result, rerender } = setup();
-    await act(async () => result.current.picker.pick(subjectUser));
+    await pickAndRead(result);
     expect(result.current.subject.status).toBe('loaded');
     rerender({ group: group({ id: '00gFAKEGROUP02', name: 'Other' }) });
     expect(result.current.subject.status).toBe('idle');

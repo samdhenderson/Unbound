@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn } from 'storybook/test';
 import Button from './Button';
 import Icon from './Icon';
+import { stylesLoaded } from '../../../test/harness/layout';
 
 /**
  * The primary text button primitive — five variants, four sizes, optional
@@ -47,6 +48,10 @@ const meta = {
       description: 'Optional count/badge pill rendered at the trailing edge (e.g. unread count).',
     },
     title: { description: 'Native `title` tooltip.' },
+    sublabel: {
+      description:
+        'A small second line under the label, such as the cost of a read. Part of the accessible name. A two-line button holds its size’s fixed height, border included, and keeps its width while loading; `xs` cannot take one.',
+    },
   },
   args: {
     children: 'Add group',
@@ -198,7 +203,8 @@ export const Pressed: Story = {
 
 /** The four size steps side by side. `xs` (24px) is for furniture around a list, never a page's own verb. */
 export const Sizes: Story = {
-  render: (args) => (
+  // `xs` takes no sublabel, so the control's value is left out of this row.
+  render: ({ sublabel: _sublabel, ...args }) => (
     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
       <Button {...args} size="xs">
         Extra small
@@ -252,4 +258,66 @@ export const LabelWithElementChild: Story = {
     </div>
   ),
   args: { variant: 'ghost', size: 'xs' },
+};
+
+/**
+ * `sublabel` puts a small second line under the label: here, what the press spends. The
+ * button holds its size's fixed height, border included (36px at `sm`), and the line takes
+ * the label's colour on every variant, so it holds the label's contrast.
+ */
+export const WithSublabel: Story = {
+  args: {
+    size: 'sm',
+    children: 'Check',
+    sublabel: '1 request + 1 walk',
+    title: 'Takes 1 request and 1 user group-list walk.',
+  },
+  play: async ({ canvas }) => {
+    // With a title the sublabel is decorative: the name is the label, the title states the cost.
+    const button = canvas.getByRole('button', { name: 'Check' });
+    await expect(button).toHaveAccessibleDescription('Takes 1 request and 1 user group-list walk.');
+  },
+};
+
+/**
+ * The sublabel on every variant a verb uses, for the contrast check, at each size that takes
+ * one; the last of each row is the secondary loading, the same width as the idle secondary.
+ */
+export const SublabelVariants: Story = {
+  render: (args) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {(['sm', 'md', 'lg'] as const).map((size) => (
+        <div
+          key={size}
+          data-size={size}
+          style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}
+        >
+          {(['primary', 'secondary', 'danger', 'success', 'ghost'] as const).map((variant) => (
+            <Button key={variant} {...args} size={size} variant={variant} sublabel="2 requests">
+              Check
+            </Button>
+          ))}
+          <Button {...args} size={size} sublabel="2 requests" loading>
+            Check
+          </Button>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = canvasElement.querySelectorAll<HTMLElement>('[data-size]');
+    for (const row of rows) {
+      const buttons = [...row.querySelectorAll('button')];
+      // Loading keeps the name, so the spinner never renames the verb.
+      await expect(buttons.at(-1)).toHaveAccessibleName('Check 2 requests');
+      if (!stylesLoaded()) continue;
+      // Every variant holds one height, border or none.
+      const heights = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+      await expect(heights.size).toBe(1);
+      // Loading (secondary, the default) holds the width of the idle secondary.
+      await expect(buttons.at(-1)?.getBoundingClientRect().width).toBe(
+        buttons[1]?.getBoundingClientRect().width,
+      );
+    }
+  },
 };

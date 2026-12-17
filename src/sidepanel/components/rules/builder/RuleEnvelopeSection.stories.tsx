@@ -21,8 +21,7 @@ const excluded = (count: number) =>
 const noReport: AdminTargetReport = new Map();
 
 /**
- * The builder's envelope: name, who the rule applies to, the groups it assigns to,
- * and who it excludes.
+ * The builder's cards around the condition: Name, Added to and Except.
  */
 const meta = {
   title: 'Components/App screens/Rules/Builder/RuleEnvelopeSection',
@@ -33,14 +32,14 @@ const meta = {
     docs: {
       description: {
         component:
-          'The `DetailSection` above **Condition** in the rule builder. **Name** is the shared ' +
-          '`Input` whose hint is the live `n/50` count; its lint findings are the field’s error. ' +
-          '**Assign to** holds the targets as removable chips ' +
-          'with an `n/100` counter and adds through the group picker; beneath them sit the ' +
-          'admin-group preflight’s findings for added targets (a group with admin roles blocks, ' +
-          'with **Remove target**; a refused read is stated as not checked) and each removed ' +
-          'target’s consequence with **Put back**. **Except** counts the rule’s excluded users, ' +
-          'lists them on **Review**, and warns from 90 of Okta’s 100.\n\n' +
+          'The rule builder’s cards in reading order: **Name**, the condition (its `children`), ' +
+          '**Added to** and **Except**. Each card’s badges sit in its header’s trailing slot. ' +
+          '**Name** is the shared `Input` whose hint is the live `n/50` count; its lint findings ' +
+          'are the field’s error. **Added to** holds the targets as chips whose state shows the ' +
+          'pending change (added, removed with **Put back**, not found), with an `n/100` count, ' +
+          'and adds through the group picker; beneath them sit the admin-group preflight’s ' +
+          'findings for added targets. **Except** counts the rule’s excluded users, lists them ' +
+          'on **Review**, warns from 90 of Okta’s 100, and is marked **Read-only**.\n\n' +
           'Presentational: the draft is `useRuleEnvelope`’s and the preflight ' +
           '`useAdminTargetCheck`’s.',
       },
@@ -48,7 +47,7 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div className="p-(--sp-gutter)">
+      <div className="max-w-[440px] space-y-(--sp-rung) p-(--sp-gutter)">
         <Story />
       </div>
     ),
@@ -99,7 +98,39 @@ export const ExistingRule: Story = {
     await expect(canvas.getByText('25/50')).toBeInTheDocument();
     await expect(canvas.getByText('1/100')).toBeInTheDocument();
     await expect(canvas.queryByText('Applies to')).not.toBeInTheDocument();
-    await expect(canvas.getByText('No one is excluded.')).toBeInTheDocument();
+    await expect(
+      within(canvas.getByRole('region', { name: 'Except' })).getByText('No one'),
+    ).toBeInTheDocument();
+  },
+};
+
+/** A new rule with nothing in it: Name and Added to are marked **Required**. */
+export const NewRuleRequired: Story = {
+  args: {
+    isNew: true,
+    name: '',
+    groupIds: [],
+    excludedUserIds: [],
+    required: { name: true, targets: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const name of ['Name', 'Added to']) {
+      await expect(
+        within(canvas.getByRole('region', { name })).getByText('Required'),
+      ).toBeInTheDocument();
+    }
+  },
+};
+
+/** A held target the org's complete group list lacks: its chip's alert mark carries why. */
+export const TargetMissing: Story = {
+  args: { groupIds: [KEPT, ADDED], missing: new Set([KEPT]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Not found' })).toHaveAccessibleDescription(
+      'The org’s complete group list does not hold this group.',
+    );
   },
 };
 
@@ -130,14 +161,12 @@ export const NameTooLong: Story = {
   },
 };
 
-/** A target staged for removal: the consequence is stated, and **Put back** undoes it. */
+/** A target staged for removal: its chip is struck, and **Put back** undoes it. */
 export const TargetRemoved: Story = {
   args: { groupIds: [ADDED], removed: [KEPT] },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(
-      canvas.getByRole('button', { name: 'Put Engineering – All back in the target groups' }),
-    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Put back Engineering – All' }));
     await expect(args.onAddTarget).toHaveBeenCalledWith({ id: KEPT });
   },
 };
@@ -187,12 +216,14 @@ export const ExclusionsNotLoaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Except')).toBeVisible();
-    await expect(canvas.getByText(/^Not loaded:/)).toBeVisible();
-    await expect(canvas.queryByText('No one is excluded.')).not.toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Not loaded' })).toHaveAccessibleDescription(
+      'This view did not read the rule’s excluded users.',
+    );
+    await expect(canvas.queryByText('No one')).not.toBeInTheDocument();
   },
 };
 
-/** No Okta tab: the picker is omitted. The rung's one alert says why; the field does not. */
+/** No Okta tab: the picker is omitted, without a line of its own. */
 export const Disconnected: Story = {
   args: { searchGroups: undefined },
   play: async ({ canvasElement }) => {

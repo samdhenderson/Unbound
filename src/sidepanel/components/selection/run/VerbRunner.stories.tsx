@@ -607,8 +607,8 @@ export const ConfirmAReversibleWrite: Story = {
         cost: { requests: 3, writes: 1 },
         items: 1,
         lines: [
-          'Engineering Managers is added. Everyone this rule matches will be added to it.',
-          'Contractors is removed. People this rule added to Contractors are removed from it.',
+          'Engineering Managers is added. Everyone this rule matches is added.',
+          'Contractors is removed. People this rule added are removed once the rule is active.',
           'This rule is deactivated while its groups are saved. Users who are new or changed in that time aren’t evaluated until it is active again.',
         ],
       },

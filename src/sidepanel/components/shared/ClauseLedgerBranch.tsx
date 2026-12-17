@@ -15,6 +15,7 @@ import React from 'react';
 import Eyebrow from './Eyebrow';
 import AlertMessage from './AlertMessage';
 import ClauseLedgerClause from './ClauseLedgerClause';
+import { CONNECTIVE_LABEL } from './clauseConnectiveLabel';
 import type { GroupNameResolver } from './RuleExpressionText';
 import type {
   ClauseTreeNode,
@@ -28,6 +29,11 @@ export interface ClauseLedgerBranchProps {
   node: ConnectiveNode;
   /** Names group ids inside descendant clauses. */
   resolveGroupName?: GroupNameResolver;
+  /**
+   * Whether the branch prints its own connective label. Defaults to `true`; the ledger's
+   * root passes `false` because it prints the label on its own line, beside the view switch.
+   */
+  showLabel?: boolean;
 }
 
 /** Props for {@link ClauseTreeNodeView}. */
@@ -37,12 +43,6 @@ export interface ClauseTreeNodeViewProps {
   /** Names group ids inside descendant clauses. */
   resolveGroupName?: GroupNameResolver;
 }
-
-/** Connective kind → the eyebrow label naming both its meaning and its operator. */
-const CONNECTIVE_LABEL: Record<ConnectiveNode['kind'], string> = {
-  and: 'All must match · AND',
-  or: 'Any satisfies · OR',
-};
 
 /**
  * Which bound dropped something → what the reader is not seeing. A depth collapse
@@ -101,12 +101,16 @@ export const ClauseTreeNodeView: React.FC<ClauseTreeNodeViewProps> = ({
  * One connective group: its label, its children indented under a rail, and the
  * Kleene-shortcut note when the structured fields say one applies.
  */
-const ClauseLedgerBranch: React.FC<ClauseLedgerBranchProps> = ({ node, resolveGroupName }) => {
+const ClauseLedgerBranch: React.FC<ClauseLedgerBranchProps> = ({
+  node,
+  resolveGroupName,
+  showLabel = true,
+}) => {
   const note = kleeneNote(node);
 
   return (
     <div className="space-y-2">
-      <Eyebrow>{CONNECTIVE_LABEL[node.kind]}</Eyebrow>
+      {showLabel && <Eyebrow>{CONNECTIVE_LABEL[node.kind]}</Eyebrow>}
 
       <div className="space-y-2 border-l-2 border-neutral-200 pl-3">
         {node.children.map((child, index) => (

@@ -15,7 +15,7 @@ import { ProgressProvider } from '../contexts/ProgressContext';
 import { formatRuleForDisplay } from '../../shared/ruleUtils';
 import { loadOrgRules, type OrgRulesRead } from './fetchGroupRulesRequest';
 import type { UseOrgSnapshotResult } from '../cache/useOrgSnapshot';
-import type { FormattedRule, OktaGroupRule, RuleStats } from '../../shared/types';
+import type { FormattedRule, OktaGroupRule } from '../../shared/types';
 
 vi.mock('./fetchGroupRulesRequest', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./fetchGroupRulesRequest')>()),
@@ -62,18 +62,14 @@ const otherRawRule: OktaGroupRule = {
   actions: { assignUserToGroups: { groupIds: ['00gFAKE2'] } },
 };
 
-/** The org-wide payload: formatted with no current group, as the source does. */
-const orgRules: FormattedRule[] = [rawRule, otherRawRule].map((r) =>
-  formatRuleForDisplay(r, undefined, []),
-);
-const orgStats: RuleStats = { total: 2, active: 1, inactive: 1, conflicts: 0 };
+/** The org-wide payload, formatted as the source does. */
+const orgRules: FormattedRule[] = [rawRule, otherRawRule].map((r) => formatRuleForDisplay(r, []));
 
 /** One answer from the org-rules source. */
 function read(over: Partial<OrgRulesRead> = {}): OrgRulesRead {
   return {
     rules: orgRules,
     rawRules: [rawRule, otherRawRule],
-    stats: orgStats,
     conflicts: [],
     source: 'snapshot',
     obtainedAt: WALKED_AT,
@@ -109,7 +105,7 @@ beforeEach(() => {
 });
 
 describe('useRulesData loads', () => {
-  it('publishes one read of the org-rules source — rules and stats from the same answer', async () => {
+  it('publishes one read of the org-rules source', async () => {
     const { result } = renderHook(
       () => useRulesData({ targetTabId: 1, onError: vi.fn(), oktaOrigin: ORIGIN }),
       { wrapper },
@@ -124,11 +120,10 @@ describe('useRulesData loads', () => {
       force: false,
     });
     expect(result.current.rules).toEqual(orgRules);
-    expect(result.current.stats).toEqual(orgStats);
     expect(result.current.isLoading).toBe(false);
   });
 
-  it('reports a zero API cost and the walk’s start as the last fetch time for a snapshot read', async () => {
+  it('reports the walk’s start as the last fetch time for a snapshot read', async () => {
     const { result } = renderHook(
       () => useRulesData({ targetTabId: 1, onError: vi.fn(), oktaOrigin: ORIGIN }),
       { wrapper },
@@ -138,7 +133,6 @@ describe('useRulesData loads', () => {
       await result.current.loadRules();
     });
 
-    expect(result.current.apiCost).toBe(0);
     expect(result.current.lastFetchTime).toBe(new Date(WALKED_AT).toISOString());
   });
 
@@ -158,8 +152,7 @@ describe('useRulesData loads', () => {
   });
 
   it('serves the org-wide payload as given: no rule carries a group-scoped flag', async () => {
-    // The tab derives "targets the current group" from `groupIds` itself; a flag
-    // baked into a shared payload would be wrong for every other group.
+    // A group-scoped flag baked into a shared payload would be wrong for every other group.
     const { result } = renderHook(
       () => useRulesData({ targetTabId: 1, onError: vi.fn(), oktaOrigin: ORIGIN }),
       { wrapper },
@@ -171,10 +164,10 @@ describe('useRulesData loads', () => {
 
     const ruleOne = result.current.rules.find((r) => r.id === '0prFAKE1');
     expect(ruleOne?.groupIds).toContain('00gFAKE1');
-    expect(result.current.rules.every((r) => !r.affectsCurrentGroup)).toBe(true);
+    expect(result.current.rules.every((r) => !('affectsCurrentGroup' in r))).toBe(true);
   });
 
-  it('counts one request for a walk this load started', async () => {
+  it('forces the walk on Refresh', async () => {
     loadRulesFromSource.mockImplementation(async () =>
       read({ source: 'walk', obtainedAt: Date.now() }),
     );
@@ -190,7 +183,6 @@ describe('useRulesData loads', () => {
     expect(loadRulesFromSource).toHaveBeenCalledWith(expect.any(Function), ORIGIN, {
       force: true,
     });
-    expect(result.current.apiCost).toBe(1);
   });
 
   it('surfaces a failed read in the banner and keeps what was shown', async () => {
@@ -200,7 +192,7 @@ describe('useRulesData loads', () => {
       () => useRulesData({ targetTabId: 1, onError, oktaOrigin: ORIGIN }),
       { wrapper },
     );
-    act(() => result.current.hydrate({ rules: orgRules, stats: orgStats }));
+    act(() => result.current.hydrate({ rules: orgRules }));
 
     await act(async () => {
       await result.current.loadRules();
@@ -211,8 +203,6 @@ describe('useRulesData loads', () => {
     expect(onError).not.toHaveBeenCalledWith(expect.stringContaining('SENTINEL'));
     expect(result.current.loadFailure).toEqual({ code: 'unreported' });
     expect(result.current.rules).toEqual(orgRules);
-    // Not known, never a made-up zero.
-    expect(result.current.apiCost).toBeNull();
   });
 
   it('logs a fixed string on a failed read, never the caught message or error', async () => {

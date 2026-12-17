@@ -49,7 +49,7 @@ const meta = {
   },
   args: {
     title: 'Check user',
-    hint: 'Reads the user and their groups — two requests, writes nothing.',
+    hint: 'Writes nothing.',
   },
 } satisfies Meta<typeof UserPickerModal>;
 

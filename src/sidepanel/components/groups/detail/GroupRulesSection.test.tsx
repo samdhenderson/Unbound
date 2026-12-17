@@ -85,7 +85,7 @@ describe('GroupRulesSection', () => {
   it('states the empty fact without growing a create control of its own', () => {
     render(<GroupRulesSection {...base} assigningRules={[]} referencingRules={[]} />);
 
-    expect(screen.getByText(/Members are added manually or by app push/)).toBeInTheDocument();
+    expect(screen.getByText(/No rule assigns users to this group/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /rule/i })).not.toBeInTheDocument();
   });

@@ -74,7 +74,7 @@ describe('ruleIdentity status', () => {
     expect(summary.lead.mark).toEqual({ tone: 'danger', text: 'Broken' });
     expect(summary.notice).toEqual({
       tone: 'danger',
-      text: 'Okta marks this rule invalid and can no longer evaluate it. It can only be deleted.',
+      text: 'Okta can no longer evaluate this rule.',
     });
   });
 });
@@ -119,7 +119,7 @@ describe('ruleIdentity counts', () => {
 
 describe('ruleIdentity timestamps', () => {
   /*
-    Created and Updated moved to the detail view's In Okta section
+    Created and Updated moved to the detail view's When card
     (`RuleDetailView.test.tsx` asserts them there, and that an unparseable date is
     left out rather than printed).
   */

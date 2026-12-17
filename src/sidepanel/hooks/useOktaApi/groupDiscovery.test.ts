@@ -431,7 +431,7 @@ describe('getGroupRulesForGroup pagination + one shared walk', () => {
     );
   });
 
-  it('holds the full walked list with aggregate stats, so any group is served next', async () => {
+  it('holds the full walked list, so any group is served next', async () => {
     const makeApiRequest = vi.fn().mockResolvedValue({
       success: true,
       data: [
@@ -449,7 +449,7 @@ describe('getGroupRulesForGroup pagination + one shared walk', () => {
     // ALL rules are held (not just this group's) so any group can be served next.
     expect(held.rules.map((r) => r.id)).toEqual(['r1', 'r2']);
     expect(held.rawRules.map((r) => r.id)).toEqual(['r1', 'r2']);
-    expect(held.stats).toEqual({ total: 2, active: 1, inactive: 1, conflicts: 0 });
+    expect(held.rules.map((r) => r.status)).toEqual(['ACTIVE', 'INACTIVE']);
     expect(held.conflicts).toEqual([]);
     expect(makeApiRequest).toHaveBeenCalledTimes(1);
   });
@@ -556,7 +556,7 @@ describe('org rules walk boundary validation', () => {
     expect(rules.map((r) => r.id)).toEqual(['r1']);
   });
 
-  it('never holds the malformed rule, and counts it out of the stats', async () => {
+  it('never holds the malformed rule', async () => {
     const makeApiRequest = vi.fn().mockResolvedValue({
       success: true,
       data: [
@@ -574,8 +574,6 @@ describe('org rules walk boundary validation', () => {
     expect(makeApiRequest).toHaveBeenCalledTimes(1);
     expect(held.rules.map((r) => r.id)).toEqual(['r1']);
     expect(held.rawRules.map((r) => r.id)).toEqual(['r1']);
-    // The dropped row is not counted as a rule the org has.
-    expect(held.stats).toEqual({ total: 1, active: 1, inactive: 0, conflicts: 0 });
   });
 
   // `INVALID` is the third value of Okta's `GroupRuleStatus` — the state a rule
@@ -599,7 +597,7 @@ describe('org rules walk boundary validation', () => {
         makeCore({ makeApiRequest }),
         ORIGIN,
       ).ensureGroupRulesLoaded();
-      const { rules: formattedRules, rawRules, stats } = await loadOrgRules(makeApiRequest, ORIGIN);
+      const { rules: formattedRules, rawRules } = await loadOrgRules(makeApiRequest, ORIGIN);
 
       expect(rawRules.map((r) => r.id)).toEqual(['r1', 'rBROKEN']);
       // The status survives the formatter too, so the row can mark it.
@@ -607,9 +605,6 @@ describe('org rules walk boundary validation', () => {
         ['r1', 'ACTIVE'],
         ['rBROKEN', 'INVALID'],
       ]);
-      // Counted in the total, but claimed by neither ACTIVE nor INACTIVE: a
-      // broken rule is not a paused one.
-      expect(stats).toEqual({ total: 2, active: 1, inactive: 0, conflicts: 0 });
       // Nothing was dropped, so the walk has nothing to warn about.
       expect(
         warn.mock.calls.find(
@@ -734,8 +729,8 @@ describe('ensureGroupRulesLoaded', () => {
       { reason: 'Load group rules' },
     );
     expect(makeApiRequest).toHaveBeenCalledTimes(2);
-    const { stats } = await loadOrgRules(makeApiRequest, ORIGIN);
-    expect(stats).toEqual({ total: 2, active: 1, inactive: 1, conflicts: 0 });
+    const { rules: held } = await loadOrgRules(makeApiRequest, ORIGIN);
+    expect(held.map((r) => r.status)).toEqual(['ACTIVE', 'INACTIVE']);
     expect(makeApiRequest).toHaveBeenCalledTimes(2);
   });
 

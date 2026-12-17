@@ -31,7 +31,6 @@ const initial: FormattedRule = {
   userAttributes: ['department'],
   created: '2024-01-01T00:00:00.000Z',
   lastUpdated: '2025-01-01T00:00:00.000Z',
-  affectsCurrentGroup: false,
 };
 
 /**

@@ -7,12 +7,16 @@
  * `allGroupNamesMap` still empty and be handed the resolved set moments later.
  * That body is this view now, so the assertions moved with it, query for query.
  *
- * The rest cover what is new here — that a rule targeting nothing says so, that the
- * "In Okta" section states the rule's dates, and that it does not pretend Okta has a
- * per-rule route.
+ * The rest cover what is new here: that a rule targeting nothing says so, that the
+ * *When* card states the rule's dates, that an overlap names the other rule, and that
+ * the page builds no Okta link (the retired "In Okta" card's link was built from an
+ * unvalidated origin).
+ *
+ * The target-group cases are scoped to the *Then add to groups* card, because the
+ * impact card lists the same targets by row.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RuleDetailView from './RuleDetailView';
 import { NavigationProvider } from '../../contexts/NavigationContext';
@@ -35,7 +39,6 @@ const unresolved: FormattedRule = {
   userAttributes: ['department'],
   created: '2024-01-01T00:00:00.000Z',
   lastUpdated: '2025-01-01T00:00:00.000Z',
-  affectsCurrentGroup: false,
 };
 
 /**
@@ -67,6 +70,12 @@ const renderView = (rule: FormattedRule = unresolved, oktaOrigin: string | null 
     </NavigationProvider>,
   );
 
+/** The *Then add to groups* card. */
+const targetsCard = () =>
+  within(
+    screen.getByRole('heading', { name: 'Then add to groups' }).closest('section') as HTMLElement,
+  );
+
 const rerenderView = (rerender: ReturnType<typeof renderView>['rerender'], rule: FormattedRule) =>
   rerender(
     <NavigationProvider handlers={{ group: vi.fn() }}>
@@ -78,15 +87,15 @@ describe('RuleDetailView', () => {
   it('repaints its target groups when their names arrive after first paint', () => {
     const { rerender } = renderView();
 
-    expect(screen.getByText('Group name not loaded')).toBeInTheDocument();
+    expect(targetsCard().getByText('Group name not loaded')).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Open group Engineering – All' }),
+      targetsCard().queryByRole('button', { name: 'Open group Engineering – All' }),
     ).not.toBeInTheDocument();
 
     rerenderView(rerender, resolved);
 
     expect(
-      screen.getByRole('button', { name: 'Open group Engineering – All' }),
+      targetsCard().getByRole('button', { name: 'Open group Engineering – All' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Group name not loaded')).not.toBeInTheDocument();
   });
@@ -112,9 +121,9 @@ describe('RuleDetailView', () => {
   it('states an unresolved target group rather than printing its id as a name', () => {
     renderView();
 
-    expect(screen.getByText('Group name not loaded')).toBeInTheDocument();
+    expect(targetsCard().getByText('Group name not loaded')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: `Copy group id ${TARGET_GROUP_ID}` }),
+      targetsCard().getByRole('button', { name: `Copy group id ${TARGET_GROUP_ID}` }),
     ).toBeInTheDocument();
   });
 
@@ -133,7 +142,7 @@ describe('RuleDetailView', () => {
     );
 
     await user.click(
-      screen.getByRole('button', {
+      targetsCard().getByRole('button', {
         name: `Group name not loaded — open group ${TARGET_GROUP_ID}`,
       }),
     );
@@ -144,82 +153,107 @@ describe('RuleDetailView', () => {
   it('shows the attributes the condition reads', () => {
     renderView();
 
-    expect(screen.getByText('Profile attributes it reads')).toBeInTheDocument();
+    expect(screen.getByText('Reads')).toBeInTheDocument();
     expect(screen.getByText('department')).toBeInTheDocument();
   });
 
   /*
     A rule that matches users and assigns them nowhere is a finding, not an empty list.
-    It is also why the strip omits *Preview impact* here — without the sentence the page
-    would be missing the fact and the reason its verb went away.
+    It is also why the page has no impact card here.
   */
   it('says so when the rule assigns to no groups', () => {
     renderView({ ...unresolved, groupIds: [], groupNames: [] });
 
-    expect(screen.getByText(/assigns to no groups/)).toBeInTheDocument();
+    expect(screen.getByText('No target groups')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Held only by this rule' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Group name not loaded')).not.toBeInTheDocument();
   });
 
-  it('lists a detected conflict with the rule it collides with', () => {
+  // Retargeted from the "Conflicts" sentence card: the overlap is now a row of data, so the
+  // reason sentence gives way to the shared attributes and the shared-group count.
+  it('lists a detected overlap with the rule it collides with', () => {
     renderView({
       ...unresolved,
       conflicts: [
         {
           rule1: { id: unresolved.id, name: unresolved.name },
           rule2: { id: '00rFAKE0000000000002', name: 'Contractors auto-assign' },
-          reason: 'Both rules assign users to the same group on overlapping conditions.',
-          severity: 'high',
+          reason: 'Both rules use department and assign to 1 shared group(s)',
+          severity: 'low',
+          affectedGroups: [TARGET_GROUP_ID],
+          sharedAttributes: ['costCenter'],
+        },
+      ],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Conflicts' })).toBeInTheDocument();
+    expect(screen.getByText('Contractors auto-assign')).toBeInTheDocument();
+    expect(screen.getByText('costCenter')).toBeInTheDocument();
+    expect(screen.getByText('1 shared group')).toBeInTheDocument();
+  });
+
+  /* The other rule is whichever side is not this one: a rule never lists itself. */
+  it('names the other rule when this rule is the second side of the overlap', () => {
+    renderView({
+      ...unresolved,
+      conflicts: [
+        {
+          rule1: { id: '00rFAKE0000000000002', name: 'Contractors auto-assign' },
+          rule2: { id: unresolved.id, name: unresolved.name },
+          reason: 'Both rules use department and assign to 1 shared group(s)',
+          severity: 'low',
           affectedGroups: [TARGET_GROUP_ID],
         },
       ],
     });
 
-    expect(screen.getByText('Conflicts')).toBeInTheDocument();
-    expect(screen.getByText('Contractors auto-assign')).toBeInTheDocument();
-    expect(screen.getByText(/overlapping conditions/)).toBeInTheDocument();
+    const overlaps = within(
+      screen.getByRole('heading', { name: 'Conflicts' }).closest('section') as HTMLElement,
+    );
+    expect(overlaps.getByText('Contractors auto-assign')).toBeInTheDocument();
+    expect(overlaps.queryByText(unresolved.name)).not.toBeInTheDocument();
   });
 
   it('omits the conflicts section when there are none', () => {
     renderView();
-    expect(screen.queryByText('Conflicts')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Conflicts' })).not.toBeInTheDocument();
   });
 
   /*
-    Okta's Admin Console has no per-rule route, so the link goes to the org's rules list
-    and the copy says exactly that. Claiming to "open this rule" would be a link that
-    lands somewhere else.
+    The "In Okta" card and its rules-page link are retired: the panel top copies the id,
+    and a link built from an unvalidated origin is gone with it, origin or no origin.
   */
-  it('does not claim the Okta link opens this rule', () => {
-    renderView(unresolved, ORIGIN);
-
-    const link = screen.getByRole('link', { name: /Open the rules page/ });
-    expect(link).toHaveAttribute('href', `${ORIGIN}/admin/groups#rules`);
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.getByText(/no direct link to a single rule/)).toBeInTheDocument();
-  });
-
-  it('omits the Okta link when no org origin is known', () => {
-    renderView();
-    expect(screen.queryByRole('link', { name: /Open the rules page/ })).not.toBeInTheDocument();
-  });
-
-  it('omits the Okta section entirely with no org origin and no dates to state', () => {
-    renderView({ ...unresolved, created: '', lastUpdated: 'not-a-date' });
+  it('builds no Okta link, with or without an org origin', () => {
+    const { unmount } = renderView(unresolved, ORIGIN);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByText('In Okta')).not.toBeInTheDocument();
+    unmount();
+    renderView();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('states no dates when neither can be read', () => {
+    renderView({ ...unresolved, created: '', lastUpdated: 'not-a-date' });
+    expect(screen.queryByText(/^Created/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Updated/)).not.toBeInTheDocument();
   });
 
   /*
     Retargeted from `ruleIdentity.test.ts`: the header states no timestamps, so the rule's
-    Created and Updated dates live here, and one that cannot be read is left out rather
-    than printed as `null`.
+    Created and Updated dates live in the body (one line at the foot of the *When* card since
+    the "In Okta" card went), and one that cannot be read is left out rather than printed as
+    `null`.
   */
   it('states when Okta created and last updated the rule, the update with recency', () => {
     renderView();
 
-    expect(screen.getByText('In Okta')).toBeInTheDocument();
-    expect(screen.getByText('Created')).toBeInTheDocument();
-    expect(screen.getByText('Updated')).toBeInTheDocument();
-    expect(screen.getByText(/ago$/)).toBeInTheDocument();
+    const when = within(
+      screen.getByRole('heading', { name: 'When' }).closest('section') as HTMLElement,
+    );
+    expect(when.getByText(/^Created /)).toBeInTheDocument();
+    expect(when.getByText(/^Updated .*ago\)$/)).toBeInTheDocument();
     // The separator is decoration, hidden from assistive tech.
     expect(screen.getByText('·')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -227,8 +261,8 @@ describe('RuleDetailView', () => {
   it('leaves out a date it cannot read rather than printing null', () => {
     renderView({ ...unresolved, lastUpdated: 'not-a-date' }, ORIGIN);
 
-    expect(screen.getByText('Created')).toBeInTheDocument();
-    expect(screen.queryByText('Updated')).not.toBeInTheDocument();
+    expect(screen.getByText(/^Created /)).toBeInTheDocument();
+    expect(screen.queryByText(/^Updated/)).not.toBeInTheDocument();
     expect(screen.queryByText(/null|Invalid Date/)).not.toBeInTheDocument();
   });
 

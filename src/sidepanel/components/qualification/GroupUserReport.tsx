@@ -1,22 +1,25 @@
 /**
  * @module sidepanel/components/qualification/GroupUserReport
- * @description One group × one user: the provenance-first verdict as a mark and a sentence,
- * then every rule feeding the group as a compact {@link RuleUserReport}, granting rules first.
+ * @description One group × one user: the provenance-first verdict as a badge at the right end of
+ * the first line, then every rule feeding the group as a compact {@link RuleUserReport},
+ * granting rules first.
  *
  * @remarks
+ * - The badge is the answer. The one fact it cannot carry, that Okta applies a qualifying rule
+ *   asynchronously, is a quiet line under it (`groupVerdictNote`).
  * - The kinds that carry no rules (`app-managed`, `inventory-unavailable`,
- *   `no-feeding-rule`) render the sentence alone. The absence is the answer.
+ *   `no-feeding-rule`) render the badge alone. The absence is the answer.
  */
 import React from 'react';
 import type { GroupUserVerdict } from '../../../shared/membership/qualificationTypes';
 import type { RuleGroupContext } from '../../../shared/ruleEvaluator';
 import type { OktaUser } from '../../../shared/types';
-import { Badge, type GroupNameResolver } from '../shared';
+import { type GroupNameResolver } from '../shared';
+import QualificationBadge from './QualificationBadge';
 import RuleUserReport from './RuleUserReport';
 import {
-  groupVerdictLabel,
-  groupVerdictSentence,
-  groupVerdictVariant,
+  groupVerdictNote,
+  groupVerdictPresentation,
   orderByHeadline,
   rulesOf,
 } from './qualificationText';
@@ -24,8 +27,6 @@ import {
 /** Props for {@link GroupUserReport}. */
 export interface GroupUserReportProps {
   verdict: GroupUserVerdict;
-  /** The group's display name. Untrusted tenant text. */
-  groupName: string;
   /** The subject, for the ledgers. */
   user: OktaUser;
   /** The subject's **complete** group list. */
@@ -40,39 +41,41 @@ export interface GroupUserReportProps {
  */
 const GroupUserReport: React.FC<GroupUserReportProps> = ({
   verdict,
-  groupName,
   user,
   groupContext,
   resolveGroupName,
 }) => {
   const rules = orderByHeadline(rulesOf(verdict));
+  const note = groupVerdictNote(verdict.kind);
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <Badge variant={groupVerdictVariant(verdict.kind)}>{groupVerdictLabel(verdict.kind)}</Badge>
-        <p className="text-sm text-neutral-700">{groupVerdictSentence(verdict, groupName)}</p>
-      </div>
-      {rules.length > 0 && (
-        <div>
-          <p className="text-xs font-medium text-neutral-600">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        {rules.length > 0 && (
+          <p className="py-0.5 text-xs font-medium text-neutral-600">
             {rules.length === 1
               ? 'The rule feeding this group'
               : `${rules.length} rules feed this group`}
           </p>
-          <ul className="mt-1 space-y-2">
-            {rules.map((rule) => (
-              <li key={rule.ruleId}>
-                <RuleUserReport
-                  verdict={rule}
-                  user={user}
-                  groupContext={groupContext}
-                  resolveGroupName={resolveGroupName}
-                  compact
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
+        )}
+        <span className="ml-auto">
+          <QualificationBadge mark={groupVerdictPresentation(verdict.kind)} />
+        </span>
+      </div>
+      {note && <p className="text-right text-xs text-neutral-600">{note}</p>}
+      {rules.length > 0 && (
+        <ul className="space-y-2">
+          {rules.map((rule) => (
+            <li key={rule.ruleId}>
+              <RuleUserReport
+                verdict={rule}
+                user={user}
+                groupContext={groupContext}
+                resolveGroupName={resolveGroupName}
+                compact
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

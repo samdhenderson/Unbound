@@ -144,13 +144,10 @@ export function useGroupsLoader({
 
   // Keyed on the rules alone: `detectConflicts` is quadratic in the rule count,
   // and a streamed groups page must not pay it again for rules that did not move.
-  // `formatRuleForDisplay` is passed no `currentGroupId`: these rules are
-  // org-wide, so baking one group's `affectsCurrentGroup` flag into them would
-  // be wrong for every other row.
   const displayRules = useMemo(() => {
     if (rawRules.length === 0) return null;
     const conflicts = detectConflicts(rawRules);
-    return rawRules.map((rule) => formatRuleForDisplay(rule, undefined, conflicts));
+    return rawRules.map((rule) => formatRuleForDisplay(rule, conflicts));
   }, [rawRules]);
 
   const baseSummaries = useMemo(() => rawGroups.map(toGroupSummary), [rawGroups]);

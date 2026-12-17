@@ -7,12 +7,16 @@
  * - A button that shows and hides a region passes `expanded` and `controls`.
  * - `disabled` is the native attribute: dimmed, click-proof, and out of the tab order. Use it only when nothing needs to be said.
  * - `unavailableReason` keeps the button focusable and says why. It renders `aria-disabled`, wires the sentence as the accessible description, and suppresses the click in the handler, because `aria-disabled` does not stop one. Same contract as `FilterPill.unavailableReason`.
+ * - `sublabel` sets a small second line under the label (a read's cost). A two-line button holds its size's fixed height, border included, and keeps its width while `loading`; `xs` cannot take one. The line is capped at 128px and truncates.
+ * - The sublabel is part of the accessible name, unless a `title` is given: the title is then the accessible description and carries the fact in full, so the line is hidden from assistive tech rather than announced twice.
+ * - A two-line button keeps its focus while `loading`: it is `aria-disabled` and `aria-busy` with the click suppressed, not natively disabled, so a keyboard press does not drop focus to the page.
  *
  * @see docs/components.md
  */
 import React, { useId } from 'react';
 import Icon, { type IconType } from '../shared/Icon';
 import LoadingSpinner from './LoadingSpinner';
+import { CONTROL_HEIGHT, CONTROL_MIN_HEIGHT, type ControlSize } from './controlHeight';
 
 /**
  * Visual treatments: `secondary` is the default; `danger`/`success` carry semantic
@@ -29,15 +33,16 @@ export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'succ
  * the docked `ActivityBar`'s Cancel. A tight action row uses the `ActionBar`
  * overflow tier instead.
  */
-export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
+export type ButtonSize = ControlSize;
 
-interface ButtonProps {
+/** The sizes tall enough for a second line: `xs` (24px) is not. */
+export type TwoLineButtonSize = Exclude<ButtonSize, 'xs'>;
+
+interface ButtonBaseProps {
   /** Button label content. */
   children: React.ReactNode;
   /** Visual treatment. Defaults to `secondary`. */
   variant?: ButtonVariant;
-  /** Size scale. Defaults to `md`. */
-  size?: ButtonSize;
   /** Optional icon glyph rendered alongside the label (hidden while `loading`). */
   icon?: IconType;
   /** Which side of the label the icon sits on. Defaults to `left`. */
@@ -65,7 +70,7 @@ interface ButtonProps {
   fullWidth?: boolean;
   /** Optional count/badge pill rendered at the trailing edge (e.g. unread count). */
   badge?: string;
-  /** Native `title` tooltip. */
+  /** Native `title` tooltip; on a button with content it is also the accessible description. */
   title?: string;
   /** For a labelled disclosure trigger, reflected as `aria-expanded`. Pair with {@link ButtonProps.controls}. */
   expanded?: boolean;
@@ -90,6 +95,26 @@ interface ButtonProps {
    */
   tabIndex?: -1;
 }
+
+/** Size, and the second line only the sizes from `sm` up can hold. */
+type ButtonSizing =
+  | {
+      /** Size scale. Defaults to `md`. */
+      size?: ButtonSize;
+      sublabel?: undefined;
+    }
+  | {
+      /** Size scale. Defaults to `md`. */
+      size?: TwoLineButtonSize;
+      /**
+       * A small second line under the label, such as the cost a read spends ("1 request").
+       * Read as part of the accessible name.
+       */
+      sublabel: string;
+    };
+
+/** Props for {@link Button}. */
+export type ButtonProps = ButtonBaseProps & ButtonSizing;
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary: `
@@ -136,49 +161,74 @@ const sizePaddingX: Record<ButtonSize, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  xs: 'py-0.5 text-xs min-h-6', // 24px
-  sm: 'py-1.5 text-xs min-h-9', // 36px
-  md: 'py-2 text-sm min-h-10', // 40px
-  lg: 'py-3 text-base min-h-14', // 56px
+  xs: 'text-xs',
+  sm: 'text-xs',
+  md: 'text-sm',
+  lg: 'text-base',
+};
+
+/** Vertical padding of a one-line button. A two-line one centres in a fixed height instead. */
+const sizePaddingY: Record<ButtonSize, string> = {
+  xs: 'py-0.5',
+  sm: 'py-1.5',
+  md: 'py-2',
+  lg: 'py-3',
+};
+
+/**
+ * Line height of the label above a sublabel. With the sublabel's 12px line the pair fits
+ * inside the fixed height less a border: 28 of 34px at `sm`, 32 of 38 at `md`, 36 of 54 at `lg`.
+ */
+const labelLeading: Record<TwoLineButtonSize, string> = {
+  sm: 'leading-4',
+  md: 'leading-5',
+  lg: 'leading-6',
 };
 
 /** The glyph size that rides with each button size. */
 const iconSize = (size: ButtonSize): 'xs' | 'sm' | 'md' =>
   size === 'xs' ? 'xs' : size === 'sm' ? 'sm' : 'md';
 
-const Button: React.FC<ButtonProps> = ({
-  children,
-  variant = 'secondary',
-  size = 'md',
-  icon,
-  iconPosition = 'left',
-  disabled = false,
-  unavailableReason,
-  loading = false,
-  onClick,
-  type = 'button',
-  className = '',
-  fullWidth = false,
-  badge,
-  title,
-  expanded,
-  controls,
-  ariaLabel,
-  role,
-  tabIndex,
-}) => {
+const Button: React.FC<ButtonProps> = (props) => {
+  const {
+    children,
+    variant = 'secondary',
+    size = 'md',
+    icon,
+    iconPosition = 'left',
+    disabled = false,
+    unavailableReason,
+    loading = false,
+    onClick,
+    type = 'button',
+    className = '',
+    fullWidth = false,
+    badge,
+    title,
+    expanded,
+    controls,
+    ariaLabel,
+    role,
+    tabIndex,
+  } = props;
   const reasonId = useId();
   const unavailable = unavailableReason !== undefined;
   // A `link` takes no horizontal padding, no press scale, and justifies from its start edge.
   const isLink = variant === 'link';
+  // Narrowed from the props union, so the second line exists only on a size that holds it.
+  const twoLine =
+    props.sublabel === undefined ? null : { sublabel: props.sublabel, size: props.size ?? 'md' };
+  // A two-line button spins in place and keeps its focus (see the module remarks).
+  const busy = loading && twoLine !== null && !disabled;
 
   const baseClasses = `
     inline-flex items-center gap-2
-    ${isLink ? 'justify-start rounded-sm' : `justify-center rounded-md ${unavailable ? '' : 'press active:brightness-90'}`}
+    ${isLink ? 'justify-start rounded-sm' : `justify-center rounded-md ${unavailable || busy ? '' : 'press active:brightness-90'}`}
     disabled:cursor-not-allowed aria-disabled:cursor-not-allowed
     focus:outline-2 focus:outline-offset-2 focus:outline-primary
     ${variantClasses[variant]}
     ${isLink ? '' : sizePaddingX[size]}
+    ${twoLine ? `relative py-0 ${CONTROL_HEIGHT[twoLine.size]}` : `${sizePaddingY[size]} ${CONTROL_MIN_HEIGHT[size]}`}
     ${sizeClasses[size]}
     ${fullWidth ? 'w-full' : ''}
   `
@@ -190,10 +240,11 @@ const Button: React.FC<ButtonProps> = ({
       <button
         // `aria-disabled` blocks neither a click nor a form submit, so a stood-down
         // button is never a submit button and its handler is withheld here.
-        type={unavailable ? 'button' : type}
-        onClick={unavailable ? undefined : onClick}
-        disabled={disabled || loading}
-        aria-disabled={unavailable || undefined}
+        type={unavailable || busy ? 'button' : type}
+        onClick={unavailable || busy ? undefined : onClick}
+        disabled={disabled || (loading && !busy)}
+        aria-disabled={unavailable || busy || undefined}
+        aria-busy={busy || undefined}
         aria-describedby={unavailable ? reasonId : undefined}
         className={`${baseClasses} ${className}`}
         title={title}
@@ -204,7 +255,13 @@ const Button: React.FC<ButtonProps> = ({
         tabIndex={tabIndex}
         style={{ fontFamily: 'var(--font-heading)' }}
       >
-        {loading && (
+        {loading && twoLine && (
+          // Over the label rather than beside it, so the button keeps its width.
+          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+            <LoadingSpinner size={size === 'lg' ? 'md' : 'sm'} tone="current" />
+          </span>
+        )}
+        {loading && !twoLine && (
           // Decorative here: the button's own name must stay its label, and the
           // spinner's `role="status"` / "Loading" name would otherwise fold into it.
           <span aria-hidden="true" className="inline-flex shrink-0">
@@ -218,7 +275,22 @@ const Button: React.FC<ButtonProps> = ({
         nested inline context, and Tailwind's preflight `display: block` on `<svg>`
         then pushed a caller-passed `<Icon>` onto its own line.
       */}
-        <span className="contents">{children}</span>
+        {twoLine === null ? (
+          <span className="contents">{children}</span>
+        ) : (
+          // The sublabel takes the label's colour, so it holds the label's contrast on
+          // every variant; only its size and weight step down. Transparent, not hidden,
+          // while loading: the name stays, and so does the width.
+          <span className={`flex min-w-0 flex-col items-center ${loading ? 'opacity-0' : ''}`}>
+            <span className={labelLeading[twoLine.size]}>{children}</span>{' '}
+            <span
+              className="max-w-32 truncate text-[10px] leading-3 font-normal"
+              aria-hidden={title === undefined ? undefined : true}
+            >
+              {twoLine.sublabel}
+            </span>
+          </span>
+        )}
         {!loading && icon && iconPosition === 'right' && <Icon type={icon} size={iconSize(size)} />}
         {badge && (
           <span className="ml-1 px-2 py-0.5 rounded-full text-xs font-bold bg-danger text-white">
