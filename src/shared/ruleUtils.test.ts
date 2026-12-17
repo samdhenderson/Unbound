@@ -273,6 +273,8 @@ describe('ruleUtils', () => {
       expect(conflict).toBeTruthy();
       expect(conflict?.severity).toBe('low');
       expect(conflict?.affectedGroups).toEqual(['group1']);
+      // The attributes both conditions read, as data rather than inside the reason text.
+      expect(conflict?.sharedAttributes).toEqual(['department']);
     });
 
     it('should detect conflict with medium severity for 2 shared groups', () => {

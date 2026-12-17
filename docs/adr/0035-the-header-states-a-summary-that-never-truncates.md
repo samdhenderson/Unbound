@@ -36,7 +36,7 @@ A container query lays it out: under 26rem of header the counts stack under the 
 they share its line behind a rule.
 
 **Timestamps leave the header for the body.** Each rung states its dates where it already
-describes the entity: a group's About section, a user's Profile pane, a rule's In Okta
+describes the entity: a group's About section, a user's Profile pane, a rule's When
 section and a policy's About section. A user's last sign-in stays in the header as the
 lead's trait, because it answers "is this account in use", not "when was it edited".
 

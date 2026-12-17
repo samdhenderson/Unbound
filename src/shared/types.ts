@@ -176,6 +176,11 @@ export interface RuleConflict {
   severity: 'high' | 'medium' | 'low';
   /** IDs of the groups both rules assign to. */
   affectedGroups: string[];
+  /**
+   * The `user.*` attributes both conditions read. Absent on a conflict held from before the
+   * field existed, which states no attributes rather than none.
+   */
+  sharedAttributes?: string[];
 }
 
 /** A rule shaped for UI display (simplified condition, extracted attrs, conflicts). */

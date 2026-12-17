@@ -91,7 +91,6 @@ const meta = {
     rule: rule(),
     oktaOrigin: 'https://example.okta.com',
     targetTabId: 1,
-    onPreviewImpact: fn(),
     tierOpen: false,
     onTierOpenChange: fn(),
     isConfirmingActivate: false,
@@ -125,12 +124,15 @@ export const Entry: Story = {
   },
 };
 
-/** A Broken rule: the reason under the strip, and no *Edit groups* at all. */
+/**
+ * A Broken rule: no *Edit groups* at all. The reason is stated once, in the header's notice
+ * (`ruleIdentity`), so the body adds no alert of its own.
+ */
 export const Broken: Story = {
   args: { rule: rule({ status: 'INVALID' }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/This rule is Broken/)).toBeInTheDocument();
+    await expect(canvas.queryByRole('alert')).not.toBeInTheDocument();
     await expect(canvas.queryByRole('button', { name: 'Edit groups' })).not.toBeInTheDocument();
   },
 };
@@ -219,9 +221,7 @@ export const LeftPaused: Story = {
     await expect(await body.findByText(/rejected activating the rule again/)).toBeInTheDocument();
     await userEvent.click(body.getByRole('button', { name: 'Close' }));
     await expect(
-      within(canvasElement).getByText(
-        'The groups were saved. This rule is inactive and adds no one until it is activated.',
-      ),
+      within(canvasElement).getByText('Groups saved. The rule is inactive.'),
     ).toBeInTheDocument();
   },
 };

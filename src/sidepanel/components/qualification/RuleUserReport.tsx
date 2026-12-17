@@ -31,6 +31,7 @@ import {
   ClauseLedger,
   CollapsibleSection,
   EntityLink,
+  Eyebrow,
   type GroupNameResolver,
 } from '../shared';
 import MissingGroupChip from '../rules/MissingGroupChip';
@@ -56,6 +57,10 @@ export interface RuleUserReportProps {
   compact?: boolean;
   /** The builder's draft check. See the module remarks. */
   draft?: QualifierContext['draft'];
+  /** The heading over the target rows. Defaults to "Then add to groups". */
+  targetsTitle?: string;
+  /** Offer the ledger's Raw expression switch. Off where the page shows the expression. */
+  rawSwitch?: boolean;
 }
 
 /** One target group and whether the subject holds it today. */
@@ -96,13 +101,15 @@ const RuleUserReport: React.FC<RuleUserReportProps> = ({
   resolveGroupName,
   compact = false,
   draft,
+  targetsTitle = 'Then add to groups',
+  rawSwitch = true,
 }) => {
   const marks = checkQualifiers(verdict, { draft });
   const hasCondition = verdict.expression !== '';
 
   const targets = !draft && verdict.targets.length > 0 && (
     <div>
-      <p className="text-xs font-medium text-neutral-600">Then add to groups</p>
+      <Eyebrow as="div">{targetsTitle}</Eyebrow>
       <ul className="mt-1 divide-y divide-neutral-100">
         {verdict.targets.map((target) => (
           <TargetRow key={target.groupId} target={target} resolveGroupName={resolveGroupName} />
@@ -157,6 +164,7 @@ const RuleUserReport: React.FC<RuleUserReportProps> = ({
           groupContext={groupContext}
           resolveGroupName={resolveGroupName}
           badges={marks.length > 0 ? <QualifierBadges marks={marks} /> : undefined}
+          rawSwitch={rawSwitch}
         />
       ) : (
         <div className="flex flex-row-reverse flex-wrap items-center gap-(--sp-inline)">

@@ -133,8 +133,8 @@ A pane may instead render conditionally when its container lifts all the state i
 and anything in it that fetches, polls or listens is gated on `isActive && pane === key`.
 
 **One question, one load, a few short sections: use the stack.** `RuleDetailView` is a `DetailSection`
-stack because a rule has one condition and a few facts about it, all already on the `FormattedRule` the
-list was rendering. Page-level verbs belong to the verb strip, never flex-wrapped at the bottom of a card
+stack because a rule has one condition and a few facts about it, most already on the `FormattedRule` the
+list was rendering. Its one read, who the rule alone holds, sits in the foot of the _Then add to groups_ card under the rows it counts, waits for a press and quotes its cost; a section's verb (Edit groups) takes the header and a read the foot, so the two never share a corner. Page-level verbs belong to the verb strip, never flex-wrapped at the bottom of a card
 ([action-bars.md](./action-bars.md)).
 
 ## Documented raw-control exceptions

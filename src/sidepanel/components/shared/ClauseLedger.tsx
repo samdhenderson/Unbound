@@ -65,6 +65,11 @@ export interface ClauseLedgerProps {
    * nested under a row that already names what it explains.
    */
   compact?: boolean;
+  /**
+   * Offer the Raw expression switch. Defaults to `true`; turn it off where the page already
+   * shows the expression beside the ledger (the rule page's *When* card).
+   */
+  rawSwitch?: boolean;
 }
 
 /** Whole-expression verdict → its chip label and token classes. */
@@ -150,6 +155,7 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
   defaultShowRaw,
   badges,
   compact = false,
+  rawSwitch = true,
 }) => {
   const {
     explanation,
@@ -174,11 +180,11 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
       {!compact && (
         <div className="flex items-center justify-between gap-2">
           <Eyebrow>{rootLabel}</Eyebrow>
-          <Switch label="Raw expression" checked={showRaw} onChange={toggleRaw} />
+          {rawSwitch && <Switch label="Raw expression" checked={showRaw} onChange={toggleRaw} />}
         </div>
       )}
 
-      {showRaw && !compact ? (
+      {showRaw && !compact && rawSwitch ? (
         <RawExpressionWell
           expression={expression}
           result={explanation.summary.result}

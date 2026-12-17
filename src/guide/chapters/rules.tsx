@@ -8,7 +8,7 @@
  *   preview cascades in over them. Every pose is the same leaf component the reader scenes use,
  *   fed the same demo rows; a beat only changes which props are live.
  * - Four scenes: scan the rule list, read one condition clause by clause against a person,
- *   preview which members no other rule assigns before deactivating one, and merge two rules
+ *   read which members no other rule assigns before deactivating one, and merge two rules
  *   that share a condition. Four more come from `parts/ruleBuilder`, because the rule builder
  *   is a rung on this tab rather than a tab of its own (`guide/chapters.ts`). Each is a real leaf component
  *   fed the demo org, under the frame rule (`docs/guide.md`): nothing here, or anything it
@@ -18,11 +18,11 @@
  *   people, so every verdict on the page is worked out rather than written down.
  * - Every frame borrows the panel's own chrome and adds none. A `RuleCard` is a `ListRow`, so
  *   the rows sit straight on the stage's canvas; a ledger sits in a real `DetailSection`; the
- *   deactivate scene shows the rule's real `RuleActionBar`, with *Preview impact* in the row and
- *   *Deactivate rule* behind **More**, where the panel puts them. The rung's own `--sp-rung`
- *   gap separates them.
- * - The frames are poke-able: the ledger scene switches between two people, the strip's verbs
- *   open both modals, and the Duplicates rung's **Review merge** opens the merge confirm,
+ *   deactivate scene shows the rule's real `RuleActionBar`, with *Deactivate rule* on its row,
+ *   above the page's real targets card, its impact already read. The rung's own `--sp-rung` gap
+ *   separates them.
+ * - The frames are poke-able: the ledger scene switches between two people, Deactivate opens
+ *   its confirm, and the Duplicates rung's **Review merge** opens the merge confirm,
  *   carrying whichever rule the reader keeps and any name typed. The stage's `contain: layout`
  *   keeps each modal inside it, and the stage takes its floor only while a modal is open. Every
  *   write goes to a `noop`.
@@ -39,13 +39,14 @@ import React, { useCallback, useState } from 'react';
 import ChapterPage from '../shell/ChapterPage';
 import Scene from '../shell/Scene';
 import { Marker } from '../shell/Callout';
-import RuleImpactModal from '../../sidepanel/components/RuleImpactModal';
 import RuleActionBar from '../../sidepanel/components/rules/RuleActionBar';
+import RuleTargetsImpact from '../../sidepanel/components/rules/RuleTargetsImpact';
+import RuleLifecycleConfirms from '../../sidepanel/components/rules/RuleLifecycleConfirms';
+import { DetailSection } from '../../sidepanel/components/shared';
 import DuplicatesRung from '../../sidepanel/components/rules/DuplicatesRung';
 import VerbRunner from '../../sidepanel/components/selection/run/VerbRunner';
 import type { MergeSetRequest } from '../../sidepanel/hooks/useRuleMerge';
 import { EMPTY_BASKET } from '../../sidepanel/selection/selectionStore';
-import type { RuleImpactMode } from '../../sidepanel/hooks/useRuleImpact';
 import { LintScene, NewRuleScene, PreviewScene, VisualTextScene } from './parts/ruleBuilder';
 import {
   VERDICT_LINE,
@@ -56,7 +57,9 @@ import {
   formattedRules,
   githubRule,
   groupContextOf,
-  impactSummary,
+  impactQuote,
+  impactView,
+  nameGroup,
   noop,
   people,
   regionalRule,
@@ -69,7 +72,7 @@ import { mergeConfirm } from './rules/rulesMergeConfirm';
 import { SHOW } from './rules/rulesShow';
 
 const RulesChapter: React.FC = () => {
-  const [impactMode, setImpactMode] = useState<RuleImpactMode | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [tierOpen, setTierOpen] = useState(false);
   const [mergeRequest, setMergeRequest] = useState<MergeSetRequest | null>(null);
   const closeMerge = useCallback(() => setMergeRequest(null), []);
@@ -155,49 +158,60 @@ const RulesChapter: React.FC = () => {
       <Scene
         title="Impact"
         stageLabel="Rules, deactivate"
-        intro={`This is the verb strip on ${engineeringRule.name}. Preview impact keeps the row because it writes nothing. Deactivate sits behind More, because deactivating a rule is not something a second press takes back. Press either one.`}
+        intro={`This is ${engineeringRule.name}'s page: its verb strip, and the card of groups it adds to, read for who only this rule holds there. Deactivate sits on the row, because Activate turns the rule back on. Press it.`}
         legend={[
           {
             text: (
               <Row n={1} bind={impact}>
-                Preview impact reads every target group and writes nothing, so it keeps the row.
-                Press More and Deactivate appears with what it does printed beside it: the rule
-                stops assigning users, and only an inactive rule can be edited.
+                The read writes nothing. Its number is the members no other active rule assigns to
+                these groups; with several groups, each row gets its own count and bar. Press a row
+                to see the people.
               </Row>
             ),
           },
           {
-            text: 'Either press opens the same measurement. Its headline count is the members no other active rule assigns to these groups.',
+            text: "Deactivate's confirm carries that count, so the number you read on the page is the one you confirm against.",
           },
         ]}
-        minHeight={impactMode ? 720 : undefined}
+        minHeight={confirming ? 720 : undefined}
       >
-        <Marker n={1}>
-          <Linked n={1} bind={impact}>
-            <RuleActionBar
-              rule={engineeringRule}
-              sticky={false}
-              onPreviewImpact={() => setImpactMode('preview')}
-              tierOpen={tierOpen}
-              onTierOpenChange={setTierOpen}
-              isConfirmingActivate={false}
-              onRequestActivate={noop}
-              onCancelActivate={noop}
-              onConfirmActivate={noop}
-              onRequestDeactivate={() => setImpactMode('deactivate')}
-            />
-          </Linked>
-        </Marker>
-        <RuleImpactModal
-          isOpen={impactMode !== null}
-          ruleName={engineeringRule.name}
-          mode={impactMode ?? 'preview'}
-          status="done"
-          summary={impactSummary}
-          failure={null}
-          progress={null}
-          onClose={() => setImpactMode(null)}
-          onConfirmDeactivate={() => setImpactMode(null)}
+        <div className="flex flex-col gap-(--sp-rung)">
+          <RuleActionBar
+            rule={engineeringRule}
+            sticky={false}
+            tierOpen={tierOpen}
+            onTierOpenChange={setTierOpen}
+            onRequestActivate={noop}
+            onRequestDeactivate={() => setConfirming(true)}
+          />
+          <Marker n={1}>
+            <Linked n={1} bind={impact}>
+              <DetailSection title="Then add to groups">
+                <RuleTargetsImpact
+                  groupIds={engineeringRule.groupIds}
+                  resolveGroupName={nameGroup}
+                  view={impactView}
+                  quote={impactQuote}
+                  onRead={noop}
+                  onCancel={noop}
+                />
+              </DetailSection>
+            </Linked>
+          </Marker>
+        </div>
+        <RuleLifecycleConfirms
+          rule={engineeringRule}
+          resolveGroupName={nameGroup}
+          isConfirmingActivate={false}
+          onCancelActivate={noop}
+          onConfirmActivate={noop}
+          isConfirmingDeactivate={confirming}
+          onCancelDeactivate={() => setConfirming(false)}
+          onConfirmDeactivate={() => setConfirming(false)}
+          impact={impactView}
+          impactQuote={impactQuote}
+          onReadImpact={noop}
+          onCancelImpact={noop}
         />
       </Scene>
 

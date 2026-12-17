@@ -26,21 +26,17 @@ const meta = {
     docs: {
       description: {
         component:
-          'The *When* card on the rule detail rung: the condition, the profile attributes it ' +
-          'reads, and **Draft condition** in the card’s actions slot — its object is the ' +
-          'condition, so it is not a strip verb. When a draft of this condition is held, the ' +
-          'slot gives way to a notice offering **Resume** and **Discard**.',
+          'The *When* card on the rule detail rung: the condition, then the profile attributes ' +
+          'it reads. The way into the builder is the strip’s primary verb, so the card holds ' +
+          'no button until a draft is held; then it says so and offers **Discard**.',
       },
     },
   },
-  args: { rule, onDraftCondition: fn(), onDiscardDraft: fn() },
+  args: { rule, onDiscardDraft: fn() },
   argTypes: {
     rule: { description: 'The rule being browsed.' },
     result: { description: 'The condition’s verdict for the subject in scope.' },
     resolveGroupName: { description: 'Names the group ids inside the condition.' },
-    onDraftCondition: {
-      description: 'Opens the condition builder. Omitted, the card offers no builder.',
-    },
     hasDraft: { description: 'Whether a draft of this condition is held.' },
     onDiscardDraft: { description: 'Drops the held draft, from the notice’s Discard.' },
   },
@@ -49,32 +45,23 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** No draft held: **Draft condition** sits in the card’s actions slot. */
+/** No draft held: the condition and the attributes it reads, and no button. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('button', { name: 'Draft condition' })).toBeInTheDocument();
+    await expect(canvas.getByText('Reads')).toBeInTheDocument();
+    await expect(canvas.getByText('department')).toBeInTheDocument();
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
     await expect(canvas.queryByText(/Unsaved draft/)).not.toBeInTheDocument();
   },
 };
 
-/** A draft is held: the notice states it and offers Resume and Discard instead. */
+/** A draft is held: the card states it and offers Discard; the strip's verb resumes it. */
 export const WithDraft: Story = {
   args: { hasDraft: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Unsaved draft of this condition/)).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-    await expect(canvas.queryByRole('button', { name: 'Draft condition' })).not.toBeInTheDocument();
-  },
-};
-
-/** No builder wired: the card is the condition alone, with no verb. */
-export const ReadOnly: Story = {
-  args: { onDraftCondition: undefined },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
   },
 };

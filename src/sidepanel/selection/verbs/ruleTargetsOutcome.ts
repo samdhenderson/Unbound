@@ -66,8 +66,7 @@ export const PAUSE_SENTENCE =
 /** Why a fresh read leaves nothing to save, keyed by the planner's code. */
 export const BLOCK_SENTENCE: Record<BlockReason, string> = {
   'over-limit': `This change would leave more target groups than a rule holds. Okta allows 100.`,
-  broken:
-    'This rule is Broken. Okta won’t accept edits to its target groups until its condition is fixed in Okta.',
+  broken: 'This rule is Broken. Okta can no longer evaluate it, so this edit was not sent.',
   zero: 'A rule needs at least one target group.',
   unchanged: 'Nothing changed. These groups match what Okta has.',
   'name-empty': 'A rule needs a name.',

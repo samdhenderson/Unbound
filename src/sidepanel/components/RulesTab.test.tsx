@@ -2,9 +2,9 @@
  * CHARACTERIZATION TESTS for RulesTab: the load/cache path, the activate and
  * deactivate flows and their gates, preview, and the search/filter/empty states.
  *
- * `RuleCard` and `RuleImpactModal` are stubbed so assertions target RulesTab's
- * orchestration; the rule detail rung is not stubbed, because which tier a verb
- * sits in — and what it takes to fire it — is part of that orchestration.
+ * `RuleCard` is stubbed so assertions target RulesTab's orchestration; the rule
+ * detail rung is not stubbed, because which tier a verb sits in — and what it
+ * takes to fire it — is part of that orchestration.
  *
  * Message passing is chrome-based (not fetch), so MSW does not apply: the chrome
  * messaging surface and the storage-backed modules are mocked instead.
@@ -19,9 +19,6 @@ import { ProgressProvider } from '../contexts/ProgressContext';
 import { withAddressBar } from '../../test/harness/addressBar';
 import type { FormattedRule } from '../../shared/types';
 import type { RuleDestination } from '../contexts/NavigationContext';
-
-// Child test doubles — observe the handler contracts RulesTab brokers.
-const captured = vi.hoisted(() => ({ impact: {} as Record<string, unknown> }));
 
 // The card brokers only `onOpenRule`; the write verbs belong to the rung's
 // `ActionBar`, which this suite drives for real.
@@ -39,21 +36,6 @@ vi.mock('./RuleCard', () => ({
       <button onClick={() => props.onOpenRule?.(props.rule)}>open {props.rule.id}</button>
     </div>
   ),
-}));
-
-vi.mock('./RuleImpactModal', () => ({
-  default: (
-    props: Record<string, unknown> & { isOpen: boolean; onConfirmDeactivate?: () => void },
-  ) => {
-    captured.impact = props;
-    if (!props.isOpen) return null;
-    return (
-      <div data-testid="impact-modal" data-mode={String(props.mode)}>
-        <span>{String(props.ruleName)}</span>
-        <button onClick={() => props.onConfirmDeactivate?.()}>confirm-deactivate</button>
-      </div>
-    );
-  },
 }));
 
 // The panel's one org-rules source. Real by default — the walk runs through the
@@ -164,6 +146,10 @@ const DEFAULT_RAW_RULES = [
   rawRule(),
   rawRule({ id: 'r2', name: 'Sales Rule', status: 'INACTIVE' }),
 ];
+
+/** The impact card's reads: one group-meta GET per target group, tagged by its reason. */
+const impactReads = () =>
+  runtimeSendMessage.mock.calls.filter((c) => c[0]?.reason === 'Rule impact preview');
 
 /** Scheduler GETs for the rules read (`/api/v1/groups/rules?limit=200`). */
 const rulesFetchCalls = () =>
@@ -335,22 +321,18 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-    Activating writes memberships into every target group, so the verb sits
-    behind **More** with a confirm that states what it does, and the endpoint
-    fires only on confirm.
+    Activating writes memberships into every target group, so the verb opens a
+    confirm that states what it does, and the endpoint fires only on confirm.
   */
   it('gates activation behind a confirm that states what it does', async () => {
     renderTab();
     await openRuleRung('r2');
 
     const activateEndpoint = '/api/v1/groups/rules/r2/lifecycle/activate';
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Activate rule' }));
 
-    // The dialog is up and nothing has been written yet.
-    expect(await screen.findByRole('dialog')).toHaveTextContent(
-      /will start adding every user its condition matches/,
-    );
+    // The dialog is up, states what activating adds, and nothing has been written yet.
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Every user the condition matches/);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: activateEndpoint }),
     );
@@ -375,7 +357,6 @@ describe('RulesTab characterization', () => {
     renderTab();
     await openRuleRung('r2');
 
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Activate rule' }));
     await userEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
@@ -388,26 +369,34 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-    Deactivation sits in the rung's **More** tier for the same reason as
-    activation (Okta does not retract membership on deactivate). Its gate is `RuleImpactModal`, which names who is affected rather
-    than describing it — so the verb needs no second dialog of its own.
+    Deactivation opens a confirm for the same reason as activation. It names who
+    this rule alone holds before the write: **Deactivate rule** stands down while
+    the impact has never been read, and fires once the read in the confirm lands.
   */
-  it('gates deactivation behind the impact modal, committing only on confirm', async () => {
+  it('gates deactivation behind a confirm that reads the impact first, committing only on confirm', async () => {
     renderTab();
     await openRuleRung('r1');
 
-    // Clicking Deactivate opens the modal in 'deactivate' mode — no API call yet.
-    await openMoreTier();
     await userEvent.click(screen.getByRole('button', { name: 'Deactivate rule' }));
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'deactivate');
+    const dialog = within(await screen.findByRole('dialog'));
     const deactivateEndpoint = '/api/v1/groups/rules/r1/lifecycle/deactivate';
+
+    // Waits for the read: pressing it now writes nothing.
+    const confirm = dialog.getByRole('button', { name: 'Deactivate rule' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(confirm);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: deactivateEndpoint }),
     );
 
-    // Confirming commits the deactivation (POST via the scheduler).
-    await userEvent.click(screen.getByRole('button', { name: 'confirm-deactivate' }));
+    // The read, quoted, then the write.
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview impact' }));
+    await waitFor(() =>
+      expect(dialog.getByRole('button', { name: 'Deactivate rule' })).not.toHaveAttribute(
+        'aria-disabled',
+      ),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Deactivate rule' }));
     await waitFor(() =>
       expect(runtimeSendMessage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -434,15 +423,16 @@ describe('RulesTab characterization', () => {
   });
 
   /*
-   *Preview impact* writes nothing, so it stays in the row, as the rung's `primary`.
+   * *Preview impact* writes nothing: it reads on the page, in its card, and the
+   * card's button then reads Refresh.
    */
-  it('opens the impact modal in preview mode (read-only)', async () => {
+  it('reads the impact in the page card (read-only)', async () => {
     renderTab();
     await openRuleRung('r1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview impact' }));
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'preview');
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(impactReads()).toHaveLength(1);
     expect(runtimeSendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: '/api/v1/groups/rules/r1/lifecycle/deactivate' }),
     );
@@ -659,7 +649,7 @@ describe('RulesTab retired current-group filter', () => {
 /**
  * Pins the rung stack's navigation contract — pop, the Duplicates rung staying
  * mounted under a pushed rule, the per-rule reset of the detail rung, the
- * condition's group-name lookup, and the impact modal's hand-off.
+ * condition's group-name lookup.
  */
 describe('RulesTab rung navigation', () => {
   it('returns to the list, as it was left, when a rule rung is popped', async () => {
@@ -713,14 +703,16 @@ describe('RulesTab rung navigation', () => {
     );
   });
 
-  it('opens the next rule with a clean draft and a collapsed tier', async () => {
+  /*
+    The tier half of this test went with the rule strip's tier: the lifecycle verb is on the
+    row now and the strip has no **More** (`RuleActionBar.test.tsx`). The clean draft stays.
+  */
+  it('opens the next rule with a clean draft', async () => {
     const { rerender } = renderTab();
     await openRuleRung('r1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit groups' }));
     expect(screen.getByRole('button', { name: 'Done editing' })).toBeInTheDocument();
-    await openMoreTier();
-    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
 
     // A deep link while a rung is up opens the requested rule in its place.
     rerender(
@@ -732,7 +724,7 @@ describe('RulesTab rung navigation', () => {
     await screen.findByLabelText('Actions for Sales Rule');
     expect(screen.queryByRole('button', { name: 'Done editing' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit groups' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   });
 
   it('a cross-tab deep link resets the stack, so the rule it opens is one level deep', async () => {
@@ -776,22 +768,6 @@ describe('RulesTab rung navigation', () => {
     await screen.findByTestId('rule-action-bar');
     await waitFor(() => expect(groupReads().length).toBeGreaterThan(0));
   });
-
-  it('closes the impact modal before following one of its groups to the Groups tab', async () => {
-    const onNavigateToGroup = vi.fn();
-    renderTab({ onNavigateToGroup });
-    await openRuleRung('r1');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Preview impact' }));
-    await screen.findByTestId('impact-modal');
-
-    act(() => {
-      (captured.impact.onNavigateToGroup as (groupId: string) => void)('g1');
-    });
-
-    expect(onNavigateToGroup).toHaveBeenCalledWith('g1');
-    await waitFor(() => expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument());
-  });
 });
 
 /*
@@ -831,19 +807,20 @@ describe('RulesTab deep link destination', () => {
 
     rerender(<Host request={{ id: 'r1', destination: { open: { verb: 'preview-impact' } } }} />);
 
-    const modal = await screen.findByTestId('impact-modal');
-    expect(modal).toHaveAttribute('data-mode', 'preview');
-    expect(within(modal).getByText('Engineering Rule')).toBeInTheDocument();
-
-    act(() => (captured.impact.onClose as () => void)());
-    await waitFor(() => expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument());
-    // Spent: closing the preview does not bring it back.
+    // The card reads on arrival and answers.
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
     expect(screen.getByLabelText('Actions for Engineering Rule')).toBeInTheDocument();
-    expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument();
+    expect(impactReads()).toHaveLength(1);
+
+    // Spent: nothing reads again on its own.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(impactReads()).toHaveLength(1);
 
     // The same link, followed to the rule already open, lands again.
     rerender(<Host request={{ id: 'r1', destination: { open: { verb: 'preview-impact' } } }} />);
-    expect(await screen.findByTestId('impact-modal')).toHaveAttribute('data-mode', 'preview');
+    await waitFor(() => expect(impactReads()).toHaveLength(2));
   });
 
   it('opens Edit groups on arrival', async () => {
@@ -874,6 +851,9 @@ describe('RulesTab deep link destination', () => {
     rerender(<Host request={{ id: 'r3', destination: { open: { verb: 'preview-impact' } } }} />);
 
     await screen.findByLabelText('Actions for Empty Rule');
-    expect(screen.queryByTestId('impact-modal')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Held only by this rule' }),
+    ).not.toBeInTheDocument();
+    expect(impactReads()).toHaveLength(0);
   });
 });

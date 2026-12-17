@@ -4,57 +4,72 @@
  *
  * @remarks
  * - It follows `UserActionBar`'s reference shape: the entity plus one callback per verb in, the
- *   `ActionDescriptor[]` and the tier's contents out. `ActionBar` owns **More**.
- * - Activate and deactivate both change what Okta does to real memberships, so both start behind
- *   **More**, with the documented consequence beside the control ({@link RuleLifecycleActions}).
- * - The row holds *Preview impact*, which writes nothing and is `primary`. A rule that targets no
- *   groups has no population to compute a change for, so the verb is omitted and the strip has no
- *   `primary`.
- * - *Check user* is read-only, so it sits in the row. It opens the user picker and reads nothing;
- *   the section's own **Check** fetches the subject and carries that cost. Because it leads to a
- *   fetch it is never `primary`, and its `title` says what gets answered. With no tab to read from it is
- *   omitted, never disabled.
- * - *Edit groups* and **Edit condition** are not strip verbs: each one's object is one section's
- *   data, so each sits in that section's `DetailSection.actions` slot (`RuleTargetsEditor`,
- *   `RuleConditionSection`). **Edit condition** reads **Draft condition** while a save cannot be
- *   offered and opens the builder rung, whose own strip saves.
- * - **Delete rule** is absent because `deleteGroupRule` is reachable only as the retire half of a
- *   merge. **View in Okta** stays a real `<a>` in the detail view's metadata row, because a
- *   descriptor carries no `href` and Okta has no per-rule route.
+ *   `ActionDescriptor[]` out. `ActionBar` owns **More**.
+ * - The row leads with the way into the condition builder, which acts on the whole rule and is
+ *   the `primary`. It reads **Draft condition** wherever the builder could not save a changed
+ *   condition (`ruleBuilderSave.conditionEntryLabel`), and **Resume draft** while a draft is held.
+ * - The lifecycle verb (Deactivate or Activate) sits on the row after it: each undoes the other,
+ *   so it is a reversible verb (`docs/action-bars.md`). Its confirm states the consequence
+ *   (`RuleLifecycleConfirms`). A Broken rule gets neither, because Okta neither activates nor
+ *   deactivates an `INVALID` rule.
+ * - The page's reads (impact, the user check) are cards with their own buttons, so the row holds
+ *   no read. **Delete rule** is absent: `deleteGroupRule` is reachable only as the retire half of a
+ *   merge.
  */
 import React from 'react';
 import { ActionBar, type ActionDescriptor } from '../shared';
-import RuleLifecycleActions from './RuleLifecycleActions';
+import { conditionEntryLabel } from './builder/ruleBuilderSave';
+import { useRuleConditionFacts } from './builder/useRuleConditionFacts';
 import type { FormattedRule } from '../../../shared/types';
 
 /** Props for {@link RuleActionBar}. */
 export interface RuleActionBarProps {
   /** The rule being browsed. */
   rule: FormattedRule;
-  /**
-   * Open the read-only impact preview. Omitted when the rule targets no groups:
-   * there is no population to compute a change for, so the verb has no object.
-   */
-  onPreviewImpact?: () => void;
-  /**
-   * Open the user picker for a qualification check. Omitted when no Okta tab
-   * can serve the reads a subject costs.
-   */
-  onCheckUser?: () => void;
+  /** Open the condition builder on this rule. Omitted, the row offers no builder. */
+  onEditCondition?: () => void;
+  /** Whether a draft of this rule's condition is held. */
+  hasConditionDraft?: boolean;
   /** Whether the disclosure tier is open. Owned by the tab, so it collapses on a rung change. */
   tierOpen: boolean;
   onTierOpenChange: (open: boolean) => void;
   /** True while a confirmed lifecycle write is in flight. */
   isLifecycleLoading?: boolean;
-  /** Whether the activation confirm is armed. */
-  isConfirmingActivate: boolean;
+  /** Arm the activation confirm. */
   onRequestActivate: () => void;
-  onCancelActivate: () => void;
-  onConfirmActivate: () => void;
-  /** Request deactivation. Opens `RuleImpactModal`, which is this verb's confirm. */
+  /** Arm the deactivation confirm. */
   onRequestDeactivate: () => void;
   /** Defaults to `true`; pass `false` in a story, where there is nothing to scroll. */
   sticky?: boolean;
+}
+
+/** The lifecycle verb valid for this status, or none for a Broken rule. */
+function lifecycleAction(
+  rule: FormattedRule,
+  loading: boolean,
+  onRequestActivate: () => void,
+  onRequestDeactivate: () => void,
+): ActionDescriptor | null {
+  switch (rule.status) {
+    case 'ACTIVE':
+      return {
+        id: 'deactivate',
+        label: 'Deactivate rule',
+        icon: 'pause',
+        loading,
+        onClick: onRequestDeactivate,
+      };
+    case 'INACTIVE':
+      return {
+        id: 'activate',
+        label: 'Activate rule',
+        icon: 'bolt',
+        loading,
+        onClick: onRequestActivate,
+      };
+    case 'INVALID':
+      return null;
+  }
 }
 
 /**
@@ -62,54 +77,41 @@ export interface RuleActionBarProps {
  *
  * @example
  * ```tsx
- * <RuleActionBar
- *   rule={rule}
- *   onPreviewImpact={() => impact.open(toImpactInput(rule), 'preview')}
- *   tierOpen={tierOpen}
- *   onTierOpenChange={setTierOpen}
- *   {...lifecycleHandlers}
- * />
+ * <RuleActionBar rule={rule} onEditCondition={openBuilder} tierOpen={tierOpen}
+ *   onTierOpenChange={setTierOpen} {...lifecycleHandlers} />
  * ```
  */
 const RuleActionBar: React.FC<RuleActionBarProps> = ({
   rule,
-  onPreviewImpact,
-  onCheckUser,
+  onEditCondition,
+  hasConditionDraft = false,
   tierOpen,
   onTierOpenChange,
-  isLifecycleLoading,
-  isConfirmingActivate,
+  isLifecycleLoading = false,
   onRequestActivate,
-  onCancelActivate,
-  onConfirmActivate,
   onRequestDeactivate,
   sticky = true,
 }) => {
+  const entryLabel = conditionEntryLabel(rule.status, useRuleConditionFacts());
+  const lifecycle = lifecycleAction(
+    rule,
+    isLifecycleLoading,
+    onRequestActivate,
+    onRequestDeactivate,
+  );
   const actions: ActionDescriptor[] = [
-    ...(onPreviewImpact
+    ...(onEditCondition
       ? [
           {
-            id: 'preview-impact',
-            label: 'Preview impact',
-            icon: 'users',
+            id: 'edit-condition',
+            label: hasConditionDraft ? 'Resume draft' : entryLabel,
+            icon: 'pencil',
             variant: 'primary',
-            onClick: onPreviewImpact,
-            title: 'Work out who would stop being attributed to this rule. Writes nothing.',
+            onClick: onEditCondition,
           } satisfies ActionDescriptor,
         ]
       : []),
-    ...(onCheckUser
-      ? [
-          {
-            id: 'check-user',
-            label: 'Check user',
-            icon: 'user',
-            priority: 'flex',
-            onClick: onCheckUser,
-            title: 'Pick a user and check whether this rule would add them. Writes nothing.',
-          } satisfies ActionDescriptor,
-        ]
-      : []),
+    ...(lifecycle ? [lifecycle] : []),
   ];
 
   return (
@@ -120,19 +122,6 @@ const RuleActionBar: React.FC<RuleActionBarProps> = ({
       tierOpen={tierOpen}
       onTierOpenChange={onTierOpenChange}
       testId="rule-action-bar"
-      expansion={
-        /* Mounted whether or not it is open; `ActionBar` holds it out of the tab order
-           and the accessible tree with `inert` while closed. */
-        <RuleLifecycleActions
-          rule={rule}
-          isLifecycleLoading={isLifecycleLoading}
-          isConfirmingActivate={isConfirmingActivate}
-          onRequestActivate={onRequestActivate}
-          onCancelActivate={onCancelActivate}
-          onConfirmActivate={onConfirmActivate}
-          onRequestDeactivate={onRequestDeactivate}
-        />
-      }
     />
   );
 };

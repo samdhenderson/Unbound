@@ -93,7 +93,7 @@ const VisualFrame: React.FC = () => {
   );
 };
 
-/** The label a rule's When card gives the way into the builder, as the gate words it. */
+/** The label a rule's strip gives the way into the builder, as the gate words it. */
 const entryLabel = conditionEntryLabel(githubRule.status, FACTS);
 
 /** What saving an existing rule's changed condition rests on, said from the facts. */
@@ -111,7 +111,7 @@ const RESTORE_SENTENCE =
 export const VisualTextScene: React.FC = () => (
   <Scene
     title="Visual and Text"
-    intro={`To change a rule you have, open it and press ${entryLabel} on its When card. This is a draft of ${githubRule.name}: its two clauses, and a third typed since. Change a block, switch to Text, then press Undo edit.`}
+    intro={`To change a rule you have, open it and press ${entryLabel} on its strip. This is a draft of ${githubRule.name}: its two clauses, and a third typed since. Change a block, switch to Text, then press Undo edit.`}
     legend={[
       {
         text: (

@@ -129,6 +129,7 @@ function overlapOf(
       reason: `Both rules use ${commonAttrs.join(', ')} and assign to ${sharedGroups.length} shared group(s)`,
       severity: sharedGroups.length > 2 ? 'high' : sharedGroups.length > 1 ? 'medium' : 'low',
       affectedGroups: sharedGroups,
+      sharedAttributes: commonAttrs,
     };
   }
 

@@ -7,9 +7,8 @@
  *   loads) and composes the rule hooks (`useRulesData` for load and cache, `useRuleLifecycle`
  *   for activate and deactivate, `useRulesListState` for search, filter and TabState
  *   persistence, `useRulesTabNav` for the rung stack and deep-link navigation) with the rungs:
- *   `RulesListRung` at the root, and `RulesTabRungs` for the pushed Duplicates and rule rungs
- *   plus the `RuleImpactModal`.
- * - Deactivation is gated behind `RuleImpactModal`.
+ *   `RulesListRung` at the root, and `RulesTabRungs` for the pushed Duplicates and rule rungs.
+ * - Both lifecycle verbs are confirm-gated on the rule rung (`RuleLifecycleConfirms`).
  * - One `PageHeader` serves every rung. The stack holds three kinds of rung
  *   (`RulesViewEntry`): a rule's detail, the **Duplicates** rung that **View duplicates**
  *   pushes, and the condition **builder**.
@@ -62,8 +61,6 @@ interface RulesTabProps {
   ruleSeed?: RuleBuilderSeed | null;
   /** Called once the seeded builder is open, so the parent can clear the request. */
   onRuleSeedOpened?: () => void;
-  /** Deep-link to a group in the Groups tab (from a rule's target groups). */
-  onNavigateToGroup?: (groupId: string) => void;
   /**
    * Open the Export tab on the whole-org Group Rules descriptor. Absent → the strip
    * omits the verb entirely rather than shipping it disabled.
@@ -94,7 +91,6 @@ const RulesTab: React.FC<RulesTabProps> = ({
   onRuleSelected,
   ruleSeed,
   onRuleSeedOpened,
-  onNavigateToGroup,
   onExportRules,
   isActive = true,
   scrollRootRef,
@@ -306,7 +302,6 @@ const RulesTab: React.FC<RulesTabProps> = ({
         onOpenRule={rulesNav.focusRule}
         onWriteSettled={reloadAfterWrite}
         isActive={isActive}
-        onNavigateToGroup={onNavigateToGroup}
         arrival={rulesNav.arrival}
         onArrivalSpent={rulesNav.spendArrival}
       />

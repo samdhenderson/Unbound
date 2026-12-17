@@ -65,6 +65,25 @@ export function formatDateShort(date: DateInput): string {
 }
 
 /**
+ * A calendar date with no weekday ("Jun 1, 2026"), for a quiet meta line.
+ *
+ * @param date - The date to format.
+ * @returns The date, `'Never'` for an absent one, or the input for an unparseable one.
+ */
+export function formatCalendarDate(date: DateInput): string {
+  if (!date) return 'Never';
+  try {
+    return new Date(date).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return String(date);
+  }
+}
+
+/**
  * A day without its year, e.g. "Thu, Mar 5", for a day inside a bounded window
  * whose year is already on screen (an Activity list's day heading, a filter
  * chip, an axis tick).

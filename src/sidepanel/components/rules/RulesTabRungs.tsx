@@ -1,17 +1,16 @@
 /**
  * @module sidepanel/components/rules/RulesTabRungs
- * @description The Rules tab's pushed rungs (the **Duplicates** rung, the condition **builder**
- * (`RuleBuilderRung`) and a rule's detail rung) and the `RuleImpactModal` both lifecycle gates open.
+ * @description The Rules tab's pushed rungs: the **Duplicates** rung, the condition **builder**
+ * (`RuleBuilderRung`) and a rule's detail rung.
  *
  * @remarks
  * - Each rung is a sibling of the list rather than its replacement, so the list keeps its scroll
  *   offset, filter and reveal window while a rung is on screen.
  * - The stack itself is `useRulesTabNav`'s. This renders what it says is up.
- * - It owns the rule strip's disclosure tier and its one armed confirm, reset whenever the rung
- *   changes, and the impact preview (`useRuleImpact`) that gates deactivation.
+ * - It owns the rule strip's disclosure tier and its armed lifecycle confirm, reset whenever the
+ *   rung changes. The rung owns the impact read its deactivation confirm shows.
  */
 import React, { lazy, Suspense, useCallback, useState } from 'react';
-import RuleImpactModal from '../RuleImpactModal';
 import RuleDetailView from './RuleDetailView';
 import RuleDuplicatesView from './RuleDuplicatesView';
 import { ruleDraftKey, type RuleDrafts } from './builder/useRuleDrafts';
@@ -21,8 +20,6 @@ import type { FormattedRule, UserInfo } from '../../../shared/types';
 import type { DuplicateSet } from '../../../shared/rules/duplicateSets';
 import type { useOktaApi } from '../../hooks/useOktaApi';
 import type { useRuleLifecycle } from '../../hooks/useRuleLifecycle';
-import { useRuleImpact } from '../../hooks/useRuleImpact';
-import type { RuleImpactInput } from '../../hooks/useOktaApi/ruleImpact';
 import type { ViewStackTransition } from '../../hooks/useViewStack';
 import type { GroupNameResolver } from '../shared';
 
@@ -81,23 +78,16 @@ interface RulesTabRungsProps {
   onWriteSettled: () => void;
   /** Whether the tab is on screen; gates the rule rung's fetches and stickiness. */
   isActive: boolean;
-  /** Deep-link to a group in the Groups tab, from the impact modal. */
-  onNavigateToGroup?: (groupId: string) => void;
   /** A link's destination waiting for the open rule's rung; `null` when none. */
   arrival?: RuleArrival | null;
   /** Called once the arrival has landed or been withheld, so it is spent. */
   onArrivalSpent?: () => void;
 }
 
-/** Build the minimal rule shape the impact preview needs. */
-const toRuleImpactInput = (rule: FormattedRule): RuleImpactInput => ({
-  id: rule.id,
-  name: rule.name,
-  groupIds: rule.groupIds,
-  groupNames: rule.groupNames,
-});
+/** Which lifecycle confirm is armed, if any. */
+type ArmedConfirm = 'activate' | 'deactivate' | null;
 
-/** The Rules tab's pushed rungs and impact modal. */
+/** The Rules tab's pushed rungs. */
 const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
   openRule,
   onDuplicates,
@@ -122,7 +112,6 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
   onOpenRule,
   onWriteSettled,
   isActive,
-  onNavigateToGroup,
   arrival = null,
   onArrivalSpent,
 }) => {
@@ -130,9 +119,7 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
   // the strip you are looking at rather than of the rule, so they reset on a rung change
   // (see the adjust-during-render block below) and neither is persisted.
   const [tierOpen, setTierOpen] = useState(false);
-  const [isConfirmingActivate, setIsConfirmingActivate] = useState(false);
-
-  const impact = useRuleImpact(api.captureRuleImpact);
+  const [armed, setArmed] = useState<ArmedConfirm>(null);
 
   // Latched: once the builder has been needed it stays mounted, because the rung owns
   // the drafts' undo history and must outlive its entry the way it did before it was lazy.
@@ -147,29 +134,8 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
   if (tierRung !== openRuleKey) {
     setTierRung(openRuleKey);
     setTierOpen(false);
-    setIsConfirmingActivate(false);
+    setArmed(null);
   }
-
-  // `impact` itself is a fresh object every render (its hook returns a plain object
-  // literal), so depending on it would defeat the point — only `impact.open` needs to
-  // be stable, and it already is (memoised inside `useRuleImpact`).
-  const handlePreviewImpact = useCallback(
-    (rule: FormattedRule) => impact.open(toRuleImpactInput(rule), 'preview'),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- see the note above.
-    [impact.open],
-  );
-
-  /** Gate deactivation behind the impact preview; commit only after confirm. */
-  const handleRequestDeactivate = useCallback(
-    (ruleId: string) => {
-      const rule = rules.find((r) => r.id === ruleId);
-      if (rule) impact.open(toRuleImpactInput(rule), 'deactivate');
-    },
-    // Same as `handlePreviewImpact` above: `impact.open` is the only stable piece of
-    // `impact` this callback needs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rules, impact.open],
-  );
 
   const { activateRule } = lifecycle;
   const handleActivateRule = useCallback(
@@ -177,19 +143,11 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
     [activateRule],
   );
 
-  const handleConfirmDeactivate = () => {
-    const ruleId = impact.rule?.id;
-    impact.close();
-    if (ruleId) void lifecycle.deactivateRule(ruleId);
-  };
-
-  // Activation is confirm-gated: it writes memberships into every target group.
-  // Deactivation keeps `RuleImpactModal` as its confirm — a dialog that names who is
-  // affected beats a sentence describing it.
-  const handleConfirmActivate = () => {
+  // Each lifecycle write is confirm-gated and fires only on confirm.
+  const confirmLifecycle = (write: (ruleId: string) => Promise<unknown>) => {
     const ruleId = openRule?.id;
-    setIsConfirmingActivate(false);
-    if (ruleId) void lifecycle.activateRule(ruleId);
+    setArmed(null);
+    if (ruleId) void write(ruleId);
   };
 
   return (
@@ -255,16 +213,16 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
             key={openRule.id}
             rule={openRule}
             oktaOrigin={oktaOrigin}
-            onPreviewImpact={
-              openRule.groupIds.length > 0 ? () => handlePreviewImpact(openRule) : undefined
-            }
             tierOpen={tierOpen}
             onTierOpenChange={setTierOpen}
-            isConfirmingActivate={isConfirmingActivate}
-            onRequestActivate={() => setIsConfirmingActivate(true)}
-            onCancelActivate={() => setIsConfirmingActivate(false)}
-            onConfirmActivate={handleConfirmActivate}
-            onRequestDeactivate={() => handleRequestDeactivate(openRule.id)}
+            isConfirmingActivate={armed === 'activate'}
+            onRequestActivate={() => setArmed('activate')}
+            onCancelActivate={() => setArmed(null)}
+            onConfirmActivate={() => confirmLifecycle(lifecycle.activateRule)}
+            isConfirmingDeactivate={armed === 'deactivate'}
+            onRequestDeactivate={() => setArmed('deactivate')}
+            onCancelDeactivate={() => setArmed(null)}
+            onConfirmDeactivate={() => confirmLifecycle(lifecycle.deactivateRule)}
             // A target-group write changes the rule, so the list re-reads; a rule the
             // edit left paused resumes through the same lifecycle write as Activate.
             onTargetsSaved={onWriteSettled}
@@ -286,29 +244,6 @@ const RulesTabRungs: React.FC<RulesTabRungsProps> = ({
           />
         </div>
       )}
-
-      <RuleImpactModal
-        isOpen={impact.rule !== null}
-        ruleName={impact.rule?.name ?? ''}
-        mode={impact.mode}
-        status={impact.status}
-        summary={impact.summary}
-        failure={impact.failure}
-        progress={impact.progress}
-        onClose={impact.close}
-        onConfirmDeactivate={handleConfirmDeactivate}
-        onRetry={
-          impact.rule ? () => impact.rule && impact.open(impact.rule, impact.mode) : undefined
-        }
-        onNavigateToGroup={
-          onNavigateToGroup
-            ? (groupId) => {
-                impact.close();
-                onNavigateToGroup(groupId);
-              }
-            : undefined
-        }
-      />
     </>
   );
 };

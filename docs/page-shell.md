@@ -272,7 +272,7 @@ header renders the descriptor's `summary` through `HeaderSummary` (ADR-0035): a 
 dot and word, then the entity's kind), up to four counts and an optional notice, none of it ever
 truncated, and no badge. The id goes to the path field, and the title is a visually hidden `<h1>`.
 **Timestamps live in the body**, never the header: a group's About section, a user's Profile pane,
-a rule's In Okta section, a policy's About section. A user's last sign-in is the one date the
+a rule's When card, a policy's About section. A user's last sign-in is the one date the
 header keeps, as the lead's trait.
 A rung with no entity gets no blurb: a section root carries none, and a subtitle appears only when it states data about the rung (names, counts). The body opens on its first real section.
 Adding an entity kind is one new builder plus a unit test.

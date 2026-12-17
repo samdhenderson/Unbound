@@ -36,16 +36,12 @@ const meta = {
     onRuleSelected: {
       description: 'Called once the highlighted rule has been shown, so the parent can clear it.',
     },
-    onNavigateToGroup: {
-      description: "Deep-link to a group in the Groups tab (from a rule's target groups).",
-    },
   },
   args: {
     targetTabId: 1,
     oktaOrigin: 'https://example.okta.com',
     selectedRuleId: null,
     onRuleSelected: fn(),
-    onNavigateToGroup: fn(),
   },
 } satisfies Meta<typeof RulesTab>;
 

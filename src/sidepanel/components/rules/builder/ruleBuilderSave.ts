@@ -261,7 +261,7 @@ export function copyOnlyReasonText(
     case 'not-connected':
       return 'No Okta tab is connected, so nothing here can be saved. Copy the expression instead.';
     case 'broken':
-      return 'This rule is Broken. Okta accepts only a delete for a Broken rule, so a changed condition is not saved here. Copy the expression into a new rule instead.';
+      return 'This rule is Broken. Okta can no longer evaluate it, so a changed condition is not saved here. Copy the expression into a new rule instead.';
     case 'put-unverified':
     case 'put-refused':
       return conditionSaveNotice(facts) ?? '';

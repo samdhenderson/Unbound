@@ -1,10 +1,13 @@
 /**
- * The rule rung's "Check user" verb, mocked at the `useOktaApi`
+ * The rule rung's "Check user" card, mocked at the `useOktaApi`
  * facade: the search rides `makeApiRequest`, the subject rides
- * `loadQualificationSubject`. What these pin is the rung's contract — the verb
+ * `loadQualificationSubject`. What these pin is the rung's contract — the card
  * is omitted without a tab, a pick chooses the user and reads nothing, Check
  * reads them, the section shows no verdict while the subject loads, the verdict
  * and ledger appear once it has, and a rule change retracts it without a call.
+ *
+ * Retargeted from the strip's *Check user* verb, which opened the picker: the card
+ * is now on the page, so the pick starts from its user field.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
@@ -86,7 +89,7 @@ function deferredSubject() {
 
 /** Open the picker, type, and pick the one search row. */
 async function pickSubject(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Check user' }));
+  await user.click(screen.getByRole('button', { name: 'User Choose a user' }));
   await user.type(screen.getByPlaceholderText('Search users...'), 'ada');
   await user.click(await screen.findByText('Ada Lovelace'));
 }
@@ -105,7 +108,7 @@ beforeEach(() => {
 });
 
 describe('RuleDetailView — Check user', () => {
-  it('omits the verb when there is no tab to read from — never disabled', () => {
+  it('omits the card when there is no tab to read from — never disabled', () => {
     render(view(rule(), null));
     expect(screen.queryByRole('button', { name: 'Check user' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Check user' })).not.toBeInTheDocument();
@@ -206,7 +209,9 @@ describe('RuleDetailView — Check user', () => {
 
     rerender(view(rule({ id: '0prFAKE0000000002', name: 'Another rule' }), 1));
 
-    expect(screen.queryByRole('heading', { name: 'Check user' })).not.toBeInTheDocument();
+    // The card stays, emptied: no verdict, no chosen user, and no second read.
+    expect(screen.queryByText('Rule matches this user')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'User Choose a user' })).toBeInTheDocument();
     expect(api.loadQualificationSubject).toHaveBeenCalledTimes(1);
   });
 });

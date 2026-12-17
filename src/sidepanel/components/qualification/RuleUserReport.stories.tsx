@@ -118,7 +118,7 @@ export const AlreadyMemberOfOneTarget: Story = {
 export const MissingTarget: Story = {
   args: { verdict: missingTargetVerdict },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Group no longer exists')).toBeInTheDocument();
+    await expect(within(canvasElement).getByText('Deleted')).toBeInTheDocument();
   },
 };
 

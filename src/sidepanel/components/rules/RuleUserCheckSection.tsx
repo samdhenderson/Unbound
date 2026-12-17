@@ -4,7 +4,11 @@
  * picker row, then the load status or the {@link RuleUserReport}.
  *
  * @remarks
- * - Mounted only once a user is chosen, so the rung stays subjectless until asked.
+ * - Mounted whenever an Okta tab can serve the read. Choosing a user reads nothing; only
+ *   **Check** spends the quoted read.
+ * - Its target rows are headed by membership, so the page's one *Then add to groups* heading
+ *   stays on the targets card. It offers no Raw expression switch: the *When* card above shows
+ *   the expression.
  */
 import React from 'react';
 import { DetailSection, type GroupNameResolver } from '../shared';
@@ -15,10 +19,13 @@ import type { QualificationSubjectState } from '../../hooks/useQualificationSubj
 import type { ChosenUser } from '../../hooks/useUserCheckSubject';
 import type { RuleUserVerdict } from '../../../shared/membership/qualificationTypes';
 
+/** The heading over the checked user's target rows. */
+export const MEMBERSHIP_TITLE = 'Their membership today';
+
 /** Props for {@link RuleUserCheckSection}. */
 export interface RuleUserCheckSectionProps {
-  /** The chosen user. The caller mounts this only while one is. */
-  chosen: ChosenUser;
+  /** The chosen user, or `null` before one is picked. */
+  chosen: ChosenUser | null;
   /** The chosen user's read. */
   subject: QualificationSubjectState;
   /** Present exactly when `subject.status === 'loaded'`. */
@@ -51,6 +58,8 @@ const RuleUserCheckSection: React.FC<RuleUserCheckSectionProps> = ({
           user={subject.user}
           groupContext={subject.groupContext}
           resolveGroupName={resolveGroupName}
+          targetsTitle={MEMBERSHIP_TITLE}
+          rawSwitch={false}
         />
       ) : (
         <QualificationSubjectStatus state={subject} onRetry={onRetry} />

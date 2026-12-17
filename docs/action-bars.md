@@ -99,8 +99,9 @@ verb left that acts on the page: the rule builder's **Copy expression** is `prim
 or Create is withheld for a cause. On an unchanged rule nothing leads, and otherwise Copy follows
 the write, `secondary` ([rule-builder.md](./rule-builder.md#saving)).
 
-A read-only check that leads to a fetch (_Check user_ on the rule and group rungs) sits in
-the row and is never `primary`. It opens the picker and reads nothing, so its `title` says
+A read-only check that leads to a fetch (_Check user_ on the group rung) sits in
+the row and is never `primary`. The rule rung drops the strip verb: its check card is
+always on the page. It opens the picker and reads nothing, so its `title` says
 what gets answered and quotes no cost. With no Okta tab it is omitted. Its answer is a
 `DetailSection` under the strip (ADR-0010) that leads with the picker row: the chosen user,
 and a bare **Check**, which reads them and carries the cost (`Button`'s `sublabel`, with
@@ -132,6 +133,9 @@ A detail rung's strip is filled in this order (ADR-0024).
 | Row          | Read-only verbs: _Compare_, then the check (_Check user_)           |
 | More         | Scoped exports (they open the Export tab), then verbs with no undo  |
 | Under strip  | A check's answer, a `DetailSection` under the picker row or a Clear |
+
+A second reversible verb follows the primary on the row: the rule rung's _Deactivate rule_ and
+_Activate rule_ each undo the other, so neither goes behind **More**.
 
 ## An entity export opens the Export tab; only an answer downloads
 

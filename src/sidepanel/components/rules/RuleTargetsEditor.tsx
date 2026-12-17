@@ -13,6 +13,9 @@
  *   footer gives the one sentence that says why and no review control.
  * - The draft is `hooks/useRuleTargetEdit`'s and the run is the rung's (`useRuleTargetRun`), so
  *   this component writes nothing.
+ * - Read-only, the host may pass `readOnlyBody` (the rule page's rows with their impact counts,
+ *   `RuleTargetsImpact`) in place of the plain chips. Edit mode hides it, counts and bars
+ *   included.
  *
  * @see docs/action-bars.md
  */
@@ -46,6 +49,8 @@ export interface RuleTargetsEditorProps {
   flash?: boolean;
   /** Called when the flash ends, so the host can clear it. */
   onFlashEnd?: () => void;
+  /** What the card shows read-only, in place of the chips. */
+  readOnlyBody?: React.ReactNode;
 }
 
 /** Why there is nothing to review, as the footer says it. */
@@ -58,7 +63,7 @@ function blockSentence(block: EditBlock, nextCount: number): string {
     case 'unchanged':
       return 'Nothing changed. These groups match what Okta has.';
     case 'broken':
-      return 'This rule is Broken. Okta won’t accept edits to its target groups until its condition is fixed in Okta.';
+      return 'Okta can no longer evaluate this rule.';
   }
 }
 
@@ -108,8 +113,8 @@ const RuleTargetsEditor: React.FC<RuleTargetsEditorProps> = ({
   onMove,
   flash = false,
   onFlashEnd,
+  readOnlyBody,
 }) => {
-  const missingTargetCount = rule.missingGroupIds?.length ?? 0;
   const editing = edit.editMode && canEdit;
   const staged = edit.added.length + edit.removed.length;
   const nextCount = edit.nextGroupIds.length;
@@ -117,13 +122,6 @@ const RuleTargetsEditor: React.FC<RuleTargetsEditorProps> = ({
   // staged ones are. They collapse to one count line.
   const collapseKept = edit.rows.length > MAX_RULE_TARGETS;
   const keptCount = edit.rows.filter((row) => row.change === 'kept').length;
-
-  const description =
-    rule.groupIds.length > 0
-      ? missingTargetCount > 0
-        ? `${missingTargetCount === 1 ? 'One target no longer exists' : `${missingTargetCount} targets no longer exist`}, so that part of the rule does nothing.`
-        : undefined
-      : undefined;
 
   const action = editing ? (
     <Button variant="ghost" size="sm" onClick={edit.end}>
@@ -136,25 +134,19 @@ const RuleTargetsEditor: React.FC<RuleTargetsEditorProps> = ({
   ) : undefined;
 
   return (
-    <DetailSection title="Then add to groups" description={description} actions={action}>
+    <DetailSection title="Then add to groups" actions={action}>
       {!editing && rule.groupIds.length > 0 && (
         <div
           className={`rounded-md ${flash ? 'animate-affirm-flash' : ''}`}
           onAnimationEnd={onFlashEnd}
         >
-          <RuleTargetChips rule={rule} />
+          {readOnlyBody ?? <RuleTargetChips rule={rule} />}
         </div>
       )}
 
-      {/*
-        Stated, not omitted. A rule with no target groups matches users and does
-        nothing with them, which is a finding — and it is why the strip omits
-        *Preview impact* here.
-      */}
+      {/* Stated, not omitted: a rule with no target groups adds nobody, a finding. */}
       {!editing && rule.groupIds.length === 0 && (
-        <p className="text-sm text-neutral-500">
-          This rule assigns to no groups, so it adds nobody.
-        </p>
+        <p className="text-sm text-neutral-600">No target groups</p>
       )}
 
       {editing && (

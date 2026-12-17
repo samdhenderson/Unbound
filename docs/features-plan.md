@@ -152,12 +152,12 @@ still shipped. The _why_ for those two is captured in the code's doc comments.
 **B. Rule Impact Preview** `[x]` — _"which members does only this rule account for?"_
 Answered before the admin commits, read-only, no EL interpreter. Pure population-diff
 engine `shared/membership/ruleImpact.ts` (one rules listing + one member fetch per target
-group, all on the scheduler path — no per-member fan-out). The rule page's strip
-(`RuleActionBar`) carries **Preview impact**, and rule deactivation is **gated** behind an
-impact-aware confirmation (`RuleImpactModal`) that lists the members only this rule accounts for.
+group, all on the scheduler path — no per-member fan-out). The rule page's
+_Then add to groups_ card (`RuleTargetsImpact`) reads it. Deactivate waits only while that
+read has never run or is running; a failed or impossible read states what is unknown and
+never blocks. Its confirm (`RuleLifecycleConfirms`) carries the count, and states "What
+happens to them" as Not stated: Okta's group-rule API reference does not document it.
 Deleting removes those members only with `removeUsers=true` (the app's delete omits it).
-Okta's group-rule API reference does not say what deactivating does to existing members,
-so the modal says nothing about it.
 
 **H. Clause-level rule explainer** `[x]` — _"why isn't this person in that group?"_
 `shared/rules/explainExpression.ts::explainRuleExpression` walks the same AST

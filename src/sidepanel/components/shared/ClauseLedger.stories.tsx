@@ -169,3 +169,17 @@ export const TreeOnly: Story = {
     await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
   },
 };
+
+/** Beside a card that already shows the expression: the eyebrow stays, the switch goes. */
+export const WithoutRawSwitch: Story = {
+  args: {
+    expression: 'user.department == "Engineering" && user.title != "Intern"',
+    groupContext: groups,
+    rawSwitch: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
+    await expect(canvas.getByText('All must match · AND')).toBeVisible();
+  },
+};

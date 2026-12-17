@@ -111,7 +111,8 @@ export const Matches: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Rule matches this user')).toBeInTheDocument();
-    await expect(canvas.getByRole('switch', { name: 'Raw expression' })).toBeInTheDocument();
+    // The rule page's When card shows the expression, so the check offers no Raw switch.
+    await expect(canvas.queryByRole('switch', { name: 'Raw expression' })).toBeNull();
   },
 };
 

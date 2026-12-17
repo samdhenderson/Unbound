@@ -117,7 +117,6 @@ const meta = {
     rules: loaded,
     oktaOrigin: 'https://example.okta.com',
     targetTabId: 1,
-    onPreviewImpact: fn(),
     tierOpen: false,
     onTierOpenChange: fn(),
     isConfirmingActivate: false,

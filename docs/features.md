@@ -604,35 +604,35 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Members a rule alone holds
 
 **Status:** Needs refinement
-**Where:** Rules tab, rule page, Preview impact
+**Where:** Rules tab, rule page, Then add to groups
 
-- Shows the members no other active rule assigns to this rule's target groups. It says nothing about what turning the rule off does to them: Okta does not document that.
-- A link can open the rule with the preview started, on a rule with target groups.
+- Counts the members no other active rule assigns to the target groups, per group and in total; each group lists its people. Nothing about what deactivating does to them: Okta does not document it.
+- A link can open the rule with the read started and in view, on a rule with target groups.
 
 **Gaps**
 
-- The rule page's button reads "Preview impact", but it measures who no other rule assigns, not an outcome Okta documents for deactivating.
+- The button reads "Preview impact" but measures sole assignment, not an outcome.
 
-**Code:** `src/sidepanel/components/RuleImpactModal.tsx`, `src/sidepanel/hooks/useRuleImpact.ts`
+**Code:** `src/sidepanel/components/rules/RuleTargetsImpact.tsx`, `src/sidepanel/hooks/useRuleImpact.ts`
 
 ### Read a rule
 
 **Status:** Shipped
 **Where:** Rules tab, rule page
 
-- Shows the rule's condition, the groups it adds to, and the conflicts it has.
+- Shows the rule's condition, the attributes it reads, its groups, its dates and the rules it conflicts with.
 
 **Code:** `src/sidepanel/components/rules/RuleDetailView.tsx`, `src/sidepanel/components/rules/RuleConditionSection.tsx`
 
 ### Turn a rule on or off
 
 **Status:** Shipped
-**Where:** Rules tab, rule page, More
+**Where:** Rules tab, rule page
 
-- Activate or deactivate a rule after a confirm. Deactivating stops the rule assigning users, and only an inactive rule can be edited.
+- Activate or deactivate a rule after a confirm. Deactivating waits for an unread impact; a failed read never blocks it.
 - History records it; it cannot be undone from there.
 
-**Code:** `src/sidepanel/components/rules/RuleLifecycleActions.tsx`, `src/sidepanel/hooks/useRuleLifecycle.ts`
+**Code:** `src/sidepanel/components/rules/RuleLifecycleConfirms.tsx`, `src/sidepanel/hooks/useRuleLifecycle.ts`
 
 ## Policies
 

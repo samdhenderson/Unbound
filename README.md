@@ -106,8 +106,8 @@ Group-rule inspection and editing:
 - Read a rule: its condition, the groups it adds to, and the conflicts it has
 - Find duplicate rules, and review a merge of one set into a single rule. The merged-away
   rules are deleted without `removeUsers`, so their members stay in the groups
-- **Preview impact**: the members only one rule accounts for. Turning a rule off removes
-  nobody; only deleting it with `removeUsers=true` does
+- **Preview impact**: the members only one rule accounts for, on the rule's groups card.
+  Okta doesn't document what turning a rule off does to them, so the panel doesn't say
 - Activate or deactivate a rule after a confirm
 - Add or remove the groups a rule fills, or move a target group to another rule
 - Check one person against a rule, clause by clause

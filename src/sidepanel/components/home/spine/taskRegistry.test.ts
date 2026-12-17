@@ -221,7 +221,7 @@ describe('tasksFor with no subject', () => {
       open: { verb: 'preview-impact' },
     });
     expect(rules[4].action).toMatchObject({
-      note: 'Preview impact reads each target group’s roster, 1 request per 200 members, and the org’s rules.',
+      note: 'Preview impact reads each target group (1 request), its roster, 1 request per 200 members, and the org’s rules.',
     });
     for (const row of tasksFor('policies', null, NO_FACTS, ALL).rows) {
       expect(choose(row.action)).toEqual({ type: 'policy', id: 'PICKED' });

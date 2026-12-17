@@ -172,12 +172,12 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
 
     await backToRule();
 
-    // Back on the rule: the verb has become a notice that states the draft.
+    // Back on the rule: the card states the draft, and the strip's verb resumes it.
     expect(screen.queryByRole('textbox', { name: 'Condition expression' })).toBeNull();
     expect(screen.getByText(/Unsaved draft of this condition/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Draft condition' })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume draft' }));
     expect(editor()).toHaveValue(`${CONDITION} AND user.title=="Lead"`);
   });
 
