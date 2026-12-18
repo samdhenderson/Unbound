@@ -193,3 +193,30 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
   sentence on the mark. A `case-variants` finding is a strip of the spellings held, its counted
   sentence on the mark, and **Ignore case**. There is no footer under the editor.
 - **Words.** `sentenceCopy`, `sentenceLabels` and `expression/expressionCopy` are keyed by code.
+
+## Conformance corpus
+
+[`src/shared/rules/conformance/conformanceCorpus.ts`](../src/shared/rules/conformance/conformanceCorpus.ts)
+holds one row per expression and fixture: the expression, a named fake user with its complete
+group list (`conformanceFixtures.ts`), the result `tryEvaluateRuleExpressionDetailed` must
+return, and its evidence, the `basis`:
+
+- **documented**: an Okta page states it, and the row quotes the page.
+- **observed**: an ADR records it from a live org.
+- **agreed**: Okta is silent, and every reading considered (a missing value read as false, as
+  null, as empty text, or as a stop) gives the same verdict. The row names the readings.
+- **withheld**: Okta is silent and the readings diverge, so the evaluator gives no verdict. The
+  row names its open question, a key of `OPEN_QUESTIONS`.
+- **gap**: Okta documents an answer, or every reading agrees on one, and the evaluator refuses.
+  The row pins today's refusal and the answer it should give.
+- **suspect**: the evaluator gives a verdict nothing above supports. The row pins it and names
+  the readings that diverge.
+
+`conformanceCorpus.test.ts` asserts every row, and that a withheld or gap row never expects a
+verdict, every documented row quotes Okta, every expression of the 2026-12-17 audit is covered,
+and the totals per basis hold. A new evaluator behaviour lands with its rows. Supporting a gap,
+or withholding a suspect, moves its rows to their new basis in the same change.
+
+The parity table (`src/shared/ruleEvaluator.parity.test.ts`) pins outcomes and the grammar gate
+for one user without saying why. The corpus says why. `src/test/factories/ruleCorpus.ts` feeds
+the builder's property tests and does not read the corpus.
