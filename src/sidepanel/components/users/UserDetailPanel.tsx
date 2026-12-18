@@ -25,6 +25,7 @@ import type { AccessNow } from '../../activity/digest/rewind';
 import { Tabs, type TabItem } from '../shared';
 import GroupMembershipsList from './GroupMembershipsList';
 import UserAppsList from './UserAppsList';
+import { passwordProviderFact } from './passwordProvider';
 import UserProfilePane from './UserProfilePane';
 import UserActivityPane from './UserActivityPane';
 import ProfileSaveModal from './ProfileSaveModal';
@@ -264,6 +265,9 @@ const UserDetailPanel: React.FC<UserDetailPanelProps> = ({
             }}
             edit={profileEdit?.controls}
             cells={profileEdit?.cells}
+            locks={profileEdit?.locks}
+            profileSourceRead={profileEdit?.profileSourceRead}
+            passwordProvider={passwordProviderFact(user)}
           />
         </div>
 

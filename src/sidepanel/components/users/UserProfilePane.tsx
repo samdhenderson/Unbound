@@ -25,10 +25,21 @@
  *   typed here survives a trip to another pane and back.
  */
 import React, { useMemo, useState } from 'react';
-import { Badge, EmptyState, Eyebrow, FilterPill, IconButton, Input, Skeleton } from '../shared';
+import {
+  Badge,
+  EmptyState,
+  Eyebrow,
+  Fact,
+  FactList,
+  FilterPill,
+  IconButton,
+  Input,
+  Skeleton,
+} from '../shared';
 import Icon from '../shared/Icon';
 import type { ProfileDisplayConfig } from '../../../shared/storage/profileDisplayStore';
 import type { AttributeDescriptor } from './profileAttributes';
+import type { PasswordProviderFact } from './passwordProvider';
 import { buildAttributeBlocks } from './profileAttributeBlocks';
 import type { ProfileRuleReads } from './profileRuleReads';
 import UserProfileAttributeList from './UserProfileAttributeList';
@@ -38,6 +49,7 @@ import UserProfilePaneHeader, {
 } from './UserProfilePaneHeader';
 import ProfileDisplayEditor from './ProfileDisplayEditor';
 import type { AttributeEditCell } from '../../hooks/useProfileEdit';
+import type { ProfileSourceRead } from './profileEditability';
 
 /** Props for {@link UserProfilePane}. */
 export interface UserProfilePaneProps {
@@ -76,6 +88,18 @@ export interface UserProfilePaneProps {
    * renders read-only.
    */
   cells?: Readonly<Record<string, AttributeEditCell>>;
+  /** Attribute Okta name → the ownership chip label for read mode. A cell wins over it. */
+  locks?: Readonly<Record<string, string>>;
+  /**
+   * Where the user's profile-source read stands. `not-loaded` adds one `Profile source` fact;
+   * `pending` and `loaded` add nothing.
+   */
+  profileSourceRead?: ProfileSourceRead;
+  /**
+   * Who checks this user's password, from `passwordProviderFact`. Absent renders no row: Okta
+   * reported no provider type, which is not a claim. Shown in read and edit mode alike.
+   */
+  passwordProvider?: PasswordProviderFact;
 }
 
 /** `1 field` / `4 fields`. */
@@ -95,11 +119,16 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
   isLoading = false,
   edit,
   cells,
+  locks,
+  profileSourceRead,
+  passwordProvider,
 }) => {
   const [filter, setFilter] = useState('');
   const [onlyRuleRead, setOnlyRuleRead] = useState(false);
 
   const isCustomizing = customize?.isCustomizing ?? false;
+  // Stated once here rather than as a lock on every field a source might own.
+  const sourcesNotLoaded = profileSourceRead === 'not-loaded';
 
   /**
    * Whether the rules were consulted at all. With no map there is nothing to
@@ -160,6 +189,23 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
         customize={customize && { ...customize, onBegin: beginCustomizing }}
         edit={edit}
       />
+
+      {/* Facts about the user, not the display: the display editor has no use for them. */}
+      {!isCustomizing && (passwordProvider || sourcesNotLoaded) && (
+        <div className="px-(--sp-card) pb-(--sp-field)">
+          <FactList>
+            {passwordProvider && (
+              <Fact label="Password checked by">
+                {passwordProvider.value}
+                {passwordProvider.note && (
+                  <span className="ml-2 text-xs text-neutral-600">{passwordProvider.note}</span>
+                )}
+              </Fact>
+            )}
+            {sourcesNotLoaded && <Fact label="Profile source">Not loaded</Fact>}
+          </FactList>
+        </div>
+      )}
 
       <div className="px-(--sp-card) pb-(--sp-card) space-y-(--sp-field)">
         <Input
@@ -252,6 +298,7 @@ const UserProfilePane: React.FC<UserProfilePaneProps> = ({
                 showRuleChips={config.showRuleChips}
                 ruleReads={ruleReads}
                 cells={cells}
+                locks={locks}
               />
             </section>
           ))}

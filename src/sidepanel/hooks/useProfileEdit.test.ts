@@ -329,4 +329,28 @@ describe('useProfileEdit', () => {
 
     expect(api.updateUserProfile).not.toHaveBeenCalled();
   });
+
+  it('exposes every verdict in read mode, while cells stay empty until editing', () => {
+    const hook = mount();
+
+    expect(hook.result.current.isEditing).toBe(false);
+    expect(hook.result.current.cells).toEqual({});
+    expect(hook.result.current.verdicts.get('department')).toMatchObject({ editable: true });
+    expect(hook.result.current.verdicts.get('employeeNumber')).toMatchObject({
+      editable: false,
+      reason: 'read-only',
+    });
+
+    act(() => hook.result.current.begin());
+
+    // Edit mode: the cells carry the same verdicts the read-mode map does.
+    expect(hook.result.current.cells.department?.editability).toEqual(
+      hook.result.current.verdicts.get('department'),
+    );
+    expect(hook.result.current.cells.employeeNumber?.editability).toMatchObject({
+      editable: false,
+      reason: 'read-only',
+    });
+    expect(hook.result.current.cells.employeeNumber?.onChange).toBeUndefined();
+  });
 });

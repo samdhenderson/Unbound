@@ -23,6 +23,10 @@ import type { DraftChange } from '../components/users/profileDraft';
 import type { UndoOutcome } from './useUndoAction';
 import { getUndoHistory } from '../../shared/undoManager';
 import type { AttributeDescriptor } from '../components/users/profileAttributes';
+import type {
+  AttributeEditability,
+  ProfileSourceRead,
+} from '../components/users/profileEditability';
 import type { AlertAction, AlertMessageData } from '../components/shared/AlertMessage';
 import type { OktaUser } from '../../shared/types';
 import type { UndoAction } from '../../shared/undoTypes';
@@ -59,6 +63,7 @@ const editState = {
   hasInvalid: false,
   pendingSave: null as UseProfileEditReturn['pendingSave'],
   draftPatch: {} as Readonly<Record<string, unknown>>,
+  verdicts: new Map() as UseProfileEditReturn['verdicts'],
 };
 
 vi.mock('./useProfileEdit', () => ({
@@ -67,6 +72,7 @@ vi.mock('./useProfileEdit', () => ({
     begin: vi.fn(),
     cancel: vi.fn(),
     cells: {},
+    verdicts: editState.verdicts,
     changes: Array.from({ length: editState.changeCount }, (_, index) =>
       change(`attr${index}`, `Attr ${index}`),
     ),
@@ -173,7 +179,10 @@ interface Published {
 }
 
 /** Render the hook, recording everything it publishes to the tab's banner. */
-function setup(attributes: AttributeDescriptor[] = [writable('department')]) {
+function setup(
+  attributes: AttributeDescriptor[] = [writable('department')],
+  profileSourceRead: ProfileSourceRead = 'pending',
+) {
   const published: Published[] = [];
   const lifted: OktaUser[] = [];
   const refreshed: OktaUser[] = [];
@@ -186,6 +195,7 @@ function setup(attributes: AttributeDescriptor[] = [writable('department')]) {
       rules: { status: 'unresolved' },
       targetTabId: 7,
       enabled: true,
+      profileSourceRead,
       onUserUpdated: (next) => lifted.push(next),
       onMembershipsChanged: (next) => refreshed.push(next),
       onResult: (message, action) => published.push({ message, action }),
@@ -209,6 +219,7 @@ beforeEach(() => {
   editState.hasInvalid = false;
   editState.pendingSave = null;
   editState.draftPatch = {};
+  editState.verdicts = new Map();
   mockedHistory.mockResolvedValue({ actions: [], maxSize: 50 });
   getUserRaw.mockResolvedValue(null);
 });
@@ -233,6 +244,54 @@ describe('the Edit affordance', () => {
     // button must not promise a control the cells will not build.
     const { result } = setup([writable('status'), systemField('status')]);
     expect(result.current.controls.canEdit).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Locks named in read mode
+// ---------------------------------------------------------------------------
+
+describe('read-mode locks', () => {
+  beforeEach(() => {
+    editState.verdicts = new Map<string, AttributeEditability>([
+      [
+        'department',
+        {
+          editable: false,
+          reason: 'externally-mastered',
+          explanation: 'Locked · Workday',
+          source: 'Workday',
+          basis: 'profile-source',
+        },
+      ],
+      [
+        'title',
+        {
+          editable: false,
+          reason: 'externally-mastered',
+          explanation: 'Locked · profile source not loaded',
+          basis: 'profile-sources-unread',
+        },
+      ],
+      ['created', { editable: false, reason: 'read-only', explanation: 'Read-only.' }],
+      ['nickName', { editable: true, control: 'text', required: false }],
+    ]);
+  });
+
+  it('names only ownership locks, never an unread profile source', () => {
+    const { result } = setup(undefined, 'not-loaded');
+    expect(result.current.locks).toEqual({ department: 'Locked · Workday' });
+  });
+
+  it('passes the profile-source read through for the pane’s fact', () => {
+    expect(setup(undefined, 'not-loaded').result.current.profileSourceRead).toBe('not-loaded');
+    expect(setup().result.current.profileSourceRead).toBe('pending');
+  });
+
+  it('is empty in edit mode, where the cells carry every verdict', () => {
+    editState.isEditing = true;
+    const { result } = setup(undefined, 'loaded');
+    expect(result.current.locks).toEqual({});
   });
 });
 
