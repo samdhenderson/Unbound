@@ -25,6 +25,12 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
 - **Evaluability is the evaluator's** (the evaluator is the code that decides whether a condition matches a user). `evaluabilityOf` and `isEvaluable` read
   `SUPPORTED_FUNCTIONS` and `GROUP_MEMBERSHIP_FUNCTIONS` from `shared/ruleEvaluator`, and the
   co-located test pins the catalog's arity (argument counts) against the evaluator's.
+  `user.getInternalProperty` is evaluable: the evaluator reads `"status"` and `"id"` from the
+  account (`EVALUATED_INTERNAL_PROPERTIES`), and the grammar gate refuses any other name
+  (`internal-property`), `user.status` and the other top-level fields (`top-level-field`) and the
+  fields we do not carry (`field-not-fetched`), wherever they sit. A part Okta may stop on
+  withholds as `may-throw` where a `true` depends on it
+  ([ADR-0037](./adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 - `dialect/groupRule.ts` is a view over the `groupRule` surface for completions, the exclusions
   limit and the lint. Labels and refusals are codes; copy lives in the UI.
 

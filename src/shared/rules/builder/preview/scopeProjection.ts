@@ -72,9 +72,9 @@ export function missingReads(
 /**
  * The profile names a projection keeps for these reads: identity, plus each
  * read, plus anything an earlier projection of the same group kept, plus any
- * profile attribute sharing a name with a top-level field. The last is so a
- * later `user.status` reads a custom profile `status` where the org defines
- * one, exactly as the evaluator resolves it, without a re-read.
+ * profile attribute sharing a name with a top-level field. The evaluator withholds
+ * a read of one of those names (`top-level-field`) whatever the profile holds, so
+ * keeping them changes no answer.
  *
  * @param reads - What the condition reads ({@link conditionReads}).
  * @param previous - What the last walk of this group kept, if any.

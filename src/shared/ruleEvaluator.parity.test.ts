@@ -94,6 +94,8 @@ function paddedExpression(totalLength: number): string {
  * before the Kleene logic ever runs.
  */
 const UNRESOLVED_CLAUSE = 'user.department > 5';
+/** A clause whose value is unknown to us but which Okta answers without stopping. */
+const UNKNOWN_VALUE_CLAUSE = 'user.roles == "x"';
 
 interface OutcomeCase {
   name: string;
@@ -143,8 +145,8 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
   {
     // An attribute this profile does not carry *is* `null` — the only way Okta
     // reports "no value" — so it compares rather than declining. The
-    // `user.status` row below guards the other half: a top-level field resolves
-    // off the user root, not the profile.
+    // `user.status` row below guards the other half: a top-level field is never
+    // read off the profile.
     name: 'absent attribute compares equal to null',
     expression: 'user.division == null',
     expected: 'match',
@@ -180,14 +182,25 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'a top-level user field resolves off the user, not the profile',
+    // Okta documents that a group rule cannot read `user.status` directly.
+    name: 'a top-level user field is withheld in a group rule',
     expression: 'user.status == "ACTIVE"',
+    expected: 'unevaluable',
+  },
+  {
+    name: 'the account status reads through user.getInternalProperty',
+    expression: 'user.getInternalProperty("status") == "ACTIVE"',
     expected: 'match',
   },
   {
-    name: 'a top-level user field can answer no-match',
-    expression: 'user.status == "SUSPENDED"',
+    name: 'the account status can answer no-match',
+    expression: 'user.getInternalProperty("status") == "SUSPENDED"',
     expected: 'no-match',
+  },
+  {
+    name: 'a negated string predicate over an absent attribute withholds: false or a throw',
+    expression: '!String.stringContains(user.division, "Plat")',
+    expected: 'unevaluable',
   },
   {
     name: 'a user field this panel does not carry stays unevaluable, never null',
@@ -304,8 +317,13 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
 
   // --- three-valued (Kleene) propagation ------------------------------------
   {
-    name: 'Kleene: unresolved || true → match',
+    name: 'an operand Okta may stop on || true → unevaluable (ADR 0037)',
     expression: `${UNRESOLVED_CLAUSE} || user.department == "Engineering"`,
+    expected: 'unevaluable',
+  },
+  {
+    name: 'Kleene: unknown value || true → match',
+    expression: `${UNKNOWN_VALUE_CLAUSE} || user.department == "Engineering"`,
     expected: 'match',
   },
   {
@@ -834,8 +852,13 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'conditional with an unresolved test and identical branches resolves',
+    name: 'conditional with a test Okta may stop on and identical branches stays unevaluable',
     expression: `(${UNRESOLVED_CLAUSE} ? "X" : "X") == "X"`,
+    expected: 'unevaluable',
+  },
+  {
+    name: 'conditional with an unknown test and identical branches resolves',
+    expression: `(${UNKNOWN_VALUE_CLAUSE} ? "X" : "X") == "X"`,
     expected: 'match',
   },
   {

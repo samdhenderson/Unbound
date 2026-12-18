@@ -195,6 +195,17 @@ function zeroMatchesText(data: FindingOf<'zero-matches'>['data']): string {
     : `${head} The preview’s search returns every user who could, and none of those ${pluralize(users, 'user')} does.`;
 }
 
+/** The top-level-field sentence: Okta's documented spelling, where it has one. */
+function topLevelFieldText(attribute: string): string {
+  if (attribute === 'status') {
+    return 'A group rule cannot read user.status directly. Okta documents user.getInternalProperty("status") instead.';
+  }
+  if (attribute === 'id') {
+    return 'Okta documents user.getInternalProperty("id") for a user’s ID in a group rule. The preview does not evaluate user.id.';
+  }
+  return `user.${attribute} is an account field, not a profile attribute, and Okta documents no way for a group rule to read it. The preview does not evaluate it.`;
+}
+
 /** A group as a sentence names it: its name when known, else its id, said as an id. */
 function groupPhrase(groupId: string, resolveGroupName?: GroupNameResolver): string {
   const name = resolveGroupName?.(groupId);
@@ -247,6 +258,8 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
       const { left, right } = finding.data;
       return `This comparison’s left side is ${TYPE_PHRASE[left]} and its right side is ${TYPE_PHRASE[right]}.`;
     }
+    case 'top-level-field':
+      return topLevelFieldText(finding.data.attribute);
     case 'unevaluable-here':
       return `The preview cannot answer for this clause. ${unevaluableReasonText(finding.data.reasonCode)}`;
     case 'unknown-attribute': {
@@ -346,5 +359,9 @@ export function fixLabel(finding: Finding): string | null {
       return 'Ignore case';
     case 'use-braces':
       return 'Write the list in braces';
+    case 'use-internal-property':
+      return finding.code === 'top-level-field'
+        ? `Use user.getInternalProperty("${finding.data.attribute}")`
+        : 'Use user.getInternalProperty';
   }
 }

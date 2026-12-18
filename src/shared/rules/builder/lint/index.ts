@@ -23,7 +23,7 @@ import { lintArgCounts, lintArgTypes } from './calls';
 import { lintEnvelope } from './envelope';
 import { lintRefusedFunctions, lintUnevaluable } from './functions';
 import { lintGroupNameReferences } from './groupRefs';
-import { lintCompareTypes, lintOutsideSources } from './operands';
+import { lintCompareTypes, lintOutsideSources, lintTopLevelFields } from './operands';
 import { lintCascadeDownstream, lintCascadeUpstream, lintDuplicateCondition } from './orgRules';
 import { lintCaseVariants, lintZeroMatches } from './population';
 import { lintNotBoolean, lintParse, lintSquareBrackets } from './syntax';
@@ -63,6 +63,7 @@ export function lint(doc: RuleDoc, ctx: LintContext): Finding[] {
     ...lintArgCounts(doc, ctx),
     ...lintArgTypes(doc, ctx),
     ...lintOutsideSources(doc, ctx),
+    ...lintTopLevelFields(doc, ctx),
     ...lintUnevaluable(doc, ctx),
     ...lintUnknownAttributes(doc, ctx),
     ...lintListEquality(doc, ctx),

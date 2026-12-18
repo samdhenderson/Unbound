@@ -62,24 +62,28 @@ Rung 4 is the only one that scales with the row count. If it fires often, fix ru
 
 The evaluator keeps what the org holds apart from what we can see:
 
-| The attribute is…                              | The answer is                      |
-| ---------------------------------------------- | ---------------------------------- |
-| Present, holding a value                       | That value                         |
-| Present holding `""`                           | `""`, a value and not "no value"   |
-| Present and explicitly `null`                  | `null`                             |
-| **Absent from the profile**                    | **`null`**                         |
-| A top-level field missing from the response    | `unevaluable`, `field-not-fetched` |
-| A top-level field we deliberately do not carry | `unevaluable`, `field-not-fetched` |
-| Present but not a scalar                       | `unevaluable`, `operand-type`      |
+| The attribute is…                                   | The answer is                      |
+| --------------------------------------------------- | ---------------------------------- |
+| Present, holding a value                            | That value                         |
+| Present holding `""`                                | `""`, a value and not "no value"   |
+| Present and explicitly `null`                       | `null`                             |
+| **Absent from the profile**                         | **`null`**                         |
+| A top-level field read as `user.<name>`             | `unevaluable`, `top-level-field`   |
+| The account status or id missing from the response  | `unevaluable`, `field-not-fetched` |
+| A field we deliberately do not carry, read anywhere | `unevaluable`, `field-not-fetched` |
+| Present but not a scalar                            | `unevaluable`, `operand-type`      |
 
 An absent profile attribute is `null` because that is how Okta says "no value": its wire format
 (what goes over the network) omits a null attribute, and Okta EL (the language inside group rule
 conditions) is SpEL (the Spring Expression Language), so `null == "x"` is `false`
 ([ADR-0004](adr/0004-absent-attribute-is-null.md)). The absence that is ours still withholds. A
-top-level Okta user field (`status`, `created`, `lastLogin`, …) resolves from the user root
-through an explicit allow-list, because it is not on the profile. A field on that list but
-missing from the response, or one we strip at the boundary (`credentials`), declines as
-`field-not-fetched`, because the org may hold a value we cannot read.
+group rule cannot read a top-level account field (`status`, `created`, `lastLogin`, …) as
+`user.<name>`: Okta documents `user.getInternalProperty("status")` instead and does not document
+what the stored form does (it may refuse the rule), so the whole rule declines as
+`top-level-field`, wherever the read sits. The panel reads `getInternalProperty("status")` and
+`("id")` from the account. A status or id missing from the response declines as
+`field-not-fetched`, and so does the whole rule when it reads a field we do not carry
+(`credentials`, `type`), because the org may hold a value we cannot read.
 
 This split rests on the zod boundary (where the content script checks each Okta response against a schema) preserving org-custom attributes (`oktaProfileSchema` is
 `.passthrough()`) and on no path handing the evaluator a projected profile. If a trimmed
@@ -105,6 +109,13 @@ tenant text: a linear-time engine (a Thompson NFA, which tracks every possible s
 caps on length, state count and step budget. A pattern outside its syntax subset or over a cap
 is `unevaluable` with `regex-unsupported-syntax` or `regex-too-complex`, and the reason
 sentence says the check was not performed, never that the user failed it.
+
+A part Okta may stop on is guessed neither way. Okta does not document what its functions do
+with a missing value, nor an ordering of unlike types, an index past a list, or text used as true
+or false. The evaluator reads each as "false, or the whole rule stops", keeps the verdict every
+reading gives (a marked `false` is `no-match`), and withholds `may-throw` where a `true` depends
+on it. A clause that is a marked `false` shows as failed, with a line saying either way it does
+not match ([ADR-0037](adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 
 ## Evidence is structural, never lexical
 

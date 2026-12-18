@@ -229,6 +229,12 @@ export interface FindingData {
     readonly left: ValueType;
     readonly right: ValueType;
   };
+  /**
+   * A `user.<name>` read of a top-level account field (`user.status`, `user.id`, …),
+   * which a group rule reads through `user.getInternalProperty` where Okta documents
+   * one, and the evaluator withholds.
+   */
+  readonly 'top-level-field': { readonly attribute: string };
   /** A clause the panel's evaluator cannot answer. */
   readonly 'unevaluable-here': { readonly reasonCode: RuleUnevaluableReason };
   /** A `user.*` read naming no property of the default user schema. */
@@ -325,7 +331,9 @@ export type FixCode =
   /** Wrap the subject in `String.toLowerCase` and lowercase the literal (the Aa edit). */
   | 'ignore-case'
   /** Rewrite a square-bracket list's `[` `]` as `{` `}`, Okta's list literal. */
-  | 'use-braces';
+  | 'use-braces'
+  /** Rewrite `user.status` as `user.getInternalProperty("status")` (or `id`). */
+  | 'use-internal-property';
 
 /** A fix: a code to name it, and the patches that apply it as one edit. */
 export interface LintFix {

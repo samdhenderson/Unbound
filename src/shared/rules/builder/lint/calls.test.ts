@@ -74,9 +74,10 @@ describe('lintArgCounts', () => {
   });
 
   it('keeps unevaluable-here for a clause whose first reason is not fn-arity', () => {
-    const source = 'user.getInternalProperty("status") == String.substring(user.department, 0)';
+    const source =
+      'user.getInternalProperty(user.department) == String.substring(user.department, 0)';
     expect(lintUnevaluable(createDoc(source))).toMatchObject([
-      { code: 'unevaluable-here', data: { reasonCode: 'unknown-fn' } },
+      { code: 'unevaluable-here', data: { reasonCode: 'internal-property' } },
     ]);
   });
 

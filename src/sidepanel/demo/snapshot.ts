@@ -189,7 +189,7 @@ function rule(
  * maintainer that fills it instead.
  */
 export const demoRules: OktaGroupRule[] = [
-  rule(1, 'Everyone → VPN', 'user.status == "ACTIVE"', [fakeId('00g', 14)]),
+  rule(1, 'Everyone → VPN', 'user.getInternalProperty("status") == "ACTIVE"', [fakeId('00g', 14)]),
   rule(2, 'Engineering by department', 'user.department == "Engineering"', [fakeId('00g', 2)]),
   rule(
     3,

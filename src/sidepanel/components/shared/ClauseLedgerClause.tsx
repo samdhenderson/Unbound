@@ -10,7 +10,8 @@
  *   label. Anything the explainer could not describe falls back to verbatim text through
  *   {@link RuleExpressionText}. The raw expression stays one toggle away in the ledger's raw view.
  * - `not-evaluated` renders neutrally with a reason sentence from {@link UNEVALUABLE_REASON_TEXT},
- *   never the `danger` treatment reserved for a clause that genuinely resolved to `false`.
+ *   never the `danger` treatment reserved for a clause that genuinely resolved to `false`. A
+ *   `fail` that is false or a stop (`orStops`) says so; both fail it.
  * - Clause text, resolved values, group names and attribute values are untrusted tenant data:
  *   rendered through React's escaping and never logged.
  */
@@ -43,6 +44,9 @@ interface StatusPresentation {
   readonly chipClass: string;
   readonly iconClass: string;
 }
+
+/** Said under a failed clause that is false, or a part Okta does not document stops it. */
+const OR_STOPS_TEXT = 'False, or Okta stops here. No match either way.';
 
 /** Clause status → presentation. `not-evaluated` takes the neutral palette. */
 const statusPresentation: Record<ClauseStatus, StatusPresentation> = {
@@ -171,6 +175,7 @@ const ClauseLedgerClause: React.FC<ClauseLedgerClauseProps> = ({ leaf, resolveGr
       {leaf.reasonCode && (
         <p className="mt-1 text-xs text-neutral-600">{UNEVALUABLE_REASON_TEXT[leaf.reasonCode]}</p>
       )}
+      {leaf.orStops && <p className="mt-1 text-xs text-neutral-600">{OR_STOPS_TEXT}</p>}
     </div>
   );
 };

@@ -91,6 +91,23 @@ const SAMPLES: Record<LintCode, readonly Finding[]> = {
   'source-outside-surface': [
     { code: 'source-outside-surface', severity: 'danger', span: [0, 1], data: { source: 'app' } },
   ],
+  'top-level-field': [
+    {
+      code: 'top-level-field',
+      severity: 'danger',
+      span: [0, 1],
+      data: { attribute: 'status' },
+      fix: { code: 'use-internal-property', patches: [patch] },
+    },
+    {
+      code: 'top-level-field',
+      severity: 'warning',
+      span: [0, 1],
+      data: { attribute: 'id' },
+      fix: { code: 'use-internal-property', patches: [patch] },
+    },
+    { code: 'top-level-field', severity: 'warning', span: [0, 1], data: { attribute: 'created' } },
+  ],
   'compare-type-mismatch': [
     {
       code: 'compare-type-mismatch',
@@ -330,6 +347,16 @@ describe('lintCopy', () => {
 
   it('names the source a group-rule condition cannot read', () => {
     expect(lintCopy(SAMPLES['source-outside-surface'][0])).toContain('reads from app');
+  });
+
+  it('names Okta’s documented accessor for a top-level field, and fixes to it', () => {
+    const [status, id, created] = SAMPLES['top-level-field'];
+    expect(lintCopy(status)).toContain('user.getInternalProperty("status")');
+    expect(fixLabel(status)).toBe('Use user.getInternalProperty("status")');
+    expect(lintCopy(id)).toContain('user.getInternalProperty("id")');
+    expect(fixLabel(id)).toBe('Use user.getInternalProperty("id")');
+    expect(lintCopy(created)).toContain('user.created');
+    expect(fixLabel(created)).toBeNull();
   });
 
   it('states a counted reference’s count, and the pin fix names the same count', () => {

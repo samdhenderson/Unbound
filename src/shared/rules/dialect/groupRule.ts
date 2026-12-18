@@ -200,9 +200,8 @@ export const GROUP_RULE_DIALECT = {
   /** Variables a condition may read. */
   variables: SURFACES.groupRule.sources,
   /**
-   * Internal properties readable through `accessor`. Not yet evaluable: the evaluator does
-   * not support `getInternalProperty`, and {@link isEvaluable}(`'getInternalProperty'`)
-   * reports so, so the builder must not claim a status clause evaluable until it does.
+   * Internal properties readable through `accessor`, each one the evaluator reads
+   * (`status`, from the account).
    */
   internalProperties: SURFACES.groupRule.internalProperties,
   /** Allowed functions in their row roles, then the surface's refusals. */

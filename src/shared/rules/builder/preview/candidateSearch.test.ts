@@ -166,15 +166,15 @@ const TRANSLATED: readonly string[] = [
   'String.startsWith(user.title, "Dev")',
   'String.stringContains(user.title, "vel")',
   'String.stringContains(user.title, "Dev")',
-  'user.status == "ACTIVE"',
-  '"SUSPENDED" == user.status',
+  'user.getInternalProperty("status") == "ACTIVE"',
+  '"SUSPENDED" == user.getInternalProperty("status")',
   'user.department == "Engineering" AND user.headcount > 10',
   'user.department == "Engineering" && String.toLowerCase(user.title) == "developer"',
   'user.department == "Engineering" and !(user.title == "Manager")',
   'user.department == "Engineering" AND user.title != "Manager"',
   'user.department == "Sales" OR user.department == "Engineering"',
-  '(user.department == "Sales" or user.isContractor) and user.status == "ACTIVE"',
-  'user.department == "Sales" || (user.headcount > 40 && user.status == "DEPROVISIONED")',
+  '(user.department == "Sales" or user.isContractor) and user.getInternalProperty("status") == "ACTIVE"',
+  'user.department == "Sales" || (user.headcount > 40 && user.getInternalProperty("status") == "DEPROVISIONED")',
   `isMemberOfGroup("${G1}")`,
   `isMemberOfAnyGroup("${G2}", "${G3}")`,
   `isMemberOfGroup("${G1}") AND user.department == "Engineering"`,
@@ -215,7 +215,8 @@ const REFUSED: ReadonlyArray<readonly [string, string]> = [
     'group-search-scope-unverified',
   ],
   ['user.roles != null', 'attribute-type'],
-  ['user.status != null', 'unsupported-clause'],
+  ['user.getInternalProperty("status") != null', 'unsupported-clause'],
+  ['user.status != null', 'top-level-field'],
   ['isMemberOfGroupNameRegex("Fake.*")', 'group-name-regex'],
   ['isMemberOfGroupNameContains("Sa")', 'short-substring'],
   ['isMemberOfGroupName("Fake Sales", "Fake Engineering")', 'group-argument'],
@@ -225,7 +226,9 @@ const REFUSED: ReadonlyArray<readonly [string, string]> = [
   [`isMemberOfGroup("${G1}", "${G2}")`, 'group-argument'],
   [`isMemberOfGroup("${G1}") OR isMemberOfGroupNameRegex("Fake.*")`, 'group-name-regex'],
   ['user.nonexistent == "x"', 'unknown-attribute'],
-  ['user.id == "00uFAKE0000000000001"', 'unknown-attribute'],
+  ['user.id == "00uFAKE0000000000001"', 'top-level-field'],
+  ['user.status == "ACTIVE"', 'top-level-field'],
+  ['"ACTIVE" == user.status', 'top-level-field'],
   ['user.roles == "admin"', 'attribute-type'],
   ['user.title', 'attribute-type'],
   ['String.startsWith(user.headcount, "4")', 'attribute-type'],
@@ -233,9 +236,12 @@ const REFUSED: ReadonlyArray<readonly [string, string]> = [
   ['user.department == null', 'literal-type'],
   ['user.department > "A"', 'literal-type'],
   ['user.headcount == 4.5', 'literal-type'],
-  ['user.status > "A"', 'literal-type'],
+  ['user.getInternalProperty("status") > "A"', 'literal-type'],
+  ['user.status > "A"', 'top-level-field'],
   ['user["cost center"] == "CC-9"', 'attribute-name'],
-  ['user.status == "WHATEVER"', 'unknown-status'],
+  ['user.getInternalProperty("status") == "WHATEVER"', 'unknown-status'],
+  // No recorded fact says a user search's `id eq` is exact, so the id adds no search.
+  ['user.getInternalProperty("id") == "00uFAKE0000000000001"', 'unsupported-clause'],
   ['String.startsWith(user.title, "")', 'empty-prefix'],
   [
     'user.department == "Sales" OR String.toLowerCase(user.title) == "dev"',
@@ -753,7 +759,8 @@ describe('candidateSearch translation', () => {
     ['String.startsWith(user.title, "Dev")', 'profile.title sw "Dev"'],
     ['String.stringContains(user.title, "vel")', 'profile.title co "vel"'],
     ['String.stringContains(user.city, "Zür")', 'profile.city co "Zür"'],
-    ['user.status == "ACTIVE"', 'status eq "ACTIVE"'],
+    ['user.getInternalProperty("status") == "ACTIVE"', 'status eq "ACTIVE"'],
+    ["'SUSPENDED' == user.getInternalProperty('status')", 'status eq "SUSPENDED"'],
   ])('%s → %s', (expression, constraint) => {
     expect(translate(expression)).toEqual({ kind: 'search', search: searchOf(constraint) });
   });
@@ -807,7 +814,9 @@ describe('candidateSearch translation', () => {
 
   it('ORs disjuncts, nesting under AND with parentheses', () => {
     expect(
-      translate('(user.department == "Sales" or user.isContractor) and user.status == "ACTIVE"'),
+      translate(
+        '(user.department == "Sales" or user.isContractor) and user.getInternalProperty("status") == "ACTIVE"',
+      ),
     ).toEqual({
       kind: 'search',
       search: searchOf(
@@ -929,13 +938,13 @@ describe('candidateSearch refusals', () => {
     expect(translate(expression)).toEqual({ kind: 'none', reason });
   });
 
-  it('refuses a schema attribute that shadows a top-level field', () => {
+  it('refuses a top-level name even where the schema defines an attribute of that name', () => {
     const shadowing: OktaUserProfileSchema = {
       definitions: { custom: { properties: { status: { type: 'string' } } } },
     };
     expect(translate('user.status == "ACTIVE"', shadowing)).toEqual({
       kind: 'none',
-      reason: 'top-level-shadowed',
+      reason: 'top-level-field',
     });
   });
 

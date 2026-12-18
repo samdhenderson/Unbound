@@ -32,6 +32,7 @@ export const LINT_PLACEMENT: Readonly<Record<LintCode, LintPlacement>> = {
   'arg-count': 'problem',
   'arg-type-mismatch': 'problem',
   'source-outside-surface': 'problem',
+  'top-level-field': 'problem',
   'compare-type-mismatch': 'problem',
   'unevaluable-here': 'note',
   'unknown-attribute': 'problem',

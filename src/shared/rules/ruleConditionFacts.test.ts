@@ -126,9 +126,9 @@ describe('statusScopeLine', () => {
 });
 
 describe('internalPropertyNote', () => {
-  it('says the call is not evaluated while pending', () => {
+  it('says what the panel reads, and that the live check is outstanding, while pending', () => {
     expect(internalPropertyNote(withFact('getInternalPropertyStatus', pending))).toBe(
-      'Not checked: this panel does not evaluate user.getInternalProperty().',
+      'This panel reads user.getInternalProperty("status") from the account’s status, as Okta’s reference documents. The status strings Okta returns have not been checked in a live org.',
     );
   });
 

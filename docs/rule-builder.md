@@ -116,7 +116,7 @@ argued sound adds no constraint, or refuses the whole translation with a
 | `<`, `<=`, `>`, `>=` on a number                         | `profile.x lt/le/gt/ge n`                                                                                    |
 | `String.startsWith(user.x, "s")`                         | `profile.x sw "s"`                                                                                           |
 | `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                         |
-| `user.status == "ACTIVE"`                                | `status eq "ACTIVE"`                                                                                         |
+| `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                         |
 | `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                       |
 | `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                              |
 | `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                |
@@ -124,8 +124,8 @@ argued sound adds no constraint, or refuses the whole translation with a
 | `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` is verified |
 
 Refused: negation, `String.endsWith`, a `co` literal under three characters, an attribute under
-a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and an attribute that
-shares a top-level field's name. Every user search also names every status, so a bare search's
+a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and a top-level field such as
+`user.status`. Every user search also names every status, so a bare search's
 default status set never narrows the population.
 
 - **The smallest complete roster wins.** When the condition's groups are walked anyway for the

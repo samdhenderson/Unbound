@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, within } from 'storybook/test';
 import ClauseLedgerClause from './ClauseLedgerClause';
 import { NavigationProvider } from '../../contexts/NavigationContext';
 import type { LeafClauseNode } from '../../../shared/rules/explainExpression';
@@ -78,6 +78,24 @@ export const Fail: Story = {
         operand: 'Staff Engineer',
       },
     },
+  },
+};
+
+/** A clause that is false, or that Okta stops on: it fails either way, and says why. */
+export const FailsEitherWay: Story = {
+  args: {
+    leaf: {
+      node: 'leaf',
+      expressionText: 'String.stringContains(user.title, "Intern")',
+      resolvedValue: null,
+      status: 'fail',
+      orStops: true,
+      reads: [{ path: 'user.title', value: null }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('False, or Okta stops here. No match either way.')).toBeVisible();
   },
 };
 

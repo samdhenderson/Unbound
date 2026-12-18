@@ -122,17 +122,26 @@ export type RuleExprValue = ExprValue;
  * - `negation-operand-type`: `!` applied to a string, number or list
  *   (`!user.department`). SpEL converts or throws and Okta does not say which, so
  *   no verdict is given.
- * - `negated-null`: `!` applied to a user's missing value (`!user.costCenter` on a
- *   user with none). SpEL's `!` throws on `null`; Okta reports nothing and does not
- *   match the user. This is a **verdict**, not a decline: it is the
- *   clause-level reason, and the rule as a whole resolves `no-match`.
- * - `field-not-fetched`: `user.<attribute>` names a **top-level** Okta user field
- *   ({@link USER_TOP_LEVEL_FIELDS}) that this response did not carry: a fact about
- *   our request, never about the org, so it declines. An attribute absent from the
- *   *profile* is a different fact. It is `null`, the only way Okta reports "no
+ * - `field-not-fetched`: a field we do not carry ({@link USER_FIELDS_NOT_FETCHED}),
+ *   which withholds the whole rule wherever it is read, or the status or id behind
+ *   `user.getInternalProperty` that this response did not carry: a fact about our
+ *   request, never about the org, so it declines. An attribute absent from
+ *   the *profile* is a different fact. It is `null`, the only way Okta reports "no
  *   value", and resolves rather than declining.
+ * - `top-level-field`: `user.<name>` names a top-level account field
+ *   ({@link USER_TOP_LEVEL_FIELDS}). Okta documents that a group rule cannot read
+ *   `user.status` directly and reads the account through `user.getInternalProperty`.
+ *   What Okta does with the read is undocumented (it may refuse the rule), so it
+ *   withholds the whole rule wherever it is read.
+ * - `internal-property`: `user.getInternalProperty` asked for anything but `"status"`
+ *   or `"id"`, or given a non-literal argument (which withholds the whole rule), or a
+ *   status outside the values Okta lists (Okta's reference says `DEPROVISIONED` "isn't
+ *   supported for this function").
+ * - `may-throw`: the walk passed a part Okta may stop on (see {@link ThrowRisk}) and
+ *   would otherwise answer `true`. A stop matches no one, so the readings disagree.
  * - `not-a-boolean`: fully resolved, but not to a boolean, so it is not a
- *   condition (`user.department`, `"Engineering"`).
+ *   condition (`user.department`, `"Engineering"`), or a string, number or list used
+ *   as a truth value under `&&`, `||` or a ternary test.
  * - `index-out-of-range`: an index (`x[n]`, `Arrays.get(x, n)`) is negative or
  *   past the list's last item. Okta does not document what it answers there.
  * - `index-not-integer`: an index that is not a whole number (`x[1.5]`).
@@ -155,8 +164,10 @@ export type RuleUnevaluableReason =
   | 'unsupported-node'
   | 'operand-type'
   | 'negation-operand-type'
-  | 'negated-null'
   | 'field-not-fetched'
+  | 'top-level-field'
+  | 'internal-property'
+  | 'may-throw'
   | 'not-a-boolean'
   | 'index-out-of-range'
   | 'index-not-integer'
@@ -212,6 +223,24 @@ export interface RuleEvaluationOptions {
  */
 interface EvaluationWalkOptions extends RuleEvaluationOptions {
   readonly onUnresolved?: (reason: RuleUnevaluableReason) => void;
+  /** Set when the walk passes a part Okta may stop on; see {@link ThrowRisk}. */
+  readonly risk?: ThrowRisk;
+}
+
+/**
+ * Whether one walk passed a part Okta may stop on: anything that gives up (see
+ * {@link giveUp}), a `null` Okta does not document for a function or operator, or `!`
+ * over `null`. The walk only visits nodes SpEL would evaluate, so a branch
+ * short-circuited away never sets it. A stop matches no one, so a final `false` keeps
+ * its verdict and `true` withholds (`may-throw`). ADR 0037.
+ */
+interface ThrowRisk {
+  mayThrow: boolean;
+}
+
+/** Record that the walk passed a part Okta may stop on. */
+function markMayThrow(options: EvaluationWalkOptions): void {
+  if (options.risk) options.risk.mayThrow = true;
 }
 
 /** Internal grammar-walk options. Same observer contract as {@link EvaluationWalkOptions}. */
@@ -234,14 +263,6 @@ interface GrammarWalkOptions {
  */
 const UNRESOLVED: unique symbol = Symbol('unresolved');
 type Unresolved = typeof UNRESOLVED;
-
-/**
- * Thrown by the walk where SpEL's own evaluation throws (`!` over `null`), and
- * caught where the walk ends or where an unresolved sibling makes the outcome
- * unknowable. Not `false` and not `UNRESOLVED`: a throw ends the whole
- * expression, so a later `|| true` cannot rescue it.
- */
-const THROWN: unique symbol = Symbol('thrown');
 
 /** Result of evaluating a node: a concrete value, or {@link UNRESOLVED}. */
 type EvalResult = ExprValue | Unresolved;
@@ -351,6 +372,8 @@ interface SupportedFunction {
  */
 interface Declined {
   readonly declined: RuleUnevaluableReason;
+  /** Okta answers a value here and we cannot say which: no stop reading. */
+  readonly ourGap?: true;
 }
 
 /** Whether an implementation's result is a {@link Declined}. */
@@ -414,8 +437,8 @@ function asArray(value: ExprValue | undefined): readonly ExprScalar[] | Unresolv
 /** Apply `fn` to two string operands, giving up unless both really are strings. */
 function withTwoStrings(
   args: readonly ExprValue[],
-  fn: (a: string, b: string) => EvalResult,
-): EvalResult {
+  fn: (a: string, b: string) => EvalResult | Declined,
+): EvalResult | Declined {
   const first = asString(args[0]);
   const second = asString(args[1]);
   if (isUnresolved(first) || isUnresolved(second)) return UNRESOLVED;
@@ -502,7 +525,7 @@ function evaluateJoin(args: readonly ExprValue[]): EvalResult {
 }
 
 /** `String.replace(str, target, replacement)`: every occurrence, target literal. */
-function evaluateReplace(args: readonly ExprValue[]): EvalResult {
+function evaluateReplace(args: readonly ExprValue[]): EvalResult | Declined {
   const source = asString(args[0]);
   const target = asString(args[1]);
   const replacement = asString(args[2]);
@@ -511,7 +534,7 @@ function evaluateReplace(args: readonly ExprValue[]): EvalResult {
   // tenant-authored target carries no backtracking risk. An empty target would
   // splice the replacement between every character, which is not a substitution
   // anyone writes a rule to mean.
-  if (target === '') return UNRESOLVED;
+  if (target === '') return { declined: 'operand-type', ourGap: true };
   // `split`/`join` rather than `replaceAll`: the repo's TypeScript lib target
   // predates it, and both are literal — no pattern is compiled either way.
   return source.split(target).join(replacement);
@@ -533,6 +556,9 @@ function evaluateSubstring(args: readonly ExprValue[]): EvalResult {
   return source.slice(start, end);
 }
 
+/** A separator not found: both library conventions answer a value, just not the same one. */
+const NOT_FOUND: Declined = { declined: 'operand-type', ourGap: true };
+
 /**
  * `String.substringAfter` / `String.substringBefore`, **for the found case only**.
  *
@@ -540,15 +566,15 @@ function evaluateSubstring(args: readonly ExprValue[]): EvalResult {
  * and Okta does not publish which convention it follows, so the not-found case
  * resolves to nothing rather than picking one.
  */
-function substringAfter(source: string, separator: string): ExprValue | Unresolved {
+function substringAfter(source: string, separator: string): ExprValue | Declined {
   const at = source.indexOf(separator);
-  return at === -1 ? UNRESOLVED : source.slice(at + separator.length);
+  return at === -1 ? NOT_FOUND : source.slice(at + separator.length);
 }
 
 /** See {@link substringAfter}: same not-found reasoning, other side of the split. */
-function substringBefore(source: string, separator: string): ExprValue | Unresolved {
+function substringBefore(source: string, separator: string): ExprValue | Declined {
   const at = source.indexOf(separator);
-  return at === -1 ? UNRESOLVED : source.slice(0, at);
+  return at === -1 ? NOT_FOUND : source.slice(0, at);
 }
 
 /**
@@ -631,10 +657,20 @@ export const SUPPORTED_FUNCTIONS: ReadonlyMap<string, SupportedFunction> = new M
     { arity: 2, evaluate: (a) => withTwoStrings(a, (s, sep) => substringBefore(s, sep)) },
   ],
   ['Arrays.contains', { arity: 2, evaluate: (a) => evaluateArraysContains(a) }],
-  ['Arrays.size', { arity: 1, evaluate: (a) => evaluateOverArray(a, (items) => items.length) }],
+  // Okta documents `Arrays.size(NULL)` as 0 and `Arrays.isEmpty(NULL)` as true.
+  [
+    'Arrays.size',
+    {
+      arity: 1,
+      evaluate: (a) => (a[0] === null ? 0 : evaluateOverArray(a, (items) => items.length)),
+    },
+  ],
   [
     'Arrays.isEmpty',
-    { arity: 1, evaluate: (a) => evaluateOverArray(a, (items) => items.length === 0) },
+    {
+      arity: 1,
+      evaluate: (a) => (a[0] === null ? true : evaluateOverArray(a, (items) => items.length === 0)),
+    },
   ],
   ['Arrays.get', { arity: 2, evaluate: (a) => evaluateArraysGet(a) }],
   [
@@ -938,23 +974,35 @@ function entrySupported(
 // ---------------------------------------------------------------------------
 
 /**
- * Truthiness of a resolved value, propagating {@link UNRESOLVED}.
- *
- * An array is never a truth value here: `Boolean([])` is `true` in JavaScript,
- * so an empty multi-valued attribute in a conjunction would read as satisfied on
- * a language rule Okta does not share. It resolves to nothing instead.
+ * A value as `&&`, `||` or a ternary test reads it, propagating {@link UNRESOLVED}.
+ * Only a boolean is a truth value. `null` reads as false with the stop marked. A
+ * string, number or list gives up (`not-a-boolean`): SpEL converts some and stops on
+ * others, and Okta documents neither, so no JavaScript truthiness is applied.
  */
-function truthiness(result: EvalResult): boolean | Unresolved {
-  if (isUnresolved(result) || Array.isArray(result)) return UNRESOLVED;
-  return Boolean(result);
+function truthiness(result: EvalResult, options: EvaluationWalkOptions): boolean | Unresolved {
+  if (isUnresolved(result)) return UNRESOLVED;
+  if (result === null) {
+    markMayThrow(options);
+    return false;
+  }
+  return typeof result === 'boolean' ? result : giveUp('not-a-boolean', options);
 }
 
 /**
- * Give up on a node, attributing a reason to the walk's observer.
+ * Give up on a node, attributing a reason to the walk's observer, and mark the stop: a
+ * part this walk cannot answer is one Okta may stop on (a type it does not convert, an
+ * index past the list, an undocumented call). Where Okta answers a value and the gap is
+ * ours, use {@link giveUpOnOurGap}.
  *
  * Only a reason **code** is recorded: never the node, its text or its value.
  */
 function giveUp(reason: RuleUnevaluableReason, options: EvaluationWalkOptions): Unresolved {
+  markMayThrow(options);
+  return giveUpOnOurGap(reason, options);
+}
+
+/** {@link giveUp} without marking a stop: Okta answers a value here, unread by us. */
+function giveUpOnOurGap(reason: RuleUnevaluableReason, options: EvaluationWalkOptions): Unresolved {
   options.onUnresolved?.(reason);
   return UNRESOLVED;
 }
@@ -966,19 +1014,18 @@ function giveUpLogged(reason: RuleUnevaluableReason, options: EvaluationWalkOpti
 }
 
 /**
- * Top-level `OktaUser` fields a rule may reference as `user.<name>`.
+ * Top-level `OktaUser` fields a condition may name as `user.<name>`, which a group rule
+ * cannot read that way.
  *
- * Okta's rule syntax does not distinguish a profile attribute from a user
- * property: `user.status` and `user.department` are written identically, while
- * `OktaUser` keeps the first group beside `profile` rather than inside it.
+ * In Classic EL `user.<name>` is a profile attribute, and Okta documents that a group
+ * rule cannot use `user.status` directly: it reads the account through
+ * `user.getInternalProperty`. What Okta does with a stored `user.status` (reject it, or
+ * read a profile attribute of that name) is undocumented, so every read of one of these
+ * names withholds as `top-level-field` and marks the throw risk, even when the profile
+ * carries an attribute of that name.
  *
- * Listed explicitly rather than derived, so a field Okta does *not* expose to
- * rule conditions cannot silently become addressable from a tenant-authored
- * expression. `managedBy` and `credentials` are absent: they are objects, and
- * `credentials` is adjacent to material that must never reach an expression.
- *
- * Exported so the rule builder's candidate search (`rules/builder/preview`)
- * reads the same profile-first, top-level-fallback resolution this walk does.
+ * Exported so the candidate search, the lints and the attribute picker treat these names
+ * the way this walk does.
  */
 export const USER_TOP_LEVEL_FIELDS: ReadonlySet<string> = new Set([
   'id',
@@ -1046,19 +1093,17 @@ function asOperand(raw: unknown, options: EvaluationWalkOptions): EvalResult {
 }
 
 /**
- * Read `user.<attribute>`, from the profile or from the user's own top-level
- * fields. Only the single-level `user.*` form is modelled, dotted
- * (`user.department`) or computed with a string-literal key
- * (`user["cost center"]`); `app.*`, `session.*`, a non-literal or nested
- * computed key, and any deeper path are unresolvable.
+ * Read `user.<attribute>` from the profile. Only the single-level `user.*` form is
+ * modelled, dotted (`user.department`) or computed with a string-literal key
+ * (`user["cost center"]`); `app.*`, `session.*`, a non-literal or nested computed
+ * key, and any deeper path are unresolvable.
  *
  * An absent profile attribute *is* `null`: Okta reports a null
  * attribute by omitting it, and Okta EL is SpEL, where `null == 'x'` is `false`.
  * So absence resolves rather than declining.
  *
- * The one absence that still declines is a top-level field the response did not
- * carry. That is a fact about our request, not about the org, and it keeps its own
- * reason code.
+ * A top-level account name ({@link USER_TOP_LEVEL_FIELDS}) and a field we do not
+ * carry ({@link USER_FIELDS_NOT_FETCHED}) withhold before the profile is read.
  */
 function resolveMember(node: jsep.MemberExpression, options: EvaluationWalkOptions): EvalResult {
   const { object, property } = node;
@@ -1079,60 +1124,43 @@ function resolveMember(node: jsep.MemberExpression, options: EvaluationWalkOptio
     attributeName = property.name;
   }
 
+  // Ahead of the profile: whether Okta would read a profile attribute of this name
+  // is undocumented. The grammar gate refuses both lists; this guards an ungated walk.
+  if (USER_TOP_LEVEL_FIELDS.has(attributeName)) return giveUp('top-level-field', options);
+  if (USER_FIELDS_NOT_FETCHED.has(attributeName)) return giveUp('field-not-fetched', options);
   const profile = options.user.profile as Record<string, unknown>;
-  // The profile wins over the top-level field of the same name. An org whose
-  // schema defines a custom `status` attribute means that one when it writes
-  // `user.status`, and Okta resolves the profile first for exactly that reason.
   // `hasOwnProperty.call`, not `in`: a profile attribute is only what this user
   // actually carries, and `in` would find inherited `toString` and answer about
   // a function.
   if (Object.prototype.hasOwnProperty.call(profile, attributeName)) {
     return asOperand(profile[attributeName], options);
   }
-  if (USER_TOP_LEVEL_FIELDS.has(attributeName)) {
-    const raw = (options.user as unknown as Record<string, unknown>)[attributeName];
-    // Present in the type but not on this response — `lastLogin` on a user who has
-    // never signed in, say. We cannot tell "the org holds no value" from "we did
-    // not ask for it" here, so this half declines where the profile half resolves.
-    if (raw === undefined) return giveUp('field-not-fetched', options);
-    return asOperand(raw, options);
-  }
-  // A field we know exists on Okta's user object but do not carry: declining is the
-  // only honest answer, because the org may hold a value we cannot see.
-  if (USER_FIELDS_NOT_FETCHED.has(attributeName)) {
-    return giveUp('field-not-fetched', options);
-  }
-  // Not on the profile, not a readable top-level field, and not one we know we
-  // are missing: the org holds no value for this name.
+  // Not on the profile, not a top-level field, and not one we know we are
+  // missing: the org holds no value for this name.
   return null;
 }
 
-/**
- * Run a walk that may throw ({@link THROWN}); when `tolerate`, a throw becomes
- * {@link UNRESOLVED}, because the walk may never have reached it.
- */
-function tolerateThrow(walk: () => EvalResult, tolerate: boolean): EvalResult {
-  try {
-    return walk();
-  } catch (thrown) {
-    if (tolerate && thrown === THROWN) return UNRESOLVED;
-    throw thrown;
-  }
-}
-
 /** Three-valued conjunction: `false` wins over unresolved, unresolved wins over `true`. */
-function evaluateAnd(left: EvalResult, right: EvalResult): EvalResult {
-  const a = truthiness(left);
-  const b = truthiness(right);
+function evaluateAnd(
+  left: EvalResult,
+  right: EvalResult,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  const a = truthiness(left, options);
+  const b = truthiness(right, options);
   if (a === false || b === false) return false;
   if (isUnresolved(a) || isUnresolved(b)) return UNRESOLVED;
   return true;
 }
 
 /** Three-valued disjunction: `true` wins over unresolved, unresolved wins over `false`. */
-function evaluateOr(left: EvalResult, right: EvalResult): EvalResult {
-  const a = truthiness(left);
-  const b = truthiness(right);
+function evaluateOr(
+  left: EvalResult,
+  right: EvalResult,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  const a = truthiness(left, options);
+  const b = truthiness(right, options);
   if (a === true || b === true) return true;
   if (isUnresolved(a) || isUnresolved(b)) return UNRESOLVED;
   return false;
@@ -1142,7 +1170,8 @@ function evaluateOr(left: EvalResult, right: EvalResult): EvalResult {
  * Ordering. Two numbers compare numerically; two strings compare by UTF-16
  * code-unit order (JS `<` on strings), which sorts `""` below every populated
  * value and uppercase before lowercase. Anything else (`null`, a boolean, a
- * list, or a string against a number) is unresolvable rather than coerced.
+ * list, or a string against a number) gives up, which marks a stop: SpEL refuses to
+ * order unlike types, and Okta documents none of these.
  *
  * Okta's "Blank versus null attribute values" article states the blank rule
  * ("a blank string will always evaluate as 'less than' any other populated string
@@ -1179,12 +1208,10 @@ function evaluateBinary(node: jsep.BinaryExpression, options: EvaluationWalkOpti
   if (isAnd || OR_OPERATORS.has(operator)) {
     // SpEL reads left to right and stops once the left side decides, so a right
     // side that would throw is never reached then.
-    const decided = truthiness(left);
+    const decided = truthiness(left, options);
     if (decided === !isAnd) return decided;
-    // An unresolved left may or may not have stopped the walk, so a right side
-    // that throws leaves the answer unknown.
-    const right = tolerateThrow(() => evaluateNode(node.right, options), isUnresolved(decided));
-    return isAnd ? evaluateAnd(left, right) : evaluateOr(left, right);
+    const right = evaluateNode(node.right, options);
+    return isAnd ? evaluateAnd(left, right, options) : evaluateOr(left, right, options);
   }
   const right = evaluateNode(node.right, options);
 
@@ -1197,17 +1224,26 @@ function evaluateBinary(node: jsep.BinaryExpression, options: EvaluationWalkOpti
   // not document, so it declines rather than inventing numeric addition or a
   // rendering of `null`.
   if (CONCAT_OPERATORS.has(operator)) {
-    if (typeof left !== 'string' || typeof right !== 'string') {
-      return giveUp('concat-non-string', options);
-    }
-    return left + right;
+    if (typeof left === 'string' && typeof right === 'string') return left + right;
+    // SpEL joins text with a number or boolean without stopping, rendered in a way
+    // Okta does not document: our gap. Anything else (`null` included) may stop.
+    const textWithScalar =
+      (typeof left === 'string' && (typeof right === 'number' || typeof right === 'boolean')) ||
+      (typeof right === 'string' && (typeof left === 'number' || typeof left === 'boolean'));
+    return textWithScalar
+      ? giveUpOnOurGap('concat-non-string', options)
+      : giveUp('concat-non-string', options);
   }
 
   // Nor about an array one. `===` on two arrays is reference equality, which is
   // `false` for every pair this module can construct — a confident "these differ"
   // about values that may well be identical. `Arrays.*` is how a collection is
-  // compared; `==` is not.
-  if (Array.isArray(left) || Array.isArray(right)) return giveUp('operand-type', options);
+  // compared; `==` is not. SpEL's `==` and `!=` compare any two values without
+  // stopping, so there the gap is ours; an ordering of a list may stop.
+  if (Array.isArray(left) || Array.isArray(right)) {
+    const equality = EQUALITY_OPERATORS.has(operator) || INEQUALITY_OPERATORS.has(operator);
+    return equality ? giveUpOnOurGap('operand-type', options) : giveUp('operand-type', options);
+  }
 
   // Strict, type-sensitive equality — matching Okta's case-sensitive comparison
   // and the behaviour this module has always had.
@@ -1238,20 +1274,22 @@ function evaluateGroupMembershipCall(
   options: EvaluationWalkOptions,
 ): EvalResult {
   const { groups } = options;
-  if (!groups) return giveUpLogged('group-membership-fn', options);
-
   const fn = GROUP_MEMBERSHIP_IMPLEMENTATIONS.get(name);
-  if (!fn) return giveUpLogged('group-membership-fn', options);
+  if (!groups || !fn) {
+    // Our gap: without the user's group list Okta still answers.
+    log.debug('Rule expression not evaluable', { reason: 'group-membership-fn' });
+    return giveUpOnOurGap('group-membership-fn', options);
+  }
 
   const wrongArity = fn.variadic ? node.arguments.length < 1 : node.arguments.length !== 1;
   if (wrongArity) return giveUpLogged('fn-arity', options);
 
+  const values = evaluateArguments(node, options);
+  if (values === UNRESOLVED) return UNRESOLVED;
   const targets: string[] = [];
-  for (const argument of node.arguments) {
-    const value = evaluateNode(argument, options);
-    if (isUnresolved(value)) return UNRESOLVED;
-    // Okta names every group by a string literal; anything else is a rule we do
-    // not model rather than a membership we can rule out.
+  for (const value of values) {
+    // Okta names every group by a string literal; anything else (`null` included)
+    // is undocumented and may stop the rule.
     if (typeof value !== 'string') return giveUp('operand-type', options);
     targets.push(value);
   }
@@ -1268,8 +1306,89 @@ function evaluateGroupMembershipCall(
   return declined === undefined ? false : giveUpLogged(declined, options);
 }
 
+/**
+ * Every argument of a call, in order, or {@link UNRESOLVED} once all are walked. SpEL
+ * evaluates every argument before the call, so each is walked even after one fails:
+ * a later one may throw or mark the throw risk.
+ */
+function evaluateArguments(
+  node: jsep.CallExpression,
+  options: EvaluationWalkOptions,
+): ExprValue[] | Unresolved {
+  const args: ExprValue[] = [];
+  let unresolved = false;
+  for (const argument of node.arguments) {
+    const value = evaluateNode(argument, options);
+    // The argument's own walk has already attributed a reason.
+    if (isUnresolved(value)) unresolved = true;
+    else args.push(value);
+  }
+  return unresolved ? UNRESOLVED : args;
+}
+
+/**
+ * Functions Okta documents for a `null` argument (`Arrays.size(NULL)` is `0`,
+ * `Arrays.isEmpty(NULL)` is `true`), so a `null` there cannot throw. Every other
+ * function's null behaviour is undocumented.
+ */
+const NULL_DOCUMENTED_FUNCTIONS: ReadonlySet<string> = new Set(['Arrays.size', 'Arrays.isEmpty']);
+
+/** The account statuses Okta documents `user.getInternalProperty("status")` as returning. */
+const INTERNAL_STATUS_VALUES: ReadonlySet<string> = new Set([
+  'STAGED',
+  'PROVISIONED',
+  'ACTIVE',
+  'RECOVERY',
+  'PASSWORD_EXPIRED',
+  'LOCKED_OUT',
+  'SUSPENDED',
+]);
+
+/** The callee name of Okta's account-field accessor, as {@link calleeName} reads it. */
+const INTERNAL_PROPERTY_CALLEE = 'user.getInternalProperty';
+
+/**
+ * The internal properties Okta documents for `user.getInternalProperty`, all of which
+ * this evaluator reads. Any other name withholds the whole rule (`internal-property`).
+ */
+export const EVALUATED_INTERNAL_PROPERTIES: ReadonlySet<string> = new Set(['status', 'id']);
+
+/** The property a `user.getInternalProperty(…)` call names, if it is one string literal. */
+function internalPropertyName(node: jsep.CallExpression): string | undefined {
+  const [argument] = node.arguments;
+  return node.arguments.length === 1 && argument && isLiteral(argument)
+    ? typeof argument.value === 'string'
+      ? argument.value
+      : undefined
+    : undefined;
+}
+
+/**
+ * `user.getInternalProperty("status")` and `("id")`: the account's status and id, as
+ * Okta documents. A status outside {@link INTERNAL_STATUS_VALUES} ("DEPROVISIONED isn't
+ * supported for this function") gives up; a field the response did not carry is our gap.
+ */
+function evaluateInternalProperty(
+  node: jsep.CallExpression,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  if (node.arguments.length !== 1) return giveUp('fn-arity', options);
+  const property = internalPropertyName(node);
+  if (property === undefined || !EVALUATED_INTERNAL_PROPERTIES.has(property)) {
+    return giveUp('internal-property', options);
+  }
+  const raw = (options.user as unknown as Record<string, unknown>)[property];
+  if (raw === undefined) return giveUpOnOurGap('field-not-fetched', options);
+  if (typeof raw !== 'string') return giveUp('internal-property', options);
+  if (property === 'status' && !INTERNAL_STATUS_VALUES.has(raw)) {
+    return giveUp('internal-property', options);
+  }
+  return raw;
+}
+
 function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions): EvalResult {
   const name = calleeName(node);
+  if (name === INTERNAL_PROPERTY_CALLEE) return evaluateInternalProperty(node, options);
   const fn = name ? SUPPORTED_FUNCTIONS.get(name) : undefined;
   if (!name || !fn) {
     if (name && GROUP_MEMBERSHIP_FUNCTIONS.has(name)) {
@@ -1281,17 +1400,18 @@ function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions)
     return giveUpLogged('fn-arity', options);
   }
 
-  const args: ExprValue[] = [];
-  for (const argument of node.arguments) {
-    const value = evaluateNode(argument, options);
-    // The argument's own walk has already attributed a reason.
-    if (isUnresolved(value)) return UNRESOLVED;
-    args.push(value);
-  }
+  const args = evaluateArguments(node, options);
+  if (args === UNRESOLVED) return UNRESOLVED;
+  // Okta documents no other function's answer for `null`: it may stop on it.
+  if (!NULL_DOCUMENTED_FUNCTIONS.has(name) && args.includes(null)) markMayThrow(options);
   const result = fn.evaluate(args);
-  if (isDeclined(result)) return giveUp(result.declined, options);
-  // The only way an allow-listed implementation gives up is an argument type it
-  // cannot handle (e.g. `String.startsWith` on a number).
+  if (isDeclined(result)) {
+    return result.ourGap
+      ? giveUpOnOurGap(result.declined, options)
+      : giveUp(result.declined, options);
+  }
+  // An implementation's bare UNRESOLVED is an argument type it does not take
+  // (`String.startsWith` on a number) or a range Java refuses (`String.substring`).
   return isUnresolved(result) ? giveUp('operand-type', options) : result;
 }
 
@@ -1323,13 +1443,12 @@ function evaluateConditional(
   node: jsep.ConditionalExpression,
   options: EvaluationWalkOptions,
 ): EvalResult {
-  const test = truthiness(evaluateNode(node.test, options));
+  const test = truthiness(evaluateNode(node.test, options), options);
   if (!isUnresolved(test)) {
     return evaluateNode(test ? node.consequent : node.alternate, options);
   }
-  // The test is unknown, so a branch the walk may never have taken cannot throw it.
-  const consequent = tolerateThrow(() => evaluateNode(node.consequent, options), true);
-  const alternate = tolerateThrow(() => evaluateNode(node.alternate, options), true);
+  const consequent = evaluateNode(node.consequent, options);
+  const alternate = evaluateNode(node.alternate, options);
   if (isUnresolved(consequent) || isUnresolved(alternate)) return UNRESOLVED;
   return isSameValue(consequent, alternate) ? consequent : UNRESOLVED;
 }
@@ -1346,14 +1465,15 @@ function evaluateConditional(
  */
 function evaluateBraceList(node: jsep.ArrayExpression, options: EvaluationWalkOptions): EvalResult {
   const items: ExprScalar[] = [];
+  let unresolved = false;
   for (const element of node.elements) {
     if (!element) return giveUp('unsupported-node', options);
     const value = evaluateNode(element, options);
-    if (isUnresolved(value)) return UNRESOLVED;
-    if (!isScalar(value)) return giveUp('operand-type', options);
-    items.push(value);
+    if (isUnresolved(value)) unresolved = true;
+    else if (!isScalar(value)) return giveUp('operand-type', options);
+    else items.push(value);
   }
-  return items;
+  return unresolved ? UNRESOLVED : items;
 }
 
 /**
@@ -1395,11 +1515,16 @@ function evaluateIndex(
  * `0`, a list) is the answer itself.
  *
  * An unresolved value poisons the answer: whether it would have been `null` is
- * exactly what is unknown. The fallback is walked only when it is selected.
+ * exactly what is unknown. The fallback is walked when it is selected, and for its
+ * throw risk alone when the value is unresolved.
  */
 function evaluateElvis(node: ElvisExpression, options: EvaluationWalkOptions): EvalResult {
   const value = evaluateNode(node.left, options);
-  if (isUnresolved(value)) return UNRESOLVED;
+  if (isUnresolved(value)) {
+    // The fallback may be walked, so its stops count.
+    evaluateNode(node.right, options);
+    return UNRESOLVED;
+  }
   return value === null || value === '' ? evaluateNode(node.right, options) : value;
 }
 
@@ -1437,13 +1562,16 @@ function evaluateNode(node: jsep.Expression, options: EvaluationWalkOptions): Ev
       return giveUp('unsupported-operator', options);
     }
     if (!NEGATION_OPERATORS.has(node.operator)) return giveUp('unsupported-node', options);
-    // `!` negates a boolean. SpEL's `!` throws on `null` and Okta reports nothing,
-    // so the user is not matched; it converts or throws on a string,
-    // number or list and Okta does not say which, so those are withheld.
+    // `!` negates a boolean. Over `null` it reads as false with the stop marked: Okta
+    // was seen not to match `!user.x` standing alone (ADR 0004 §4), which rules out
+    // `true`. A string, number or list converts or stops, and Okta does not say which.
     // An operand that already failed to resolve keeps the reason it was given.
     const argument = evaluateNode(node.argument, options);
     if (isUnresolved(argument)) return UNRESOLVED;
-    if (argument === null) throw THROWN;
+    if (argument === null) {
+      markMayThrow(options);
+      return false;
+    }
     if (typeof argument !== 'boolean') return giveUp('negation-operand-type', options);
     return !argument;
   }
@@ -1452,25 +1580,50 @@ function evaluateNode(node: jsep.Expression, options: EvaluationWalkOptions): Ev
   return giveUpLogged('unsupported-node', options);
 }
 
+/** One finished walk: a value (possibly {@link UNRESOLVED}) and whether it passed a stop. */
+interface WalkOutcome {
+  readonly result: EvalResult;
+  readonly mayThrow: boolean;
+  readonly reasonCode: RuleUnevaluableReason | undefined;
+}
+
 /**
- * Walk an already-parsed AST. Returns {@link UNRESOLVED} for anything outside
- * the allow-list, and never throws.
- *
- * Takes the AST rather than the expression text so a caller that also needs the
- * {@link canEvaluateAst} gate can parse once and share the tree. Read-only: the
- * node may come from {@link parseCache}.
+ * Walk an already-parsed AST, never throwing. Takes the AST rather than the text so a
+ * caller that also needs the {@link canEvaluateAst} gate can parse once and share the
+ * tree. Read-only: the node may come from {@link parseCache}.
  */
-function evaluateAst(
-  ast: jsep.Expression,
-  options: EvaluationWalkOptions,
-): EvalResult | typeof THROWN {
+function walkAst(ast: jsep.Expression, options: RuleEvaluationOptions): WalkOutcome {
+  const risk: ThrowRisk = { mayThrow: false };
+  let reasonCode: RuleUnevaluableReason | undefined;
+  const walkOptions: EvaluationWalkOptions = {
+    ...options,
+    risk,
+    onUnresolved: (reason) => {
+      reasonCode ??= reason;
+    },
+  };
   try {
-    return evaluateNode(ast, options);
-  } catch (thrown) {
-    if (thrown === THROWN) return THROWN;
+    const result = evaluateNode(ast, walkOptions);
+    return { result, mayThrow: risk.mayThrow, reasonCode };
+  } catch {
     // Defensive: a pathologically nested expression can exhaust the stack.
-    return giveUpLogged('walk-failed', options);
+    log.debug('Rule expression not evaluable', { reason: 'walk-failed' });
+    return { result: UNRESOLVED, mayThrow: false, reasonCode: 'walk-failed' };
   }
+}
+
+/**
+ * A whole condition's verdict from its walk. With a stop marked, `false` keeps its
+ * verdict (a stop matches no one too) and `true` withholds as `may-throw`.
+ */
+function verdictOf(walk: WalkOutcome): RuleMatchResult {
+  const { result, mayThrow, reasonCode } = walk;
+  if (isUnresolved(result)) {
+    return { outcome: 'unevaluable', reasonCode: reasonCode ?? 'operand-type' };
+  }
+  if (typeof result !== 'boolean') return { outcome: 'unevaluable', reasonCode: 'not-a-boolean' };
+  if (!result) return { outcome: 'no-match' };
+  return mayThrow ? { outcome: 'unevaluable', reasonCode: 'may-throw' } : { outcome: 'match' };
 }
 
 // ---------------------------------------------------------------------------
@@ -1529,11 +1682,7 @@ export function tryEvaluateRuleExpression(
   // condition that does not reduce to a boolean is not a condition we
   // understand, whatever it reduced to. Collapsing the two gates would turn
   // those into `no-match`, which membership attribution reads as a manual add.
-  const result = evaluateAst(ast, { user, groups });
-  // A throw is Okta evaluating to an error: it reports nothing and does not match.
-  if (result === THROWN) return 'no-match';
-  if (typeof result !== 'boolean') return 'unevaluable';
-  return result ? 'match' : 'no-match';
+  return verdictOf(walkAst(ast, { user, groups })).outcome;
 }
 
 /** Reject a node, attributing a reason code (never node text) to the observer. */
@@ -1562,15 +1711,32 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
     // access (`user["cost center"]`) needs a string-literal one — `user[x]` and
     // nested computed access (`user["a"]["b"]`) are not. Both routes resolve
     // through the identical `resolveMember` lookup.
-    const supported =
-      isUserObject &&
-      (node.computed
+    const name = !isUserObject
+      ? undefined
+      : node.computed
         ? isLiteral(node.property) && typeof node.property.value === 'string'
-        : isIdentifier(node.property));
-    return supported || reject('unsupported-node', options);
+          ? node.property.value
+          : undefined
+        : isIdentifier(node.property)
+          ? node.property.name
+          : undefined;
+    if (name === undefined) return reject('unsupported-node', options);
+    // Okta may refuse these reads outright, so no position in the rule protects them.
+    if (USER_TOP_LEVEL_FIELDS.has(name)) return reject('top-level-field', options);
+    if (USER_FIELDS_NOT_FETCHED.has(name)) return reject('field-not-fetched', options);
+    return true;
   }
   if (isCallExpression(node)) {
     const name = calleeName(node);
+    if (name === INTERNAL_PROPERTY_CALLEE) {
+      // A name Okta does not document may be refused outright, wherever it sits.
+      if (node.arguments.length !== 1) return reject('fn-arity', options);
+      const property = internalPropertyName(node);
+      return (
+        (property !== undefined && EVALUATED_INTERNAL_PROPERTIES.has(property)) ||
+        reject('internal-property', options)
+      );
+    }
     const fn = name ? SUPPORTED_FUNCTIONS.get(name) : undefined;
     if (!fn) {
       if (!name || !GROUP_MEMBERSHIP_FUNCTIONS.has(name)) return reject('unknown-fn', options);
@@ -1640,7 +1806,7 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
  * Check an already-parsed AST against the allow-list, defensively.
  *
  * Takes the AST rather than the expression text so {@link tryEvaluateRuleExpression}
- * can share one parse between this gate and {@link evaluateAst}. **Read-only:**
+ * can share one parse between this gate and {@link walkAst}. **Read-only:**
  * the node may come from {@link parseCache} and be shared with other calls.
  */
 function canEvaluateAst(ast: jsep.Expression, options: GrammarWalkOptions = {}): boolean {
@@ -1731,9 +1897,13 @@ export function checkRuleNodeSupport(
     : { supported: false, reasonCode: reasonCode ?? 'walk-failed' };
 }
 
-/** A node's resolved value, or why the three-valued walk could not resolve it. */
+/**
+ * A node's resolved value, or why the three-valued walk could not resolve it.
+ * `orStops` marks a `false` reached past a part Okta may stop on: as a condition it
+ * fails either way, since a stop matches no one, but it is not a known value.
+ */
 export type RuleNodeEvaluation =
-  | { readonly resolved: true; readonly value: RuleExprValue }
+  | { readonly resolved: true; readonly value: RuleExprValue; readonly orStops?: true }
   | { readonly resolved: false; readonly reasonCode: RuleUnevaluableReason };
 
 /**
@@ -1741,7 +1911,9 @@ export type RuleNodeEvaluation =
  * as a reason code instead of silently collapsing it.
  *
  * The `resolved: false` case is the {@link UNRESOLVED} sentinel reported rather
- * than discarded. A caller must never present it as "did not match".
+ * than discarded. A caller must never present it as "did not match". A `false` reached
+ * past a part Okta may stop on carries `orStops`; any other value reached that way
+ * reports `may-throw`, since it is not a value this node is known to have.
  *
  * @param node - A node from {@link parseRuleExpression}. Treated as read-only.
  * @param options - {@link RuleEvaluationOptions}; the seam for future context.
@@ -1751,17 +1923,16 @@ export function evaluateRuleNode(
   node: jsep.Expression,
   options: RuleEvaluationOptions,
 ): RuleNodeEvaluation {
-  let reasonCode: RuleUnevaluableReason | undefined;
-  const result = evaluateAst(node, {
-    ...options,
-    onUnresolved: (reason) => {
-      reasonCode ??= reason;
-    },
-  });
-  if (result === THROWN) return { resolved: false, reasonCode: 'negated-null' };
-  return isUnresolved(result)
-    ? { resolved: false, reasonCode: reasonCode ?? 'operand-type' }
-    : { resolved: true, value: result };
+  const walk = walkAst(node, options);
+  if (isUnresolved(walk.result)) {
+    return { resolved: false, reasonCode: walk.reasonCode ?? 'operand-type' };
+  }
+  if (walk.mayThrow) {
+    return walk.result === false
+      ? { resolved: true, value: false, orStops: true }
+      : { resolved: false, reasonCode: 'may-throw' };
+  }
+  return { resolved: true, value: walk.result };
 }
 
 /**
@@ -1798,16 +1969,7 @@ export function evaluateParsedRule(
   const support = checkRuleNodeSupport(ast, { hasGroupContext: options.groups !== undefined });
   if (!support.supported) return { outcome: 'unevaluable', reasonCode: support.reasonCode };
 
-  const evaluation = evaluateRuleNode(ast, options);
-  if (!evaluation.resolved) {
-    // Only a throw yields this code, and a throw is a verdict.
-    if (evaluation.reasonCode === 'negated-null') return { outcome: 'no-match' };
-    return { outcome: 'unevaluable', reasonCode: evaluation.reasonCode };
-  }
-  if (typeof evaluation.value !== 'boolean') {
-    return { outcome: 'unevaluable', reasonCode: 'not-a-boolean' };
-  }
-  return { outcome: evaluation.value ? 'match' : 'no-match' };
+  return verdictOf(walkAst(ast, options));
 }
 
 /**

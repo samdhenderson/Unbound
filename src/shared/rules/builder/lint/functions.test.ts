@@ -113,14 +113,14 @@ describe('lintRefusedFunctions', () => {
 describe('lintUnevaluable', () => {
   it('carries the evaluator reason code for the clause it cannot answer', () => {
     const source =
-      'user.department == "Engineering" and user.getInternalProperty("status") == "ACTIVE"';
+      'user.department == "Engineering" and user.getInternalProperty(user.department) == "ACTIVE"';
     const findings = lintUnevaluable(createDoc(source));
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       code: 'unevaluable-here',
       severity: 'info',
       span: [37, source.length],
-      data: { reasonCode: 'unknown-fn' },
+      data: { reasonCode: 'internal-property' },
     });
   });
 

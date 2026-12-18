@@ -123,8 +123,10 @@ export const CANDIDATE_WITHHELD_TEXT: Record<CandidateWithheldReason, string> = 
   'literal-type': 'a value does not fit its attribute’s type or its operator.',
   'attribute-name': 'an attribute name cannot be written into a search safely.',
   'literal-unsearchable': 'a value holds a control character, which a search cannot carry.',
-  'top-level-shadowed': 'a profile attribute shares its name with a top-level user field.',
-  'unknown-status': 'it compares user.status with a value that is not an Okta status.',
+  'top-level-field':
+    'it reads an account field such as user.status, which the preview does not evaluate.',
+  'unknown-status':
+    'it compares user.getInternalProperty("status") with a value that is not an Okta status.',
   'empty-prefix': 'it tests for an empty prefix, which Okta search has no settled answer for.',
   'unsupported-clause': 'it uses a clause shape no search translates.',
 };

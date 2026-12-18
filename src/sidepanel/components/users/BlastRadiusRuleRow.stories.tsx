@@ -198,7 +198,7 @@ export const UnchangedMatch: Story = {
       ruleId: '0prFAKErule00005',
       ruleName: 'Everyone',
       transition: 'unchanged-match',
-      expression: 'user.status == "ACTIVE"',
+      expression: 'user.getInternalProperty("status") == "ACTIVE"',
       touchedAttributes: [],
     }),
   },

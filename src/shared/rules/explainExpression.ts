@@ -55,6 +55,7 @@ import {
   asUnaryExpression,
   attributeNameOf,
   attributePathOf,
+  calleeNameOf,
   childExpressions,
   collectConnectiveOperands,
   connectiveKindOf,
@@ -114,7 +115,8 @@ export interface AttributeRead {
   /**
    * The display path, normalised: `user.department` for the dotted form,
    * `user["cost center"]` (always double-quoted) for a string-literal computed
-   * key. Deduplicated on this, so `user['x']` and `user["x"]` are one read.
+   * key, and `user.getInternalProperty("status")` for the account status.
+   * Deduplicated on this, so `user['x']` and `user["x"]` are one read.
    * **Untrusted:** an attribute name is tenant-authored, so render it escaped.
    */
   readonly path: string;
@@ -151,6 +153,11 @@ export interface LeafClauseNode {
   readonly status: ClauseStatus;
   /** Present exactly when `status` is `not-evaluated`: why the evaluator gave up. */
   readonly reasonCode?: RuleUnevaluableReason;
+  /**
+   * Present only on a `fail`: the clause is false, or Okta stops on it, and neither
+   * matches. Read from the evaluator's `orStops`, never from text.
+   */
+  readonly orStops?: true;
   /**
    * Present only for an `isMemberOf*` clause explained **with** a group list: the
    * groups it asks about, and whether the user is in each. Absent without a list,
@@ -375,7 +382,10 @@ interface ExplainContext {
 function evaluateNodeValue(node: jsep.Expression, ctx: ExplainContext): RuleNodeEvaluation {
   const cached = ctx.valueCache.get(node);
   if (cached) return cached;
-  const evaluation = evaluateRuleNode(node, { user: ctx.user });
+  const read = evaluateRuleNode(node, { user: ctx.user });
+  // A false that may instead be a stop is no value to show.
+  const evaluation: RuleNodeEvaluation =
+    read.resolved && read.orStops ? { resolved: false, reasonCode: 'may-throw' } : read;
   ctx.valueCache.set(node, evaluation);
   return evaluation;
 }
@@ -595,6 +605,7 @@ function computeClauseCore(node: jsep.Expression, ctx: ExplainContext): ClauseCo
     return { ...base, status: 'not-evaluated', reasonCode: 'not-a-boolean' };
   }
 
+  if (evaluation.orStops) return { ...base, status: 'fail', orStops: true };
   return { ...base, status: evaluation.value ? 'pass' : 'fail' };
 }
 
@@ -639,9 +650,24 @@ export function userAttributeNamesRead(expression: string): ReadonlySet<string> 
   return enumerable ? names : undefined;
 }
 
+/** The display path of the account status read. */
+const INTERNAL_STATUS_PATH = 'user.getInternalProperty("status")';
+
+/** Whether a call is `user.getInternalProperty("status")`. */
+function isInternalStatusRead(call: jsep.CallExpression): boolean {
+  const [argument] = call.arguments;
+  return (
+    calleeNameOf(call) === 'user.getInternalProperty' &&
+    call.arguments.length === 1 &&
+    argument !== undefined &&
+    asLiteral(argument)?.value === 'status'
+  );
+}
+
 /**
  * Every `user.*` attribute read under one node, in source order, deduplicated by
- * path. An attribute the profile does not carry records `null`, which is what Okta
+ * path, plus the account status read through `user.getInternalProperty("status")`.
+ * An attribute the profile does not carry records `null`, which is what Okta
  * means by absence. A read that failed to resolve for any other reason
  * is omitted rather than recorded as absent.
  */
@@ -652,18 +678,28 @@ function collectAttributeReads(
   const reads: AttributeRead[] = [];
   const seen = new Set<string>();
 
+  const record = (path: string, current: jsep.Expression): void => {
+    if (seen.has(path)) return;
+    const evaluation = evaluateNodeValue(current, ctx);
+    // An absent attribute resolves to `null` rather than declining; only a
+    // genuinely unreadable read records nothing.
+    if (evaluation.resolved) {
+      seen.add(path);
+      reads.push({ path, value: evaluation.value });
+    }
+  };
   const visit = (current: jsep.Expression): void => {
+    const call = asCallExpression(current);
+    if (call) {
+      // A callee (`user.getInternalProperty`) is not a read; the account status is.
+      if (isInternalStatusRead(call)) record(INTERNAL_STATUS_PATH, current);
+      else for (const argument of call.arguments) visit(argument);
+      return;
+    }
     const path = attributePathOf(current);
     if (path !== undefined) {
       // The object and the key are parts of the path, not reads of their own.
-      if (seen.has(path)) return;
-      const evaluation = evaluateNodeValue(current, ctx);
-      // An absent attribute resolves to `null` rather than declining; only a
-      // genuinely unreadable read records nothing.
-      if (evaluation.resolved) {
-        seen.add(path);
-        reads.push({ path, value: evaluation.value });
-      }
+      record(path, current);
       return;
     }
     for (const child of childExpressions(current)) visit(child);

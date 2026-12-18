@@ -1,7 +1,11 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { GROUP_MEMBERSHIP_FUNCTIONS, SUPPORTED_FUNCTIONS } from '../../ruleEvaluator';
+import {
+  EVALUATED_INTERNAL_PROPERTIES,
+  GROUP_MEMBERSHIP_FUNCTIONS,
+  SUPPORTED_FUNCTIONS,
+} from '../../ruleEvaluator';
 import { MAX_EXPRESSION_LENGTH } from '../ruleParser';
 import { MAX_RULE_NAME_LENGTH, MAX_RULE_TARGETS } from '../ruleTargets';
 import {
@@ -95,12 +99,13 @@ describe('evaluabilityOf', () => {
     expect(evaluabilityOf('String.replaceFirst')).toBe('never');
   });
 
-  it('reports the internal-property accessor not yet evaluable', () => {
+  it('reports the internal-property accessor evaluable for every property it declares', () => {
     for (const prop of GROUP_RULE_DIALECT.internalProperties) {
       expect({ prop: prop.name, evaluable: isEvaluable(prop.accessor) }).toEqual({
         prop: prop.name,
-        evaluable: false,
+        evaluable: true,
       });
+      expect(EVALUATED_INTERNAL_PROPERTIES.has(prop.name)).toBe(true);
     }
   });
 });

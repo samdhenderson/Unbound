@@ -33,11 +33,16 @@ export const UNEVALUABLE_REASON_TEXT: Record<RuleUnevaluableReason, string> = {
   'operand-type': "A value's type does not fit the comparison, so no verdict was reached.",
   'negation-operand-type':
     'Negates text, a number or a list; Okta does not document what ! does with one, so no verdict is given.',
-  'negated-null':
-    'Negates a value this user does not have. Okta cannot evaluate that, reports nothing, and does not match the user.',
   'field-not-fetched':
-    'Reads an Okta account field this panel did not load for this user, so the check was not run.',
-  'not-a-boolean': 'Does not resolve to true or false on its own.',
+    'Reads an Okta account field this panel does not have for this user, so the check was not run.',
+  'top-level-field':
+    'Reads an account field as user.<name>. Okta documents no direct read of one in a group rule, so no verdict is given.',
+  'internal-property':
+    'Calls user.getInternalProperty with something other than a fixed "status" or "id", or for a status Okta does not list for it (DEPROVISIONED is unsupported), so no verdict is given.',
+  'may-throw':
+    'Reaches a part whose result Okta does not document: a missing value, text where a number is needed, or a missing list position. The rule matches only if Okta does not stop there, so no verdict is given.',
+  'not-a-boolean':
+    'Uses text, a number or a list where true or false is needed, so no verdict is given.',
   'index-out-of-range':
     'Reads a list item by a position the list does not have; Okta does not document what that returns, so no verdict was reached.',
   'index-not-integer':

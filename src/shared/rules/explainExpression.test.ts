@@ -853,3 +853,25 @@ describe('userAttributeNamesRead', () => {
     expect(userAttributeNamesRead('user.title == "user.department"')).toEqual(new Set(['title']));
   });
 });
+
+describe('explainRuleExpression — a clause that is false or a stop', () => {
+  it('fails the clause, marked, in agreement with the no-match verdict', () => {
+    const { tree, summary } = explainRuleExpression(
+      'String.stringContains(user.missing, "a") && user.department == "Engineering"',
+      user,
+    );
+    expect(summary.result).toEqual({ outcome: 'no-match' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'fail', orStops: true });
+    expect(leafAt(tree, 0).reasonCode).toBeUndefined();
+    expect(summary.failedClauses).toBe(1);
+  });
+
+  it('withholds a clause that is true or a stop, as the verdict does', () => {
+    const { tree, summary } = explainRuleExpression(
+      '!String.stringContains(user.missing, "a")',
+      user,
+    );
+    expect(summary.result).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'not-evaluated', reasonCode: 'may-throw' });
+  });
+});

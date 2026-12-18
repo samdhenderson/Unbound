@@ -450,13 +450,16 @@ export function acceptsArgCount(params: readonly CatalogParam[], argCount: numbe
 /**
  * Whether the panel's evaluator can answer a call to `name`:
  *
- * - `always`: in `SUPPORTED_FUNCTIONS`.
+ * - `always`: in `SUPPORTED_FUNCTIONS`, or the `getInternalProperty` accessor, which the
+ *   evaluator answers for `EVALUATED_INTERNAL_PROPERTIES` (`status` and `id`); a Classic
+ *   surface declares `status`.
  * - `with-group-context`: a group-membership function, answered only when the user's
  *   complete group list is supplied.
  * - `never`: the evaluator reports any call to it unevaluable.
  */
 export function evaluabilityOf(name: string): 'always' | 'with-group-context' | 'never' {
   if (SUPPORTED_FUNCTIONS.has(name)) return 'always';
+  if (name === 'getInternalProperty') return 'always';
   if (GROUP_MEMBERSHIP_FUNCTIONS.has(name)) return 'with-group-context';
   return 'never';
 }
@@ -676,9 +679,9 @@ export const SURFACES = {
     dialect: 'classic',
     sources: ['user'],
     /**
-     * Internal properties readable through `accessor`. Not yet evaluable: the evaluator does
-     * not support `getInternalProperty`, and {@link isEvaluable}(`'getInternalProperty'`)
-     * reports so, so the builder must not claim a status clause evaluable until it does.
+     * Internal properties readable through `accessor`. Each is one the evaluator reads
+     * (`EVALUATED_INTERNAL_PROPERTIES`): `status`, from the account, as Okta's reference
+     * documents for group rules. `id` is read too but not offered in the builder.
      */
     internalProperties: [
       { name: 'status', source: 'user', accessor: 'getInternalProperty', category: 'status' },
