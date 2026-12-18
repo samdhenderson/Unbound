@@ -100,8 +100,9 @@ function paramAt(params: readonly CatalogParam[], index: number): CatalogParam |
  * `arg-type-mismatch`: a call argument whose type the tree infers (a literal,
  * a schema-typed attribute, a typed function result) and that differs from the
  * parameter it fills. An `any` parameter, an `unknown` argument, and an
- * argument past every slot (left to `arg-count`) are never reported. A refused
- * call is left to `refused-function`.
+ * argument past every slot (left to `arg-count`) are never reported, nor is text
+ * in an `Arrays.*` list slot, which Okta documents as comma-separated values. A
+ * refused call is left to `refused-function`.
  *
  * @param ctx - The lint context; `schema` types attribute arguments.
  * @returns One finding per mismatched argument.
@@ -117,6 +118,8 @@ export function lintArgTypes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
       const actual = argument.type;
       if (expected === undefined || expected === 'any' || actual === 'unknown') return;
       if (expected === actual) return;
+      // Okta documents comma-separated text in an `Arrays.*` list slot.
+      if (expected === 'array' && actual === 'string' && call.name.startsWith('Arrays.')) return;
       const data: { function: string; index: number; expected: ValueType; actual: ValueType } = {
         function: call.callee,
         index,

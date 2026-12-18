@@ -15,8 +15,8 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
 
 - **`groupRule`** reads `user` only and must produce a boolean. It refuses `Time.*` and
   `Convert.*` (Okta rejects them there), `Instant` and `DateTime` (the org time zone is
-  unreadable), `String.replaceFirst`, `Arrays.add`, `Arrays.remove`, `Arrays.clear` and
-  `Arrays.flatten` (they return collections), `Groups.*` (group claims only), and the
+  unreadable), `Arrays.remove` and `Arrays.clear` (`returns-collection`: not computed yet),
+  `Groups.*` (group claims only), and the
   Identity-Engine-only (OIE, as against Classic) meanings (`oie-only`: `Version.*`, `Within.*`, `isMemberOfCriteria`,
   `getGroupsCriteria`).
 - **`profileMapping`** is declared and not built. It reads `user`, `appuser`, `app` and `source`,
@@ -43,10 +43,12 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
   (its start and end in the text) and a type from the catalog, the schema or the literal (`unknown` when nothing pins it). The
   surface decides the sources, the functions, and whether the root is a boolean group. An island
   is text that does not parse, an unknown identifier or function, a read outside the surface's
-  sources, or another syntax shape, and it carries a reason code.
+  sources, or another syntax shape, and it carries a reason code. The parser reads `matches` as a
+  binary operator, and its clause alone is a `matches-operator` island.
 - **Concatenation.** On a surface that offers it (`SurfaceSpec.operators: ['concat']`, all four
   today), a `+` chain is a `concat` node typed string. A part may be an attribute of unknown type,
-  because the evaluator declines a non-string at run time (`concat-non-string`). A null, number or
+  because the evaluator reads a non-string part at run time: text, a boolean, or a number with
+  its readings (`concat-non-string` where they part). A null, number or
   boolean literal, a list, a part whose known type is not string, or a `+` mixed with other
   arithmetic keeps the whole chain an `arithmetic` island. No source says Okta rejects `+` in a
   group rule, so it is offered there.
@@ -193,6 +195,46 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
   sentence on the mark. A `case-variants` finding is a strip of the spellings held, its counted
   sentence on the mark, and **Ignore case**. There is no footer under the editor.
 - **Words.** `sentenceCopy`, `sentenceLabels` and `expression/expressionCopy` are keyed by code.
+
+## Readings
+
+Where Okta leaves a value open, the evaluator carries every reading and gives a verdict only
+where they agree ([ADR-0038](./adr/0038-a-value-that-reads-several-ways.md)). A rule whose every
+reading ends `false` or `null` is `no-match`, since a stop misses too.
+
+- **Missing values.** A function over `null` reads as `null`, as the function over empty text,
+  or as a stop; a predicate also as `false`, `append` and `join` also as the text `null`. A
+  `null` outside the subject also reads as ignored (`replace` keeps the text), and `join` may
+  skip a `null` item. An index past a list or into `null` reads as `null` or a stop. An
+  ordering with `null` that SpEL's order (`null` lowest) makes false misses, as a stop does
+  (`user.x > 3`); one it makes true withholds (`null-ordering`, `user.x < 3`).
+- **CSV text.** Okta documents that "You can use comma-separated values (CSV) as an input
+  parameter for all `Arrays*` functions." Text in an `Arrays` list slot reads as its items split
+  as written, trimmed, and either with number, boolean and `null` text typed
+  ([`csvList.ts`](../src/shared/rules/csvList.ts)). Text from an attribute may also stop, so a
+  match over it withholds. Where readings part, or the text holds a quote, an empty item or a
+  number Java could parse another way (`1e3`, `0x1F`, `5d`), the rule withholds (`csv-list`).
+  The `arg-type-mismatch` lint accepts text in an `Arrays` slot, and Visual keeps
+  `Arrays.contains` over literal CSV text as written.
+- **Arrays in a group rule.** Okta's Classic page lists Array among the functions conditional
+  expressions don't support, and also says "Group rule conditions only allow `String`, `Arrays`,
+  and `user` expressions", with an `Arrays.contains` sample. The panel follows the group-rule
+  passage. Nothing settles `Arrays.add`, `Arrays.flatten` or CSV text in a group rule
+  specifically.
+- **`matches`** runs on the safe regex engine ([ADR-0002](./adr/0002-linear-time-tenant-regex.md))
+  as a full match and as a find, with `$` placed as Java places it; where they part, it withholds
+  (`regex-match-mode`). A `(?i)` or counted-repetition pattern in `isMemberOfGroupNameRegex`
+  answers under the same test.
+- **Chained comparisons** without parentheses (`a == b == c`) withhold the rule
+  (`chained-comparison`); SpEL refuses them. Visual parenthesises a comparison it nests.
+- **`String.replaceFirst`** answers where the target holds no regex metacharacter and the
+  replacement no `$` or `\` (else `replace-target`). A not-found separator in `substringAfter`
+  or `substringBefore` reads as text or `null` (`separator-not-found`).
+- **Deprecated aliases.** `toUpperCase`, `toLowerCase`, `substringBefore`, `substringAfter` and
+  `substring`, which Okta lists as deprecated, read as their `String.*` function
+  (`DEPRECATED_FUNCTION_ALIASES`), in the evaluator and in Visual, which keeps the text.
+- **`+`** with a whole number reads as `5` and `5.0`; a boolean as `true` or `false`; `null` as
+  the text `null`, as nothing, or a stop.
 
 ## Conformance corpus
 

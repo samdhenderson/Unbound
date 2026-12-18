@@ -100,8 +100,7 @@ export const KEPT_REASON_TEXT: Record<IslandReason, string> = {
   'outside-sources': 'Reads from a source this kind of expression does not offer.',
   'unsupported-member': 'Reads a nested or computed attribute path, which Visual can’t show.',
   sequence: 'Is a run of expressions separated by commas or spaces, which Visual can’t show.',
-  'matches-operator':
-    'Uses Okta’s deprecated matches operator, which Visual can’t show and this panel does not evaluate.',
+  'matches-operator': 'Uses Okta’s deprecated matches operator, which Visual can’t show.',
   arithmetic: 'Uses arithmetic, which Visual can’t show.',
   'other-syntax': 'Uses syntax Visual can’t show.',
   'unknown-context-attribute':

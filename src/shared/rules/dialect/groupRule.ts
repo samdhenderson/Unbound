@@ -180,6 +180,9 @@ const ROW_ROLES = {
   'Arrays.size': { role: 'other' },
   'Arrays.toCsvString': { role: 'other' },
   'Arrays.get': { role: 'other' },
+  'String.replaceFirst': { role: 'other' },
+  'Arrays.add': { role: 'other' },
+  'Arrays.flatten': { role: 'other' },
 } as const satisfies { readonly [K in GroupRuleAllowedName]: RowRole };
 
 /** The `groupRule` surface's refusals as `refused` roles, in declaration order. */

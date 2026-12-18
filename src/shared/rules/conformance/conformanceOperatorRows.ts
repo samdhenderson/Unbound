@@ -18,7 +18,6 @@ import {
   NO_MATCH as N,
   agreed as A,
   documented as D,
-  gapToAgreed,
   observed,
   refused as R,
   row,
@@ -31,6 +30,10 @@ const NEGATED_NULL = observed(NEGATED_NULL_OBSERVED);
 /** Null-safe equality: Okta's null and blank checks compare a missing value without stopping. */
 const NULL_EQ = D(OKTA.nullBlankSample);
 const SPEL_SYNTAX = S('spel-syntax', 'low', ...SPEL_ONLY);
+/** A missing value ordered below a value, or a stop, or syntax Okta refuses: none match. */
+const MISSING_ORDERED_OR_REFUSED = A(...MISSING_ORDERED, 'refused-at-save');
+/** A missing value as the whole condition, which Okta may also refuse as not a Boolean. */
+const MISSING_TRUTH_OR_REFUSED = A(...MISSING_TRUTH, 'refused-at-save');
 const NOT_IN_SPEL = S('spel-syntax', 'high', ...UNLISTED);
 
 const comparisons: ConformanceRow[][] = [
@@ -83,18 +86,18 @@ const comparisons: ConformanceRow[][] = [
   row('user.salary >= 1000000', 15, {
     populated: [M, D(OKTA.salaryGte)],
     contrasting: [N, D(OKTA.salaryGte)],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('user.salary > 1000000', 16, {
     populated: [M, D(OKTA.helpSalary)],
     contrasting: [N, D(OKTA.helpSalary)],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   // SpEL orders null below every value, so `null < 3` is true there and a stop is not.
   row('user.level < 3', 17, {
     populated: [N, D(OKTA.relational)],
     contrasting: [M, D(OKTA.relational)],
-    sparse: [R('operand-type'), W('null-ordering')],
+    sparse: [R('null-ordering'), W('null-ordering')],
   }),
   row('user.level == 5', 18, {
     populated: [M, D(OKTA.ternary)],
@@ -119,22 +122,22 @@ const comparisons: ConformanceRow[][] = [
   row('user.employeeNumber > 100', 22, {
     populated: [R('operand-type'), W('mixed-type-comparison')],
     contrasting: [R('operand-type'), W('mixed-type-comparison')],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('user.department > "M"', 23, {
     populated: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
     contrasting: [N, A('lexicographic', 'stop')],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('user.costCenter > ""', 24, {
     populated: [N, A('lexicographic', 'stop')],
     contrasting: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('user.costCenter > " "', undefined, {
     populated: [N, A('lexicographic', 'stop')],
     contrasting: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('user.firstName == user.lastName', 34, {
     populated: [N, D(OKTA.helpEquality)],
@@ -147,7 +150,7 @@ const booleans: ConformanceRow[][] = [
   row('user.hasBadge', 25, {
     populated: [M, D(OKTA.hasBadge)],
     contrasting: [N, D(OKTA.hasBadge)],
-    sparse: [R('not-a-boolean'), gapToAgreed('no-match', ...MISSING_TRUTH)],
+    sparse: [N, A(...MISSING_TRUTH)],
   }),
   row('user.isContractor == true', 26, {
     populated: [N, D(OKTA.booleanConstant)],
@@ -320,7 +323,7 @@ const connectives: ConformanceRow[][] = [
   row('user.salary gt 5', 36, {
     populated: [M, SPEL_SYNTAX],
     contrasting: [M, SPEL_SYNTAX],
-    sparse: [R('operand-type'), W('spel-syntax')],
+    sparse: [N, MISSING_ORDERED_OR_REFUSED],
   }),
   row('user.department === "Sales"', 37, {
     populated: [M, NOT_IN_SPEL],
@@ -389,7 +392,7 @@ const connectives: ConformanceRow[][] = [
   row('user.salary > 100 OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.helpBoolean)],
     contrasting: [M, D(OKTA.helpBoolean)],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_ORDERED)],
+    sparse: [N, A(...MISSING_ORDERED)],
   }),
 ];
 
@@ -438,20 +441,20 @@ const lexical: ConformanceRow[][] = [
   row('user.level > -1', 60, {
     populated: [M, SPEL_SYNTAX],
     contrasting: [M, SPEL_SYNTAX],
-    sparse: [R('operand-type'), W('spel-syntax')],
+    sparse: [N, MISSING_ORDERED_OR_REFUSED],
   }),
   row('user.level == 5L', 61, { populated: [R('parse-error'), W('spel-syntax')] }),
   row('user.level == 0x5', 62, { populated: [R('parse-error'), W('spel-syntax')] }),
   row('user.salary > 1e3', 63, {
     populated: [M, SPEL_SYNTAX],
     contrasting: [M, SPEL_SYNTAX],
-    sparse: [R('operand-type'), W('spel-syntax')],
+    sparse: [N, MISSING_ORDERED_OR_REFUSED],
   }),
   row('true', 182, { populated: [M, S('constant-condition', 'low', ...UNLISTED)] }),
   row('"Sales"', 183, { populated: [R('not-a-boolean'), D(OKTA.helpBooleanResult)] }),
   row('user.department', 184, {
     populated: [R('not-a-boolean'), D(OKTA.helpBooleanResult)],
-    sparse: [R('not-a-boolean'), D(OKTA.helpBooleanResult)],
+    sparse: [N, MISSING_TRUTH_OR_REFUSED],
   }),
   row('   ', 185, { populated: [R('empty'), D(OKTA.helpSyntax)] }),
 ];
@@ -472,7 +475,7 @@ const conditionals: ConformanceRow[][] = [
     66,
     {
       populated: [R('not-a-boolean'), D(OKTA.helpBooleanResult)],
-      sparse: [R('not-a-boolean'), D(OKTA.helpBooleanResult)],
+      sparse: [N, MISSING_TRUTH_OR_REFUSED],
     },
   ),
   row('(user.nickName ?: user.firstName) == "F"', 67, {
@@ -506,11 +509,8 @@ const concatenation: ConformanceRow[][] = [
   }),
   row('user.firstName + user.level == "F5"', 101, {
     populated: [R('concat-non-string'), W('mixed-type-comparison')],
-    contrasting: [R('concat-non-string'), gapToAgreed('no-match', 'text-conversion', 'stop')],
-    sparse: [
-      R('concat-non-string'),
-      gapToAgreed('no-match', 'text-conversion', 'empty-text', 'stop'),
-    ],
+    contrasting: [N, A('text-conversion', 'stop')],
+    sparse: [N, A('text-conversion', 'empty-text', 'stop')],
   }),
   row('user.countryCode + "x" == "x" OR true', undefined, {
     populated: [M, D(OKTA.concat)],

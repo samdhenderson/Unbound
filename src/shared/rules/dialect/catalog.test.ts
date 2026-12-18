@@ -172,14 +172,19 @@ describe('SURFACES', () => {
     expect(SURFACES.profileMapping.refused['Groups.*']).toBe('group-claims-only');
   });
 
-  it('pins the collection-returning Arrays functions, and refuses them on a group rule', () => {
+  it('pins the collection-returning Arrays functions, and refuses those not computed', () => {
     for (const name of ['Arrays.add', 'Arrays.remove', 'Arrays.clear', 'Arrays.flatten'] as const) {
       expect({ name, kind: FUNCTION_CATALOG[name].kind }).toEqual({ name, kind: 'function' });
+    }
+    for (const name of ['Arrays.remove', 'Arrays.clear'] as const) {
       expect({ name, reason: SURFACES.groupRule.refused[name] }).toEqual({
         name,
         reason: 'returns-collection',
       });
     }
+    expect(SURFACES.groupRule.allowed).toEqual(
+      expect.arrayContaining(['Arrays.add', 'Arrays.flatten', 'String.replaceFirst']),
+    );
     const { params: flatten } = FUNCTION_CATALOG['Arrays.flatten'];
     expect([0, 1, 2, 3].map((n) => acceptsArgCount(flatten, n))).toEqual([false, true, true, true]);
     expect(acceptsArgCount(FUNCTION_CATALOG['Arrays.clear'].params, 1)).toBe(true);

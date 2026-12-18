@@ -96,7 +96,7 @@ describe('evaluabilityOf', () => {
   it('separates always, group-context and never', () => {
     expect(evaluabilityOf('String.toLowerCase')).toBe('always');
     expect(evaluabilityOf('isMemberOfAnyGroup')).toBe('with-group-context');
-    expect(evaluabilityOf('String.replaceFirst')).toBe('never');
+    expect(evaluabilityOf('Arrays.remove')).toBe('never');
   });
 
   it('reports the internal-property accessor evaluable for every property it declares', () => {

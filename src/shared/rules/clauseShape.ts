@@ -21,6 +21,7 @@
 
 import type jsep from 'jsep';
 import {
+  DEPRECATED_FUNCTION_ALIASES,
   RULE_CONJUNCTIVE_OPERATORS,
   RULE_DISJUNCTIVE_OPERATORS,
   RULE_NEGATION_OPERATORS,
@@ -352,8 +353,9 @@ export function subjectDescriptionOf(node: jsep.Expression): SubjectDescription 
  * that is not a string literal.
  */
 function subjectTransformOf(call: jsep.CallExpression): SubjectTransform | undefined {
-  const name = calleeNameOf(call);
-  if (name === undefined) return undefined;
+  const written = calleeNameOf(call);
+  if (written === undefined) return undefined;
+  const name = DEPRECATED_FUNCTION_ALIASES.get(written) ?? written;
 
   const unary = SUBJECT_TRANSFORM_BY_FUNCTION.get(name);
   if (unary) return call.arguments.length === 1 ? { fn: unary } : undefined;

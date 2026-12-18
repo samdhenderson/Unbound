@@ -162,16 +162,32 @@ describe('projectTree — node kinds', () => {
     expect(projectAlone('"a" ?: "b"')).toMatchObject({ kind: 'elvis', type: 'string' });
   });
 
+  it('reads a deprecated alias as the function it names, keeping its text', () => {
+    expect(projectAlone('toLowerCase(user.department) == "sales"')).toMatchObject({
+      kind: 'compare',
+      left: { kind: 'call', name: 'String.toLowerCase', callee: 'toLowerCase' },
+    });
+    expect(projectAlone('substringBefore(user.email, "@") == "a"')).toMatchObject({
+      left: { kind: 'call', name: 'String.substringBefore', callee: 'substringBefore' },
+    });
+    expect(projectAlone('len(user.email) == 1')).toMatchObject({
+      left: { kind: 'island', reason: 'unknown-function' },
+    });
+  });
+
   it('names the deprecated matches operator rather than calling it a sequence', () => {
     expect(projectAlone('user.title matches "^Eng"')).toMatchObject({
       kind: 'island',
       reason: 'matches-operator',
     });
-    // jsep reads the whole text as one sequence, so the whole text is the island.
+    // The parser reads `matches` as an operator, so only its own clause is the island.
     expect(projectAlone('user.a == "x" && user.title matches "^Eng"')).toMatchObject({
-      kind: 'island',
-      reason: 'matches-operator',
+      kind: 'group',
       span: [0, 42],
+      children: [
+        { kind: 'compare' },
+        { kind: 'island', reason: 'matches-operator', span: [17, 42] },
+      ],
     });
     expect(projectAlone('user.a user.b')).toMatchObject({ kind: 'island', reason: 'sequence' });
   });

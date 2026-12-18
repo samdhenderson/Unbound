@@ -74,6 +74,7 @@ export type StepId =
   | 'csv'
   | 'item'
   | 'replace'
+  | 'replaceFirst'
   | 'substring'
   | 'append'
   | 'stringSwitch'

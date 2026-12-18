@@ -44,7 +44,7 @@ import {
   type RuleNodeEvaluation,
   type RuleUnevaluableReason,
 } from '../ruleEvaluator';
-import { compileSafeRegex, matchCompiled } from './safeRegex';
+import { compileSafeRegex, matchCompiled, type CompiledSafeRegex } from './safeRegex';
 import {
   GROUP_MATCH_BY_FUNCTION,
   asBinaryExpression,
@@ -491,11 +491,26 @@ function findMatchingGroup(
 /**
  * The regex form, compiled once and matched against each name in full. A name that
  * matches answers the question whatever the rest of the list did, but an unmatched
- * pass in which some name could not be read is a decline, not a `false`.
+ * pass in which some name could not be read is a decline, not a `false`. A pattern
+ * using syntax ADR 0002's first subset declined answers only where a match of any
+ * part agrees, as the evaluator does.
  */
 function findMatchingGroupByRegex(pattern: string, groups: RuleGroupContext): ReferenceResolution {
   const program = compileSafeRegex(pattern);
   if (program.kind === 'declined') return { kind: 'declined' };
+  const full = scanNames(program, groups);
+  if (!program.widened || full.kind === 'declined') return full;
+  const find = compileSafeRegex(pattern, undefined, 'find');
+  if (find.kind === 'declined') return { kind: 'declined' };
+  const part = scanNames(find, groups);
+  if (part.kind === 'declined') return part;
+  return (full.matched === undefined) === (part.matched === undefined)
+    ? full
+    : { kind: 'declined' };
+}
+
+/** The first group whose name `program` matches, or a decline. */
+function scanNames(program: CompiledSafeRegex, groups: RuleGroupContext): ReferenceResolution {
   let declined = false;
   for (const group of groups) {
     const result = matchCompiled(program, group.name);
@@ -601,6 +616,8 @@ function computeClauseCore(node: jsep.Expression, ctx: ExplainContext): ClauseCo
   if (!evaluation.resolved) {
     return { ...base, status: 'not-evaluated', reasonCode: evaluation.reasonCode };
   }
+  // A missing value standing as the clause reads false or stops: it fails either way.
+  if (evaluation.value === null) return { ...base, status: 'fail', orStops: true };
   if (typeof evaluation.value !== 'boolean') {
     return { ...base, status: 'not-evaluated', reasonCode: 'not-a-boolean' };
   }

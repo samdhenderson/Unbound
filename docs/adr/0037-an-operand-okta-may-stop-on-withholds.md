@@ -81,3 +81,7 @@ Profile mappings share the evaluator, so a mapping that reads these fields is wi
 
 A live org can collapse the pairs: once Okta is shown to answer a part without stopping, it
 stops marking the rule.
+
+[0038](0038-a-value-that-reads-several-ways.md) extends this to values: a function over `null`,
+an index past a list and an ordering with `null` carry their readings, and the rule is `no-match`
+where every reading misses.

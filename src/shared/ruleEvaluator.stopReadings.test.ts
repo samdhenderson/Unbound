@@ -53,13 +53,12 @@ describe('an operand Okta may stop on is never rescued (item 1)', () => {
     ['a string under && standing alone', 'user.department && true', 'not-a-boolean'],
     ['a number under ||', 'user.n || false', 'not-a-boolean'],
     ['a negated truth value', '!(user.n && true)', 'not-a-boolean'],
-    [
-      'an index past the list, standing alone',
-      'user.roles[9] == "a" && true',
-      'index-out-of-range',
-    ],
   ] as const)('withholds %s with its own reason', (_name, expression, reasonCode) => {
     expect(evaluate(expression)).toEqual({ outcome: 'unevaluable', reasonCode });
+  });
+
+  it('misses an index past the list standing alone: a null and a stop both miss', () => {
+    expect(evaluate('user.roles[9] == "a" && true')).toEqual({ outcome: 'no-match' });
   });
 
   it('keeps a false under && whichever way Okta reads the other side', () => {

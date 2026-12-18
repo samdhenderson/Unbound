@@ -122,10 +122,9 @@ describe('explainRuleExpression — leaf predicates', () => {
     );
     expect(found.tree).toMatchObject({ node: 'leaf', status: 'pass' });
 
-    // Separator absent: the evaluator resolves nothing, and describing the clause
-    // does not change that.
+    // Separator absent: empty text and null both miss "x", so the clause fails.
     const absent = explainRuleExpression('String.substringAfter(user.login, "#") == "x"', user);
-    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'not-evaluated' });
+    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'fail' });
     expect((absent.tree as LeafClauseNode).predicate).toMatchObject({
       subject: { transforms: [{ fn: 'substringAfter', separator: '#' }] },
     });

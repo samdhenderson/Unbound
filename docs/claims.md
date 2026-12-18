@@ -274,9 +274,7 @@ is better than loosening a rule here.
 
 What remains permanently withheld in a group rule condition is Okta EL's `Time.*` and `Convert.*`
 functions (Okta rejects them there), `Instant` and `DateTime` (the org's time zone is not readable
-from where the panel evaluates), `String.replaceFirst` (its target is a Java regex),
-`Arrays.add`, `Arrays.remove`, `Arrays.clear` and `Arrays.flatten` (they return a collection, which
-no comparison here accepts), `Groups.*` (documented for group claims only), and the Identity Engine
+from where the panel evaluates), `Arrays.remove` and `Arrays.clear` (not yet evaluated), `Groups.*` (documented for group claims only), and the Identity Engine
 functions with no Classic spelling: `Version.greaterThan`, `Version.lessThan`, `isMemberOfCriteria`,
 `getGroupsCriteria`, `Within.days`, `Within.hours`, `Within.minutes` and `Within.seconds`.
 

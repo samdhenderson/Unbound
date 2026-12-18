@@ -40,8 +40,7 @@ describe('lintRefusedFunctions', () => {
     ['Time.now("UTC") == "x"', 'Time.now', 'okta-rejects-in-group-rule'],
     ['Convert.toInt(user.level) > 3', 'Convert.toInt', 'okta-rejects-in-group-rule'],
     ['Instant.now() == "x"', 'Instant.now', 'org-timezone-unreadable'],
-    ['String.replaceFirst(user.a, "x", "y") == "z"', 'String.replaceFirst', 'java-regex-target'],
-    ['Arrays.isEmpty(Arrays.flatten(user.roles))', 'Arrays.flatten', 'returns-collection'],
+    ['Arrays.isEmpty(Arrays.remove(user.roles, "a"))', 'Arrays.remove', 'returns-collection'],
   ])('reports %s', (source, fn, reason) => {
     const [finding] = lintRefusedFunctions(createDoc(source));
     expect(finding).toMatchObject({

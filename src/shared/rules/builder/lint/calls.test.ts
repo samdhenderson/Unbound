@@ -42,6 +42,7 @@ describe('lintArgCounts', () => {
     ['isMemberOfAnyGroup()', 0],
     ['String.stringSwitch(user.department, "d", "k") == "x"', 3],
     ['String.toLowerCase(user.department, "x") == "y"', 2],
+    ['String.replaceFirst(user.department) == "x"', 1],
   ])('reports %s', (source, argCount) => {
     const [finding] = lintArgCounts(createDoc(source));
     expect(finding).toMatchObject({ code: 'arg-count', data: { argCount } });
@@ -51,10 +52,8 @@ describe('lintArgCounts', () => {
     'String.substring(user.department, 0, 2) == "x"',
     'isMemberOfAnyGroup("00gFAKE0000000000001", "00gFAKE0000000000002", "00gFAKE0000000000003")',
     'String.stringSwitch(user.department, "d", "k1", "v1", "k2", "v2") == "x"',
-    // A namespace and an unpinned function have no signature to count against;
-    // a refused call is left to refused-function.
+    // A namespace has no signature to count against.
     'Time.now() == "x"',
-    'String.replaceFirst(user.department) == "x"',
   ])('reports nothing for %s', (source) => {
     expect(lintArgCounts(createDoc(source))).toEqual([]);
   });
@@ -101,7 +100,7 @@ describe('lintArgTypes', () => {
 
   it.each([
     ['String.substring(user.department, "0", 2) == "x"', 1, 'number', 'string'],
-    ['Arrays.size(user.department) > 1', 0, 'array', 'string'],
+    ['Arrays.size(user.level) > 1', 0, 'array', 'number'],
     ['isMemberOfAnyGroup("00gFAKE0000000000001", 42)', 1, 'string', 'number'],
     ['String.stringSwitch(user.department, "d", "k", 3) == "x"', 3, 'string', 'number'],
     ['String.len(String.len(user.department)) > 1', 0, 'string', 'number'],
@@ -118,6 +117,10 @@ describe('lintArgTypes', () => {
     'Arrays.contains(user.roles, "admin")',
     // A refused call is left to refused-function.
     'Convert.toInt(42) > 1',
+    // Okta reads comma-separated text in any Arrays slot as a list.
+    'Arrays.size(user.department) > 1',
+    "Arrays.contains('us,uk', String.toLowerCase(user.department))",
+    "Arrays.contains(user.roles, 'admin') && Arrays.isEmpty('a,b')",
   ])('reports nothing for %s', (source) => {
     expect(lintArgTypes(createDoc(source), { schema })).toEqual([]);
   });

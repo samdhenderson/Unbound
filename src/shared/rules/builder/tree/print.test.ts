@@ -196,6 +196,9 @@ describe('printNode — canonical form', () => {
     );
     expect(text({ kind: 'not', operand: { kind: 'not', operand: attr('x') } })).toBe('!!user.x');
     expect(text(eq(group('any', a, b), lit(true)))).toBe('(user.a == 1 || user.b == 2) == true');
+    // SpEL's relational level takes one operator: a comparison inside one is parenthesised.
+    expect(text(eq(a, lit(true)))).toBe('(user.a == 1) == true');
+    expect(text(eq(lit(true), a))).toBe('true == (user.a == 1)');
     expect(
       text(group('all', a, { kind: 'conditional', test: b, consequent: c, alternate: lit(false) })),
     ).toBe('user.a == 1 && (user.b == 2 ? user.c == 3 : false)');

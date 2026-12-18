@@ -30,6 +30,7 @@ import {
   type SourceId,
   type SurfaceSpec,
 } from '../../dialect/catalog';
+import { DEPRECATED_FUNCTION_ALIASES } from '../../../ruleEvaluator';
 import { isBraceList, spanOf, type Span, type SpannedExpression } from '../../ruleParser';
 import type {
   AttributeNode,
@@ -176,8 +177,8 @@ function returnTypeOf(name: CatalogName): TreeType {
 }
 
 /**
- * A call: an internal-property read, a catalog function with its arguments
- * projected as value nodes, or an island `unknown-function`.
+ * A call: an internal-property read, a catalog function (or a deprecated alias of one)
+ * with its arguments projected as value nodes, or an island `unknown-function`.
  *
  * @param node - A `CallExpression`.
  * @param ctx - The projection context.
@@ -195,7 +196,11 @@ export function projectCall(
   if (internal) return internal;
   if (call.optional === true) return islandOf(node, 'unknown-function');
   const callee = calleeNameOf(call);
-  const name = callee === undefined ? undefined : catalogNameOf(callee);
+  // A deprecated alias (`toLowerCase(x)`) is the function it names; `callee` keeps its text.
+  const name =
+    callee === undefined
+      ? undefined
+      : catalogNameOf(DEPRECATED_FUNCTION_ALIASES.get(callee) ?? callee);
   if (callee === undefined || name === undefined) return islandOf(node, 'unknown-function');
   const type = returnTypeOf(name);
   const refused = refusalOf(name, ctx);

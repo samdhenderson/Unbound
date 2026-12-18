@@ -307,7 +307,13 @@ export const FUNCTION_CATALOG = {
   'Convert.*': { kind: 'namespace', category: 'conversion' },
   Instant: { kind: 'namespace', category: 'time' },
   DateTime: { kind: 'namespace', category: 'time' },
-  'String.replaceFirst': { kind: 'function-unpinned', returns: 'string', category: 'text' },
+  // Okta: `String.replaceFirst(String input, matchString, replacementString)`.
+  'String.replaceFirst': {
+    kind: 'function',
+    params: [p('string', 'text'), p('string', 'target'), p('string', 'replacement')],
+    returns: 'string',
+    category: 'text',
+  },
   'Arrays.add': {
     kind: 'function',
     params: [p('array', 'list'), p('any', 'item')],
@@ -477,7 +483,7 @@ export function isEvaluable(name: string): boolean {
  *   cannot read.
  * - `java-regex-target`: its target is a Java regex the bounded engine does not yet extend
  *   to.
- * - `returns-collection`: it returns a collection, which no comparison here accepts.
+ * - `returns-collection`: it returns a collection the evaluator does not compute yet.
  * - `group-claims-only`: Okta documents it for group claims only, not for any expression
  *   surface here.
  * - `oie-only`: it exists only in Identity Engine EL; Classic EL has no spelling for it.
@@ -715,17 +721,17 @@ export const SURFACES = {
       'Arrays.size',
       'Arrays.toCsvString',
       'Arrays.get',
+      'String.replaceFirst',
+      'Arrays.add',
+      'Arrays.flatten',
     ],
     refused: {
       'Time.*': 'okta-rejects-in-group-rule',
       'Convert.*': 'okta-rejects-in-group-rule',
       Instant: 'org-timezone-unreadable',
       DateTime: 'org-timezone-unreadable',
-      'String.replaceFirst': 'java-regex-target',
-      'Arrays.add': 'returns-collection',
       'Arrays.remove': 'returns-collection',
       'Arrays.clear': 'returns-collection',
-      'Arrays.flatten': 'returns-collection',
       'Groups.*': 'group-claims-only',
       ...OIE_ONLY_REFUSALS,
     },

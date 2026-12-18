@@ -88,7 +88,11 @@ export const OKTA = {
   substringBefore: cite('el', '`String.substringBefore("abc@okta.com", "@")` | abc'),
   toUpperCase: cite('el', '`String.toUpperCase("This")` | THIS'),
   toLowerCase: cite('el', '`String.toLowerCase("ThiS")` | this'),
-  deprecated: cite('el', 'The following Deprecated functions perform some of the same tasks'),
+  deprecatedToLowerCase: cite('el', '`toLowerCase(source.firstName)` | AlexANDER | alexander'),
+  deprecatedSubstringBefore: cite(
+    'el',
+    "`substringBefore(user.email, '@')` | alex@okta.com | alex",
+  ),
   backslash: cite('el', '`"XDOMAIN\\" + toLowerCase(substring( user.firstName, 0, 1))`'),
   isMemberOfGroup: cite('el', '`isMemberOfGroup` | Boolean | Group ID'),
   isMemberOfAnyGroup: cite('el', '`isMemberOfAnyGroup` | Boolean | List of group IDs'),

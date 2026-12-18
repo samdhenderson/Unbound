@@ -257,11 +257,8 @@ describe('clauses the grammar gate rejects', () => {
     },
     {
       name: 'a function outside the allow-list',
-      // `String.replaceFirst` takes a regular expression in the language Okta's
-      // EL is built on, so the evaluator refuses it rather than approximating it
-      // as a literal replace.
-      expression: 'String.replaceFirst(user.email, "a", "b") == "ada"',
-      expressionText: 'String.replaceFirst(user.email, "a", "b") == "ada"',
+      expression: 'String.reverse(user.email) == "ada"',
+      expressionText: 'String.reverse(user.email) == "ada"',
       reasonCode: 'unknown-fn',
     },
     {
@@ -631,9 +628,13 @@ describe('an unresolvable clause is never a failure', () => {
     'user[user.department] == "Engineering"',
     'user.department - "x" == "Engineeringx"',
     'user.department + 1 == "Engineering1"',
-    'String.replaceFirst(user.email, "a", "b") == "ada"',
+    'String.reverse(user.email) == "ada"',
+    // A target with a regex metacharacter reads two ways.
+    'String.replaceFirst(user.email, ".", "b") == "bda"',
     'Arrays.flatten(user.roles)',
-    'Arrays.contains(user.department, "Eng")',
+    'Arrays.contains(user.headcount, "Eng")',
+    // Spaces around a CSV item: split as written, or trimmed.
+    "Arrays.contains('Sales, Engineering', user.department)",
     'user.roles == "admin,dev"',
     'String.startsWith(user.headcount, "4")',
     'user.department > 5',

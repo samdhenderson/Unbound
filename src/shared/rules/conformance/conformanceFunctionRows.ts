@@ -18,8 +18,6 @@ import {
   NO_MATCH as N,
   agreed as A,
   documented as D,
-  gapToAgreed,
-  gapToDocumented,
   refused as R,
   row,
   suspect as S,
@@ -28,8 +26,8 @@ import {
 } from './conformanceTypes';
 
 /** A value-returning String function given a missing value, compared with `==`. */
-const MISSING_VALUE_GAP = gapToAgreed('no-match', ...MISSING_TO_VALUE);
-const MISSING_LIST_GAP = gapToAgreed('no-match', ...MISSING_LIST);
+const MISSING_VALUE = A(...MISSING_TO_VALUE);
+const MISSING_LIST_AGREED = A(...MISSING_LIST);
 const NOT_LISTED_FN = S('undocumented-function', 'medium', ...UNLISTED);
 const SHORT_CIRCUIT = S('short-circuit', 'low', 'short-circuit', 'eager');
 
@@ -40,7 +38,7 @@ const strings: ConformanceRow[][] = [
     {
       populated: [M, D(OKTA.toLowerCase)],
       contrasting: [N, D(OKTA.toLowerCase)],
-      sparse: [R('operand-type'), MISSING_VALUE_GAP],
+      sparse: [N, MISSING_VALUE],
     },
   ),
   row('String.stringContains(user.department, "Sales")', 69, {
@@ -61,7 +59,8 @@ const strings: ConformanceRow[][] = [
   row('String.stringContains("Sales,Marketing", user.department)', 72, {
     populated: [M, D(OKTA.stringContains)],
     contrasting: [N, D(OKTA.stringContains)],
-    sparse: [R('operand-type'), gapToAgreed('no-match', ...MISSING_TO_PREDICATE)],
+    // Read as empty text, the search is "", which every text contains.
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('!String.stringContains(user.department, "Sales")', 73, {
     populated: [N, D(OKTA.notOperator)],
@@ -86,37 +85,37 @@ const strings: ConformanceRow[][] = [
   row('String.toLowerCase(user.department) == "sales"', 77, {
     populated: [M, D(OKTA.toLowerCase)],
     contrasting: [N, D(OKTA.toLowerCase)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.toUpperCase(user.department) == "SALES"', 78, {
     populated: [M, D(OKTA.toUpperCase)],
     contrasting: [N, D(OKTA.toUpperCase)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.toUpperCase(null) == "X"', 79, {
-    populated: [R('operand-type'), MISSING_VALUE_GAP],
+    populated: [N, MISSING_VALUE],
   }),
   row('String.len(user.department) > 3', 80, {
     populated: [M, D(OKTA.len)],
     contrasting: [M, D(OKTA.len)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   // Read as empty text, a missing value has length 0 and the rule matches.
   row('String.len(user.costCenter) == 0', 81, {
     populated: [M, D(OKTA.len)],
     contrasting: [N, D(OKTA.len)],
-    sparse: [R('operand-type'), W('null-in-function')],
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
-  row('String.len(null) == 0', 82, { populated: [R('operand-type'), W('null-in-function')] }),
+  row('String.len(null) == 0', 82, { populated: [R('may-throw'), W('null-in-function')] }),
   row('String.substring(user.department, 0, 2) == "Sa"', 83, {
     populated: [M, D(OKTA.substring)],
     contrasting: [N, D(OKTA.substring)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.substring(user.department, 0, 50) == "Sa"', 84, {
-    populated: [R('operand-type'), gapToAgreed('no-match', 'clamped-range', 'stop')],
-    contrasting: [R('operand-type'), gapToAgreed('no-match', 'clamped-range', 'stop')],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    populated: [N, A('clamped-range', 'stop')],
+    contrasting: [N, A('clamped-range', 'stop')],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.substringBefore(user.email, "@") == "ada"', 85, {
     populated: [M, D(OKTA.substringBefore)],
@@ -129,17 +128,14 @@ const strings: ConformanceRow[][] = [
     sparse: [M, D(OKTA.substringAfter)],
   }),
   row('String.substringAfter(user.department, "@") == ""', 87, {
-    populated: [R('operand-type'), W('substring-not-found')],
-    contrasting: [R('operand-type'), W('substring-not-found')],
-    sparse: [R('operand-type'), W('null-in-function')],
+    populated: [R('separator-not-found'), W('substring-not-found')],
+    contrasting: [R('separator-not-found'), W('substring-not-found')],
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('String.substringBefore(user.department, "@") == "Sales"', 88, {
-    populated: [R('operand-type'), W('substring-not-found')],
-    contrasting: [
-      R('operand-type'),
-      gapToAgreed('no-match', 'value-when-not-found', 'null', 'stop'),
-    ],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    populated: [R('separator-not-found'), W('substring-not-found')],
+    contrasting: [N, A('value-when-not-found', 'null', 'stop')],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.substringAfter(user.department, "#") == "x" OR true', undefined, {
     populated: [M, S('substring-not-found', 'medium', 'value-when-not-found', 'stop')],
@@ -158,41 +154,41 @@ const strings: ConformanceRow[][] = [
   row('String.removeSpaces(user.city) == "SanFrancisco"', 91, {
     populated: [M, D(OKTA.removeSpaces)],
     contrasting: [N, D(OKTA.removeSpaces)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.replace(user.city, "San ", "") == "Francisco"', 92, {
     populated: [M, D(OKTA.replace)],
     contrasting: [N, D(OKTA.replace)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   // Read as a pattern, "." removes every character, so the dashed number no longer equals itself.
   row('String.replace(user.primaryPhone, ".", "") == "555-123-4567"', 93, {
     populated: [N, A('literal-target', 'regex-target')],
     contrasting: [M, S('replace-target', 'medium', 'literal-target', 'regex-target')],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.replaceFirst(user.city, "San", "S") == "S Francisco"', 94, {
-    populated: [R('unknown-fn'), gapToAgreed('match', 'literal-target', 'regex-target')],
-    contrasting: [R('unknown-fn'), gapToAgreed('no-match', 'literal-target', 'regex-target')],
-    sparse: [R('unknown-fn'), MISSING_VALUE_GAP],
+    populated: [M, A('literal-target', 'regex-target')],
+    contrasting: [N, A('literal-target', 'regex-target')],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.stringSwitch(user.department, "other", "Sales", "s") == "s"', 95, {
     populated: [M, D(OKTA.stringSwitch)],
     contrasting: [N, D(OKTA.stringSwitch)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.trim(user.department) == "Sales"', 96, {
     populated: [R('unknown-fn'), W('undocumented-function')],
   }),
   row('toLowerCase(user.department) == "sales"', 97, {
-    populated: [R('unknown-fn'), gapToDocumented('match', OKTA.deprecated)],
-    contrasting: [R('unknown-fn'), gapToDocumented('no-match', OKTA.deprecated)],
-    sparse: [R('unknown-fn'), MISSING_VALUE_GAP],
+    populated: [M, D(OKTA.deprecatedToLowerCase)],
+    contrasting: [N, D(OKTA.deprecatedToLowerCase)],
+    sparse: [N, MISSING_VALUE],
   }),
   row('substringBefore(user.email, \'@\') == "ada"', 98, {
-    populated: [R('unknown-fn'), gapToDocumented('match', OKTA.deprecated)],
-    contrasting: [R('unknown-fn'), gapToDocumented('no-match', OKTA.deprecated)],
-    sparse: [R('unknown-fn'), gapToDocumented('no-match', OKTA.deprecated)],
+    populated: [M, D(OKTA.deprecatedSubstringBefore)],
+    contrasting: [N, D(OKTA.deprecatedSubstringBefore)],
+    sparse: [N, D(OKTA.deprecatedSubstringBefore)],
   }),
   row('user.email.contains("@example.com")', 102, {
     populated: [R('unknown-fn'), W('undocumented-function')],
@@ -217,18 +213,18 @@ const missingInOr: ConformanceRow[][] = [
   row('String.toLowerCase(user.countryCode) == "us"', undefined, {
     populated: [M, D(OKTA.toLowerCase)],
     contrasting: [N, D(OKTA.toLowerCase)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('String.toLowerCase(user.countryCode) == "us" OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.toLowerCase)],
     contrasting: [N, D(OKTA.toLowerCase)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
     partial: [R('may-throw'), W('null-in-function')],
   }),
   row('user.department == "Sales" OR String.toLowerCase(user.countryCode) == "us"', undefined, {
     populated: [M, D(OKTA.toLowerCase)],
     contrasting: [N, D(OKTA.toLowerCase)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
     partial: [M, SHORT_CIRCUIT],
   }),
   row(
@@ -289,7 +285,7 @@ const arrays: ConformanceRow[][] = [
   row("Arrays.contains({'us','uk'}, String.toLowerCase(user.countryCode))", 2, {
     populated: [M, D(OKTA.arraysContains)],
     contrasting: [N, D(OKTA.arraysContains)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row(
     "user.countryCode != null AND Arrays.contains({'us','uk'}, String.toLowerCase(user.countryCode))",
@@ -308,12 +304,12 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.contains(user.favoriteColors, "blue")', 108, {
     populated: [M, D(OKTA.arraysContainsAllowed)],
     contrasting: [N, D(OKTA.arraysContainsAllowed)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
   row('!Arrays.contains(user.favoriteColors, "blue")', 109, {
     populated: [N, D(OKTA.arraysContainsAllowed)],
     contrasting: [M, D(OKTA.arraysContainsAllowed)],
-    sparse: [R('operand-type'), W('null-in-function')],
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('Arrays.contains({"Sales","Marketing"}, user.department)', 111, {
     populated: [M, D(OKTA.arraysContains)],
@@ -323,17 +319,17 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.contains(user.nums, 10)', 112, {
     populated: [M, D(OKTA.arraysContains)],
     contrasting: [N, D(OKTA.arraysContains)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
   row('Arrays.contains(user.nums, "10")', 113, {
     populated: [N, S('mixed-type-comparison', 'medium', ...TYPES)],
     contrasting: [N, A(...TYPES)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
   row('Arrays.contains(user.favoriteColors, "BLUE")', undefined, {
     populated: [N, S('case-sensitivity', 'medium', ...CASE)],
     contrasting: [N, A(...CASE)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
   row('Arrays.contains(["Sales","Marketing"], user.department)', 114, {
     populated: [R('unsupported-node'), W('spel-syntax')],
@@ -377,22 +373,22 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.get(user.favoriteColors, 0) == "blue"', 122, {
     populated: [M, D(OKTA.arraysGet)],
     contrasting: [N, D(OKTA.arraysGet)],
-    sparse: [R('index-on-null'), gapToAgreed('no-match', 'null', 'stop')],
+    sparse: [N, A('null', 'stop')],
   }),
   row('user.favoriteColors[0] == "blue"', 123, {
     populated: [M, D(OKTA.arrayElement)],
     contrasting: [N, D(OKTA.arrayElement)],
-    sparse: [R('index-on-null'), gapToAgreed('no-match', 'null', 'stop')],
+    sparse: [N, A('null', 'stop')],
   }),
   row('{1, 2, 3}[0] == 1', 124, { populated: [M, D(OKTA.arrayElement)] }),
   row('user.favoriteColors[5] == "blue"', 125, {
-    populated: [R('index-out-of-range'), gapToAgreed('no-match', 'null', 'stop')],
-    contrasting: [R('index-out-of-range'), gapToAgreed('no-match', 'null', 'stop')],
-    sparse: [R('index-on-null'), gapToAgreed('no-match', 'null', 'stop')],
+    populated: [N, A('null', 'stop')],
+    contrasting: [N, A('null', 'stop')],
+    sparse: [N, A('null', 'stop')],
   }),
   row('user.favoriteColors[9] == "a" AND true', undefined, {
-    populated: [R('index-out-of-range'), gapToAgreed('no-match', 'null', 'stop')],
-    sparse: [R('index-on-null'), gapToAgreed('no-match', 'null', 'stop')],
+    populated: [N, A('null', 'stop')],
+    sparse: [N, A('null', 'stop')],
   }),
   row('user.favoriteColors[9] == "a" OR true', undefined, {
     populated: [R('may-throw'), W('index-out-of-range')],
@@ -405,17 +401,17 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.toCsvString(user.favoriteColors) == "blue,red"', 126, {
     populated: [M, D(OKTA.toCsvString)],
     contrasting: [N, D(OKTA.toCsvString)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    sparse: [N, MISSING_VALUE],
   }),
   row('Arrays.size(Arrays.add(user.nums, 40)) > 0', 127, {
-    populated: [R('unknown-fn'), gapToDocumented('match', OKTA.arraysAdd)],
-    contrasting: [R('unknown-fn'), gapToDocumented('match', OKTA.arraysAdd)],
-    sparse: [R('unknown-fn'), W('null-in-function')],
+    populated: [M, D(OKTA.arraysAdd)],
+    contrasting: [M, D(OKTA.arraysAdd)],
+    sparse: [R('operand-type'), W('null-in-function')],
   }),
   row('Arrays.contains(Arrays.flatten(user.nums, 40), 40)', 128, {
-    populated: [R('unknown-fn'), gapToDocumented('match', OKTA.arraysFlatten)],
-    contrasting: [R('unknown-fn'), gapToDocumented('match', OKTA.arraysFlatten)],
-    sparse: [R('unknown-fn'), W('null-in-function')],
+    populated: [M, D(OKTA.arraysFlatten)],
+    contrasting: [M, D(OKTA.arraysFlatten)],
+    sparse: [R('operand-type'), W('null-in-function')],
   }),
   row('user.favoriteColors == "blue"', 129, {
     populated: [R('operand-type'), W('mixed-type-comparison')],
@@ -446,63 +442,111 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.contains(user.favoriteColors, "blue") OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.arraysContainsAllowed)],
     contrasting: [N, D(OKTA.arraysContainsAllowed)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
 ];
 
 /** Comma-separated text in an `Arrays.*` list slot, which Okta converts to a list. */
 const csv: ConformanceRow[][] = [
   row("Arrays.contains('us,uk', String.toLowerCase(user.countryCode))", 1, {
-    populated: [R('operand-type'), gapToDocumented('match', OKTA.csv)],
-    contrasting: [R('operand-type'), gapToDocumented('no-match', OKTA.csv)],
-    sparse: [R('operand-type'), MISSING_VALUE_GAP],
+    populated: [M, D(OKTA.csv)],
+    contrasting: [N, D(OKTA.csv)],
+    sparse: [N, MISSING_VALUE],
   }),
   // "us" is the first element, so trimming the space before "uk" changes nothing here.
   row("Arrays.contains('us, uk', String.toLowerCase(user.countryCode))", undefined, {
-    populated: [R('operand-type'), gapToDocumented('match', OKTA.csv)],
-    contrasting: [R('operand-type'), gapToDocumented('no-match', OKTA.csv)],
+    populated: [M, D(OKTA.csv)],
+    contrasting: [N, D(OKTA.csv)],
   }),
   row("Arrays.contains('Sales,Marketing', user.department)", undefined, {
-    populated: [R('operand-type'), gapToDocumented('match', OKTA.csv)],
-    contrasting: [R('operand-type'), gapToDocumented('no-match', OKTA.csv)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    populated: [M, D(OKTA.csv)],
+    contrasting: [N, D(OKTA.csv)],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
+  // Okta's note covers text written in the call; an attribute's text may not be converted.
   row('Arrays.contains(user.department, "Sales")', 110, {
-    populated: [R('operand-type'), gapToDocumented('match', OKTA.csv)],
-    contrasting: [R('operand-type'), gapToDocumented('no-match', OKTA.csv)],
-    sparse: [R('operand-type'), MISSING_LIST_GAP],
+    populated: [R('csv-list'), W('csv-in-arrays')],
+    contrasting: [N, A('csv-converted', 'stop')],
+    sparse: [N, MISSING_LIST_AGREED],
   }),
   row("Arrays.size('a,b') == 2", undefined, {
-    populated: [R('operand-type'), gapToDocumented('match', OKTA.csv)],
+    populated: [M, D(OKTA.csv)],
+  }),
+  // A quote, or a number Java may parse its own way, leaves the list open.
+  row("Arrays.contains('it''s,x', \"x\")", undefined, {
+    populated: [R('csv-list'), W('csv-in-arrays')],
+  }),
+  row('Arrays.contains(\'1e3,2\', "2")', undefined, {
+    populated: [R('csv-list'), W('csv-in-arrays')],
   }),
   // Whether the elements are trimmed and read as numbers decides this one.
   row("Arrays.contains('10, 20, 30', 10)", 115, {
-    populated: [R('operand-type'), W('csv-in-arrays')],
+    populated: [R('csv-list'), W('csv-in-arrays')],
   }),
 ];
 
 /** The deprecated `matches` operator, in three of Okta's rule samples. */
 const matches: ConformanceRow[][] = [
   row('user.department matches "California-[a-zA-Z]+-Sales"', 105, {
-    populated: [R('unsupported-node'), gapToAgreed('no-match', ...PATTERN)],
-    contrasting: [R('unsupported-node'), gapToAgreed('no-match', ...PATTERN)],
-    sparse: [R('unsupported-node'), gapToAgreed('no-match', 'false', 'stop')],
+    populated: [N, A(...PATTERN)],
+    contrasting: [N, A(...PATTERN)],
+    sparse: [N, A('false', 'stop')],
   }),
   row("user.title matches '(?i)engineer'", 106, {
-    populated: [R('unsupported-node'), W('matches-semantics')],
-    contrasting: [R('unsupported-node'), gapToAgreed('match', ...PATTERN)],
-    sparse: [R('unsupported-node'), gapToAgreed('no-match', 'false', 'stop')],
+    populated: [R('regex-match-mode'), W('matches-semantics')],
+    contrasting: [M, A(...PATTERN)],
+    sparse: [N, A('false', 'stop')],
   }),
   row('user.title MATCHES ".*VP.*"', 107, { populated: [R('unsupported-node'), W('spel-syntax')] }),
+  // SpEL's relational level takes one operator, so its parser rejects the chain.
+  row('user.department matches "S.*" == true', undefined, {
+    populated: [R('chained-comparison'), W('spel-syntax')],
+  }),
+  row('(user.department matches "S.*") == true', undefined, {
+    populated: [M, A(...PATTERN)],
+    contrasting: [N, A(...PATTERN)],
+  }),
   row('user.department matches "Sales"', undefined, {
-    populated: [R('unsupported-node'), gapToAgreed('match', ...PATTERN)],
-    contrasting: [R('unsupported-node'), gapToAgreed('no-match', ...PATTERN)],
-    sparse: [R('unsupported-node'), gapToAgreed('no-match', 'false', 'stop')],
+    populated: [M, A(...PATTERN)],
+    contrasting: [N, A(...PATTERN)],
+    sparse: [N, A('false', 'stop')],
   }),
   row('user.department == "Sales" AND user.title matches "VP.*"', undefined, {
-    populated: [R('unsupported-node'), gapToAgreed('match', ...PATTERN)],
-    contrasting: [R('unsupported-node'), gapToAgreed('no-match', ...PATTERN)],
-    sparse: [R('unsupported-node'), gapToAgreed('no-match', 'false', 'stop')],
+    populated: [M, A(...PATTERN)],
+    contrasting: [N, A(...PATTERN)],
+    sparse: [N, A('false', 'stop')],
+  }),
+];
+
+/**
+ * A missing value in a slot that is not the function's subject. Apache Commons Lang ignores a
+ * `null` separator, replacement or key; `String.join` may skip a `null` item.
+ */
+const NULL_JOINED = A('null', 'empty-text', 'null-text', 'skips-null', 'stop');
+const nullArgument: ConformanceRow[][] = [
+  row('String.substringBefore(user.email, user.department) == "sparse@example.com"', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.substringAfter(user.email, user.department) == ""', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.replace(user.firstName, "F", user.department) == "F"', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.replaceFirst(user.firstName, "F", user.department) == "F"', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.stringSwitch("abc", "d", user.department, "X", "b", "Y") == "Y"', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.join(",", user.firstName, user.department) == "F"', undefined, {
+    sparse: [R('may-throw'), W('null-in-function')],
+  }),
+  row('String.join(",", user.firstName, user.department) == "x"', undefined, {
+    sparse: [N, NULL_JOINED],
+  }),
+  row('String.replace(user.firstName, "F", user.department) == "x"', undefined, {
+    sparse: [N, A('null', 'empty-text', 'argument-ignored', 'stop')],
   }),
 ];
 
@@ -612,9 +656,9 @@ const groups: ConformanceRow[][] = [
     sparse: [N, D(OKTA.nameRegex)],
   }),
   row('isMemberOfGroupNameRegex("a{1,3}dmin.*")', 146, {
-    populated: [R('regex-unsupported-syntax'), gapToAgreed('match', ...PATTERN)],
-    contrasting: [R('regex-unsupported-syntax'), gapToAgreed('no-match', ...PATTERN)],
-    sparse: [R('regex-unsupported-syntax'), gapToAgreed('no-match', ...PATTERN)],
+    populated: [M, A(...PATTERN)],
+    contrasting: [N, A(...PATTERN)],
+    sparse: [N, A(...PATTERN)],
   }),
   row('isMemberOfGroupNameRegex("admin-.*")', undefined, {
     populated: [M, A(...PATTERN)],
@@ -722,6 +766,7 @@ export const FUNCTION_ROWS: readonly ConformanceRow[] = [
   ...arrays,
   ...csv,
   ...matches,
+  ...nullArgument,
   ...outsideRules,
   ...groups,
   ...account,

@@ -94,6 +94,15 @@ for (const [word, symbol] of WORD_OPERATOR_SYMBOL) {
 }
 
 /**
+ * Okta's deprecated regex operator (`user.title matches "VP.*"`), at SpEL's relational
+ * precedence (jsep's `<`). Only the lower-case spelling Okta's reference shows is an
+ * operator: another (`MATCHES`) stays a whitespace sequence, so no verdict rests on it.
+ */
+export const MATCHES_OPERATOR = 'matches';
+
+jsep.addBinaryOp(MATCHES_OPERATOR, jsep.binary_ops['<']);
+
+/**
  * The word forms of unary negation, every spelling. jsep's own boundary check
  * keeps `user.notes` an attribute rather than a `not` applied to `es`.
  */
@@ -237,6 +246,36 @@ jsep.hooks.add('gobble-token', function gobbleSpannedGroup(env) {
   fieldsOf(inner).outer = [open, this.index];
   env.node = this.gobbleTokenProperty(inner);
 });
+
+/** Nodes the evaluator's parse found inside parentheses; the span plugin records `outer` instead. */
+const parenthesised = new WeakSet<object>();
+
+/**
+ * Parenthesised groups in the evaluator's parse, which carries no spans: SpEL's grammar
+ * rejects `a < b == c` but accepts `(a < b) == c`, and jsep's tree alone cannot tell them
+ * apart. Same rewind on an empty group as {@link gobbleSpannedGroup}.
+ */
+jsep.hooks.add('gobble-token', function markParenthesisedGroup(env) {
+  if (stamping || env.node || this.code !== OPEN_PAREN_CODE) return;
+  const open = this.index;
+  const inner: jsep.Expression | false = this.gobbleGroup();
+  if (!inner) {
+    this.index = open;
+    return;
+  }
+  parenthesised.add(inner);
+  env.node = this.gobbleTokenProperty(inner);
+});
+
+/**
+ * Whether a node was written inside its own parentheses, from either parse.
+ *
+ * @param node - A node from {@link parseOktaExpression} or {@link parseRuleSource}.
+ * @returns `true` for `(a < b)`'s comparison, `false` for an unparenthesised one.
+ */
+export function isParenthesised(node: jsep.Expression): boolean {
+  return parenthesised.has(node) || fieldsOf(node).outer !== undefined;
+}
 
 /**
  * Okta's string literals read a backslash literally. Its EL reference shows

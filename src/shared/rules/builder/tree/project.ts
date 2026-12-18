@@ -44,6 +44,7 @@ import {
 import {
   isBraceList,
   COLLECTION_EXPRESSION,
+  MATCHES_OPERATOR,
   ELVIS_EXPRESSION,
   type ElvisExpression,
   type Span,
@@ -200,6 +201,7 @@ function projectBinary(node: SpannedExpression, ctx: ProjectionContext): TreeNod
   if (ctx.surface.dialect === 'oie' && JAVASCRIPT_ONLY.has(binary.operator)) {
     return islandOf(node, 'not-spel');
   }
+  if (binary.operator === MATCHES_OPERATOR) return islandOf(node, 'matches-operator');
   const operator = COMPARISON_OPERATORS.get(binary.operator);
   if (!operator) return islandOf(node, 'arithmetic');
   const left = binary.left as SpannedExpression;
@@ -268,15 +270,17 @@ function projectElvis(node: SpannedExpression, ctx: ProjectionContext): ElvisNod
 }
 
 /**
- * Whether a whitespace sequence is Okta's deprecated `matches` operator — the
- * bare word `matches` after the first operand (`user.title matches "^Eng"`),
- * which jsep, not knowing the operator, reads as a sequence of three.
+ * Whether a whitespace sequence spells Okta's deprecated `matches` operator in a
+ * case the parser does not read as one (`user.title MATCHES "^Eng"`), which jsep
+ * reads as a sequence of three.
  */
 function usesMatchesOperator(node: SpannedExpression): boolean {
   const body = (node as jsep.Expression as jsep.Compound).body;
   return body.some(
     (part, i) =>
-      i > 0 && part.type === 'Identifier' && (part as jsep.Identifier).name === 'matches',
+      i > 0 &&
+      part.type === 'Identifier' &&
+      (part as jsep.Identifier).name.toLowerCase() === MATCHES_OPERATOR,
   );
 }
 

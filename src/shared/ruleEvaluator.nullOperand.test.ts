@@ -58,9 +58,9 @@ describe('a String function over a missing value (A2)', () => {
     ],
     ['a ternary whose branches agree', 'String.len(user.countryCode) > 3 ? true : true', MAY_THROW],
     [
-      'the transform alone keeps its own reason',
+      'the transform alone: null, empty text and a stop all miss',
       'String.toLowerCase(user.countryCode) == "us"',
-      { outcome: 'unevaluable', reasonCode: 'operand-type' },
+      { outcome: 'no-match' },
     ],
   ] as const)('%s', (_name, expression, expected) => {
     expect(evaluate(expression)).toEqual(expected);

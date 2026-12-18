@@ -62,6 +62,14 @@ export type Reading =
   | 'clamped-range'
   /** A not-found separator answers a value, as Apache Commons Lang's substring helpers do. */
   | 'value-when-not-found'
+  /** A `null` separator, search, replacement or key is ignored, as Apache Commons Lang does. */
+  | 'argument-ignored'
+  /** `String.join` skips a `null` item. */
+  | 'skips-null'
+  /** A `null` joined to text renders as the text `null`, as Java's `String.valueOf` does. */
+  | 'null-text'
+  /** An attribute's text in an `Arrays` slot is converted, as text written in the call is. */
+  | 'csv-converted'
   /** `AND` binds tighter than `OR`, and `?:` looser than `==`, as in SpEL. */
   | 'spel-precedence'
   /** Operators apply left to right with equal precedence. */
@@ -203,22 +211,6 @@ export function agreed(...readings: Reading[]): ConformanceBasis {
 
 export function withheld(question: OpenQuestion): ConformanceBasis {
   return { kind: 'withheld', question };
-}
-
-/** A refusal Okta's reference answers. */
-export function gapToDocumented(
-  should: 'match' | 'no-match',
-  citation: OktaCitation,
-): ConformanceBasis {
-  return { kind: 'gap', should, toward: { kind: 'documented', cite: citation } };
-}
-
-/** A refusal every reading answers the same way. */
-export function gapToAgreed(
-  should: 'match' | 'no-match',
-  ...readings: Reading[]
-): ConformanceBasis {
-  return { kind: 'gap', should, toward: { kind: 'agreed', readings } };
 }
 
 export function suspect(
