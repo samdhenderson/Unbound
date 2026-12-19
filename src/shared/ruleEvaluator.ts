@@ -127,6 +127,8 @@ export type RuleExprValue = ExprValue;
  * - `null-ordering`: an ordering with a missing side whose readings disagree: `null` ordered
  *   lowest, read as `0` or `""`, or (for `missing > x`) a stop (ADR 0039, tests 5 and 37).
  *   `null` against `null`, a boolean or a list withholds too.
+ * - `separator-not-found`: `substringBefore` without its separator, which a live org showed
+ *   is not the whole text (ADR 0039, test 41 A): empty text, `null` and a stop disagree.
  * - `concat-null`: `+` joining a missing value. A live org showed only that it is not read
  *   as empty text (test 35): `null` flows on, `"null"` is joined, the missing value reads as
  *   `0` beside a number, or the rule stops.
@@ -193,8 +195,8 @@ export type RuleExprValue = ExprValue;
  *   ternary or function that gives text), or a string, number or list used as a ternary
  *   test or reached as a truth value where {@link conditionNotBoolean} cannot see its type.
  * - `index-out-of-range`: an index (`x[n]`, `Arrays.get(x, n)`) is negative, where Okta
- *   documents no answer, or `Arrays.get` past the end, which a live org showed only does not
- *   stop and is not the text compared (ADR 0039, test 38): read as `null` or `""`, never
+ *   documents no answer, or `Arrays.get` past the end or on a missing list, which a live org
+ *   showed only does not stop and is not the text compared (ADR 0039, test 38): read as `null` or `""`, never
  *   ordered or tested against `null`.
  * - `index-not-integer`: an index that is not a whole number (`x[1.5]`).
  * - `walk-failed`: the walk threw (a pathologically nested expression can
@@ -212,6 +214,7 @@ export type RuleUnevaluableReason =
   | 'regex-match-mode'
   | 'group-name-case'
   | 'null-ordering'
+  | 'separator-not-found'
   | 'concat-null'
   | 'csv-list'
   | 'replace-target'
@@ -633,8 +636,9 @@ function isDeclined(result: EvalResult | Declined): result is Declined {
  *
  * Okta documents both forms (`{1, 2, 3}[0]`, `user.arrayProperty[0]`,
  * `Arrays.get({0, 1, 2}, 0)`) only for an index inside the list, counting from
- * 0. Into a `null`, both stop (ADR 0039). Past the end, `Arrays.get` was seen not to
- * stop and not to equal the text compared (test 38), which `null` and `""` stand for; an
+ * 0. Into a `null`, `x[n]` stops (ADR 0039, test 34 B). Past the end or into a `null`,
+ * `Arrays.get` was seen not to stop and not to equal the text compared (test 38), which
+ * `null` and `""` stand for; an
  * ordering of it withholds (see `evaluateBinary`). `x[n]` past the end reads as `null` or a
  * stop. A
  * negative or fractional index declines. Indexing a string is undocumented (SpEL would
@@ -648,17 +652,29 @@ function indexInto(
 ): EvalResult | Declined {
   if (!Number.isInteger(position)) return { declined: 'index-not-integer' };
   if (position < 0) return { declined: 'index-out-of-range' };
-  if (target === null) return STOPPED;
+  // An index into a missing list stops (test 34 B); `Arrays.get` on one does not (38 B).
+  if (target === null) return form === 'index' ? STOPPED : MISSING_ITEM;
   if (!Array.isArray(target)) return { declined: 'operand-type' };
   if (position >= target.length) {
     if (form === 'index') {
       markMayThrow(options);
       return null;
     }
-    return { kind: 'readings', values: [null, ''], reason: 'index-out-of-range' };
+    return MISSING_ITEM;
   }
   return target[position];
 }
+
+/**
+ * What `Arrays.get` gives for an item that is not there, past the end (test 38 A) or of a
+ * missing list (38 B): no stop, and not `"a"`. Read as `null` or empty text; an ordering
+ * of it withholds (`index-out-of-range`).
+ */
+const MISSING_ITEM: Readings = {
+  kind: 'readings',
+  values: [null, ''],
+  reason: 'index-out-of-range',
+};
 
 /** Whether `argCount` satisfies a {@link SupportedFunction}'s `arity`. */
 function arityMatches(fn: SupportedFunction, argCount: number): boolean {
@@ -876,18 +892,28 @@ function evaluateSubstring(args: readonly ExprValue[], options: EvaluationWalkOp
 }
 
 /**
- * `String.substringAfter` / `String.substringBefore`. A separator not found answers empty
- * text after and the whole text before, as a live org showed (ADR 0039, tests 40 and 41).
+ * `String.substringAfter`. A separator not found answers empty text, as a live org showed
+ * (ADR 0039, test 40 A).
  */
 function substringAfter(source: string, separator: string): EvalResult {
   const at = source.indexOf(separator);
   return at === -1 ? '' : source.slice(at + separator.length);
 }
 
-/** See {@link substringAfter}: the other side of the split. */
-function substringBefore(source: string, separator: string): EvalResult {
+/**
+ * `String.substringBefore`. A separator not found is not the whole text (ADR 0039, test
+ * 41 A): it reads as empty text, `null` or a stop, and withholds where those part
+ * (`separator-not-found`).
+ */
+function substringBefore(
+  source: string,
+  separator: string,
+  options: EvaluationWalkOptions,
+): EvalResult {
   const at = source.indexOf(separator);
-  return at === -1 ? source : source.slice(0, at);
+  if (at !== -1) return source.slice(0, at);
+  markMayThrow(options, 'separator-not-found');
+  return oneOf(['', null], 'separator-not-found', options);
 }
 
 /**
@@ -961,7 +987,7 @@ export const SUPPORTED_FUNCTIONS: ReadonlyMap<string, SupportedFunction> = new M
   ],
   [
     'String.substringBefore',
-    { arity: 2, evaluate: (a) => withTwoStrings(a, (s, sep) => substringBefore(s, sep)) },
+    { arity: 2, evaluate: (a, o) => withTwoStrings(a, (s, sep) => substringBefore(s, sep, o)) },
   ],
   ['Arrays.contains', { arity: 2, evaluate: (a, o) => evaluateArraysContains(a, o) }],
   // Okta documents `Arrays.size(NULL)` as 0 and `Arrays.isEmpty(NULL)` as true.
@@ -2261,7 +2287,8 @@ function answerCall(
 /**
  * A function's answer for a missing subject as seen in a live org (ADR 0039):
  * `String.len` gives `0` (tests 2, 3); `String.stringContains` does not stop and is not
- * `true` for a needle empty text does not hold (test 4); `Arrays.get` stops (test 38);
+ * `true` for a needle empty text does not hold (test 4); `Arrays.get` does not stop and is
+ * not `"a"` (test 38 B);
  * `String.substringAfter` is not empty text, or the rule stops (test 40). Undefined
  * where no observation covers the call.
  */
@@ -2282,7 +2309,7 @@ function observedNullAnswer(
         : undefined;
     }
     case 'Arrays.get':
-      return STOPPED;
+      return MISSING_ITEM;
     case 'String.substringAfter':
       markMayThrow(options);
       return null;

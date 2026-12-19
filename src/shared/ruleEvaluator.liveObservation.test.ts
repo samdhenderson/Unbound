@@ -117,10 +117,10 @@ const OBSERVED: readonly (readonly [string, string, Seen, Seen])[] = [
   ['35', 'user.countryCode + "x" == "x"', 'N', 'N'],
   ['36', 'user.employeeNumber > 100', 'N', 'N'],
   ['37', 'user.department > "M"', 'M', 'N'],
-  ['38', 'Arrays.get(user.favoriteColors, 9) == "a" OR user.firstName == "Ada"', 'M', 'N'],
+  ['38', 'Arrays.get(user.favoriteColors, 9) == "a" OR user.firstName == "Ada"', 'M', 'M'],
   ['39', 'String.substring(user.department, 0, 99) == "Sales"', 'M', 'N'],
   ['40', 'String.substringAfter(user.department, "#") == ""', 'M', 'N'],
-  ['41', 'String.substringBefore(user.department, "#") == "Sales"', 'M', 'N'],
+  ['41', 'String.substringBefore(user.department, "#") == "Sales"', 'N', 'N'],
   ['42', 'String.replace(user.primaryPhone, ".", "") == "5551234567"', 'M', 'N'],
   ['43', 'user.getInternalProperty("created") != null', 'R', 'R'],
   ['44', 'user.customThing != "x"', 'R', 'R'],
@@ -294,6 +294,54 @@ describe('what the 54 results leave open', () => {
     expect(answer(expression, adaFull)).toEqual({
       outcome: 'unevaluable',
       reasonCode: 'csv-list',
+    });
+  });
+});
+
+/** What the corrected cells 38 B and 41 A leave open (ADR 0039, §3). */
+describe('Arrays.get on a missing list, and substringBefore without its separator', () => {
+  it('reads Arrays.get on a missing list as no stop, and not "a"', () => {
+    expect(answer('Arrays.get(user.favoriteColors, 9) != "a"', adaBlank)).toEqual({
+      outcome: 'match',
+    });
+    expect(answer('Arrays.get(user.favoriteColors, 0) == "a" OR true', adaBlank)).toEqual({
+      outcome: 'match',
+    });
+  });
+
+  it.each([
+    'Arrays.get(user.favoriteColors, 9) == null',
+    'Arrays.get(user.favoriteColors, 0) > "a"',
+    'Arrays.get(user.favoriteColors, 0) < "b"',
+  ])('withholds what Arrays.get on a missing list is: %s', (expression) => {
+    expect(answer(expression, adaBlank)).toEqual({
+      outcome: 'unevaluable',
+      reasonCode: 'index-out-of-range',
+    });
+  });
+
+  it('keeps the index form stopping on a missing list (test 34 B)', () => {
+    expect(answer('user.favoriteColors[0] == "a" OR true', adaBlank)).toEqual({
+      outcome: 'no-match',
+    });
+  });
+
+  it.each([
+    'String.substringBefore(user.department, "#") == ""',
+    'String.substringBefore(user.department, "#") == null',
+    'String.len(String.substringBefore(user.department, "#")) == 0',
+    'String.substringBefore(user.department, "#") != "x"',
+    'not (String.substringBefore(user.department, "#") == "Sales")',
+  ])('withholds substringBefore without its separator: %s', (expression) => {
+    expect(answer(expression, adaFull)).toMatchObject({ outcome: 'unevaluable' });
+  });
+
+  it('keeps the separator-found case and substringAfter (test 40 A) answering', () => {
+    expect(answer('String.substringBefore(user.department, "l") == "Sa"', adaFull)).toEqual({
+      outcome: 'match',
+    });
+    expect(answer('String.substringAfter(user.department, "#") == ""', adaFull)).toEqual({
+      outcome: 'match',
     });
   });
 });

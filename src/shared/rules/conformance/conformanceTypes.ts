@@ -108,6 +108,8 @@ export const OPEN_QUESTIONS = {
   'spel-syntax': 'Whether Okta accepts SpEL syntax its reference does not show.',
   'index-out-of-range': 'What an index past the end of a list answers.',
   'null-ordering': 'How a missing value orders beyond what ADR 0039 saw.',
+  'separator-not-found':
+    'What `String.substringBefore` returns when its separator is absent: not the whole text (ADR 0039, test 41 A).',
 } as const;
 
 /** A key of {@link OPEN_QUESTIONS}. */

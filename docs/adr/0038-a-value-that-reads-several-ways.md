@@ -4,7 +4,8 @@ Status: Accepted, 2026-12-19
 
 Narrowed by [0039](0039-group-rules-observed-in-a-live-org.md): a live org settled many readings
 (§3 there). Where one reading is left the walk carries it; where several are left (ordering a
-missing value, `missing + text`, `Arrays.get` past the end) it carries those and still answers
+missing value, `missing + text`, `Arrays.get` past the end or on a missing list, a not-found
+`substringBefore`) it carries those and still answers
 only where they agree. CSV items in `Arrays.contains` are trimmed text, not numbers.
 
 ## Context

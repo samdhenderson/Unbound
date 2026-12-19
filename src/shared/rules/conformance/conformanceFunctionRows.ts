@@ -135,9 +135,12 @@ const strings: ConformanceRow[][] = [
     sparse: [N, LIKE],
   }),
   row('String.substringBefore(user.department, "@") == "Sales"', 88, {
-    populated: [M, LIKE],
+    populated: [N, LIKE],
     contrasting: [N, LIKE],
     sparse: [N, LIKE],
+  }),
+  row('String.substringBefore(user.department, "#") == ""', undefined, {
+    populated: [R('separator-not-found'), W('separator-not-found')],
   }),
   row('String.substringAfter(user.department, "#") == "x" OR true', undefined, {
     populated: [M, LIKE],
@@ -396,9 +399,13 @@ const arrays: ConformanceRow[][] = [
     populated: [R('may-throw'), W('index-out-of-range')],
     sparse: [N, LIKE],
   }),
+  row('Arrays.get(user.favoriteColors, 9) == null', undefined, {
+    populated: [R('index-out-of-range'), W('index-out-of-range')],
+    sparse: [R('index-out-of-range'), W('null-in-function')],
+  }),
   row('Arrays.get(user.favoriteColors, 9) == "a" OR true', undefined, {
     populated: [M, LIKE],
-    sparse: [N, LIKE],
+    sparse: [M, LIKE],
   }),
   row('Arrays.toCsvString(user.favoriteColors) == "blue,red"', 126, {
     populated: [M, D(OKTA.toCsvString)],

@@ -204,13 +204,14 @@ settled one, it carries that one ([ADR-0039](./adr/0039-group-rules-observed-in-
 A stop is that user's `no-match`: it ends a connective it is the right side of, and a left side
 that decides skips it. A rule whose every reading ends `false`, `null` or a stop is `no-match`.
 
-- **Missing values.** Observed: a missing truth operand, `!` over it, an index into it and
-  `Arrays.get` on it stop; `String.len` of it is `0`; `stringContains` on it is `false`.
+- **Missing values.** Observed: a missing truth operand, `!` over it and an index into it
+  stop; `String.len` of it is `0`; `stringContains` on it is `false`.
   Ordering it reads as lowest, as `0` or `""`, or (left of `>`) a stop, answering where those
   agree (`user.x < 3` matches) and else withholding (`null-ordering`). With `+` it reads as
   `null`, the text `"null"` or a stop (`concat-null`). Any other function over `null` reads as
   `null`, as the function over empty text, or as a stop; a predicate also as `false`.
-  `Arrays.get` past a list is `null` or `""`; an index past it is `null` or a stop.
+  `Arrays.get` past a list or on a missing one is `null` or `""`; an index past it is `null`
+  or a stop.
 - **CSV text.** Okta documents that "You can use comma-separated values (CSV) as an input
   parameter for all `Arrays*` functions." Text in an `Arrays` list slot is split at its commas,
   each item trimmed and kept as text, as a live org showed
@@ -238,7 +239,7 @@ that decides skips it. A rule whose every reading ends `false`, `null` or a stop
 - **Case.** `==`, `stringContains` and `Arrays.contains` compare with case;
   `isMemberOfGroupName` ignores ASCII case, and withholds where accents, spaces or other case
   differ. The other name functions answer only where case does not change the answer
-  (`group-name-case`). Unlike types with `==` are no-match; `!=` over them withholds.
+  (`group-name-case`). Unlike types: `==` misses, `!=` withholds.
 - **Precedence.** A live org read `AND` tighter than `OR` (test 31), as SpEL does; the
   `mixed-connectives` note's fix writes those parentheses.
 - **Order.** SpEL reads `&&` and `||` left to right and stops at the first answer, so a part
@@ -250,8 +251,8 @@ that decides skips it. A rule whose every reading ends `false`, `null` or a stop
   ternary's value, or stops from a wrong-typed value that is set.
 - **`String.replaceFirst`** answers where the target holds no regex metacharacter and the
   replacement no `$` or `\` (else `replace-target`); `String.replace` is literal. `substring`
-  past the end clamps; a not-found separator gives `substringAfter` empty text and
-  `substringBefore` the whole text.
+  past the end clamps; an absent separator gives `substringAfter` empty text, and
+  `substringBefore` not the whole text.
 - **Deprecated aliases.** `toUpperCase`, `toLowerCase`, `substringBefore`, `substringAfter` and
   `substring`, which Okta lists as deprecated, read as their `String.*` function
   (`DEPRECATED_FUNCTION_ALIASES`), in the evaluator and in Visual, which keeps the text.

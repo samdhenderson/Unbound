@@ -94,7 +94,7 @@ describe('conformance corpus: invariants', () => {
       documented: 316,
       observed: 197,
       agreed: 46,
-      withheld: 71,
+      withheld: 74,
       gap: 0,
       suspect: 22,
     });

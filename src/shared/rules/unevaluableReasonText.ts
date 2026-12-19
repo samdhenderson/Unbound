@@ -32,6 +32,8 @@ export const UNEVALUABLE_REASON_TEXT: Record<RuleUnevaluableReason, string> = {
     'Compares a group name where letter case, accents or spaces change the answer. Okta was seen ignoring ASCII letter case in isMemberOfGroupName, and nothing more.',
   'null-ordering':
     'Orders a missing value. Okta was seen ordering one below a number, which does not settle this comparison.',
+  'separator-not-found':
+    'Calls String.substringBefore with a separator the text does not hold. Okta was seen not answering the whole text, which does not settle this comparison.',
   'concat-null':
     'Joins a missing value with +. Okta was seen not reading it as empty text, which does not settle this comparison.',
   'chained-comparison': 'Chains comparisons without parentheses (a < b == c), which SpEL rejects.',
@@ -66,7 +68,8 @@ export const UNEVALUABLE_REASON_TEXT: Record<RuleUnevaluableReason, string> = {
   'may-throw':
     'Reaches a part whose result Okta does not document: a missing value, text where a number is needed, or a missing list position.',
   'not-a-boolean': 'Uses text, a number or a list where true or false is needed.',
-  'index-out-of-range': 'Reads a list item at a negative position, which Okta does not document.',
+  'index-out-of-range':
+    'Reads a list item that is not there: at a negative position, past the end, or of a missing list. Okta does not document its value.',
   'index-not-integer': 'Reads a list item at a position that is not a whole number.',
   'walk-failed': 'The condition was too deeply nested to analyze.',
 };

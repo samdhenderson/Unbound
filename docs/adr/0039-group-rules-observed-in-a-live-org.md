@@ -1,6 +1,7 @@
 # 0039: What a live org did with 54 group rules, and what the evaluator now answers from it
 
-Status: Accepted, 2026-12-19
+Status: Accepted, 2026-12-19. Corrected the same day: tests 38 B and 41 A were first
+transcribed wrongly (38 B as N, 41 A as M); the table and §3 hold the owner's results.
 
 ## Context
 
@@ -75,10 +76,10 @@ at save (`E0000001`, "Api validation failed: validateRule").
 | 35  | `user.countryCode + "x" == "x"`                                                              | N   | N   |
 | 36  | `user.employeeNumber > 100`                                                                  | N   | N   |
 | 37  | `user.department > "M"`                                                                      | M   | N   |
-| 38  | `Arrays.get(user.favoriteColors, 9) == "a" OR user.firstName == "Ada"`                       | M   | N   |
+| 38  | `Arrays.get(user.favoriteColors, 9) == "a" OR user.firstName == "Ada"`                       | M   | M   |
 | 39  | `String.substring(user.department, 0, 99) == "Sales"`                                        | M   | N   |
 | 40  | `String.substringAfter(user.department, "#") == ""`                                          | M   | N   |
-| 41  | `String.substringBefore(user.department, "#") == "Sales"`                                    | M   | N   |
+| 41  | `String.substringBefore(user.department, "#") == "Sales"`                                    | N   | N   |
 | 42  | `String.replace(user.primaryPhone, ".", "") == "5551234567"`                                 | M   | N   |
 | 43  | `user.getInternalProperty("created") != null`                                                | R   | R   |
 | 44  | `user.customThing != "x"` (not in the schema)                                                | R   | R   |
@@ -104,7 +105,8 @@ connective it is the right side of, and is skipped when the left side decides. A
 _may_ stop on keeps 0037's mark.
 
 What stops, as seen: a missing value as a truth operand (6 B); `!` over a missing value (7 B) or
-over text (7 A, 14 A); an index into a missing list (34 B); `Arrays.get` on a missing list (38 B).
+over text (7 A, 14 A); an index into a missing list (34 B). `Arrays.get` on a missing list does
+not stop (38 B): the index form and the function part here, and the evaluator keeps them apart.
 
 An N cell says "false, or the rule stopped". A verdict below stands only where every reading
 still consistent with the table gives it; elsewhere the walk keeps the readings that remain.
@@ -120,11 +122,15 @@ still consistent with the table gives it; elsewhere the walk keeps the readings 
   (so `missing < 3` matches and `missing > 5` does not) and withholds otherwise
   (`null-ordering`): `missing > -1`, `missing >= 0`, `missing < -1`, two missing sides, and a
   missing boolean.
-- `Arrays.get` past the end does not stop and is not `"a"` (38 A). It reads as `null` or `""`,
+- `Arrays.get` past the end (38 A) or on a missing list (38 B) does not stop and is not `"a"`.
+  It reads as `null` or `""`,
   so `!= "a"` matches while `== null` and any ordering of it withhold (`index-out-of-range`).
   An index past the end (`x[9]`) was not tested and keeps its mark.
 - `String.substring` past the end clamps (39); `substringAfter` with an absent separator gives
-  empty text (40 A) and `substringBefore` the whole text (41 A).
+  empty text (40 A). `substringBefore` with an absent separator is not the whole text (41 A):
+  empty text, `null` and a stop remain, so `== "Sales"` is no-match and `== ""`, `== null`,
+  `!=` and `not` withhold (`separator-not-found`). Neither result is carried to the other
+  function.
 - `missing + "x"` is not `"x"` (35 B). That rules out only a missing value read as empty text:
   `null` flowing on, the text `"nullx"`, and a stop all remain, so the walk carries those three
   and withholds where they part (`concat-null`), as in `missing + "x" == null` or
@@ -181,11 +187,14 @@ generalisations, not tested shapes:
 - A missing value joined with `+` to text on either side carries the three readings of §3.
 - A missing list given to `Arrays.contains` does not match whatever the needle.
 - A missing list indexed past the end stops as an index into it does (34 B).
+- `Arrays.get` on a missing list reads the same at any position as at 9 (38 B), and as `null`
+  or `""` like a position past the end.
 - `getGroups` with one exact-name criterion matches only that name, not one it begins.
 
 **6. What stays open.** Whether `isMemberOfGroupNameRegex` needs a full match and what a leading
 `/` means (19 and 20 are inconclusive). The value of `missing + text` and `missing + number`.
-How a missing value orders beyond the agreement in §3. What `Arrays.get` past the end returns.
+How a missing value orders beyond the agreement in §3. What `Arrays.get` past the end or on a missing list returns.
+What `substringBefore` returns for an absent separator.
 What the substring functions return for a missing subject (40 B and 41 B rule out only the
 literals tested). Whether `isMemberOfGroupName` folds accents, spaces or non-ASCII case. Whether
 the other group-name functions ignore case. Whether unlike types are unequal or stop. How CSV
