@@ -116,6 +116,14 @@ export const CANDIDATE_WITHHELD_TEXT: Record<CandidateWithheldReason, string> = 
     'it names groups by name, and whether Okta group search returns app and built-in groups as well as Okta groups has not been verified.',
   'group-search-scope-partial':
     'it names groups by name, and Okta group search leaves out some kinds of group, so it cannot find every match.',
+  'group-search-case-unverified':
+    'it names groups by name, which isMemberOfGroupName matches across ASCII letter case, and whether Okta group search returns every case variant of a name has not been verified.',
+  'group-search-case-exact':
+    'it names groups by name, which isMemberOfGroupName matches across ASCII letter case, and Okta group search matches case exactly, so it cannot find every match.',
+  'null-orders-lowest':
+    'it tests for a value below a number, which a user without the attribute meets, and no search returns users without it.',
+  'null-as-zero':
+    'it tests for a value above a negative number or at least zero, which a user without the attribute meets if Okta reads the missing value as 0, and no search returns users without it.',
   'group-name-regex': 'it matches group names with a pattern, which no group search can find.',
   'group-argument': 'a group function is not called with literal group ids or names.',
   'unknown-attribute': 'it reads an attribute the org’s profile schema does not define.',

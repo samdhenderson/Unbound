@@ -1,8 +1,7 @@
 /**
  * @module shared/rules/builder/lint/readings
  * @description Lints about text the evaluator reads one way where Okta documents none: an
- * unparenthesised mix of AND and OR, comparisons chained without parentheses, and a `matches`
- * pattern whose answer depends on full match against find.
+ * unparenthesised mix of AND and OR, and comparisons chained without parentheses.
  *
  * @see docs/rule-builder.md
  */
@@ -108,68 +107,6 @@ export function lintChainedComparison(doc: RuleDoc): Finding[] {
         ? { ...finding, fix: { code: 'parenthesise-comparison', patches: wrap(inner) } }
         : finding,
     );
-  });
-  return findings;
-}
-
-/** A leading `(?i)`, which neither ties a pattern to the start nor frees it. */
-const CASE_FLAG = '(?i)';
-
-/** Whether the character at `index` is escaped by an odd run of backslashes before it. */
-function escaped(text: string, index: number): boolean {
-  let run = 0;
-  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) run++;
-  return run % 2 === 1;
-}
-
-/** Whether a pattern has a `|` outside every group and character class. */
-function topLevelAlternation(pattern: string): boolean {
-  let depth = 0;
-  let inClass = false;
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i];
-    if (escaped(pattern, i)) continue;
-    if (inClass) inClass = char !== ']';
-    else if (char === '[') inClass = true;
-    else if (char === '(') depth++;
-    else if (char === ')') depth = Math.max(0, depth - 1);
-    else if (char === '|' && depth === 0) return true;
-  }
-  return false;
-}
-
-/**
- * Whether full match and find give the same answer for every text: the pattern opens with
- * `^` or `.*` and closes with an unescaped `$` or `.*`, and no top-level `|` splits it into
- * alternatives the anchors do not all cover.
- */
-function sameUnderBothModes(pattern: string): boolean {
-  const body = pattern.startsWith(CASE_FLAG) ? pattern.slice(CASE_FLAG.length) : pattern;
-  if (topLevelAlternation(body)) return false;
-  const opens = body.startsWith('^') || body.startsWith('.*');
-  const end = body.length;
-  const closes =
-    (body.endsWith('$') && !escaped(body, end - 1)) ||
-    (body.endsWith('.*') && !escaped(body, end - 2));
-  return opens && closes;
-}
-
-/**
- * `matches-mode`: a `matches` clause whose literal pattern answers differently as a full
- * match and as a find. Okta documents neither, so the evaluator withholds where they part.
- *
- * @param doc - The document.
- * @returns One note per such clause.
- */
-export function lintMatchesMode(doc: RuleDoc): Finding[] {
-  if (!doc.parse.ok) return [];
-  const findings: Finding[] = [];
-  walkNodes(doc.parse.ast, (node) => {
-    const binary = asBinaryExpression(node);
-    if (!binary || binary.operator !== MATCHES_OPERATOR) return;
-    const pattern = asLiteral(binary.right)?.value;
-    if (typeof pattern !== 'string' || sameUnderBothModes(pattern)) return;
-    findings.push({ code: 'matches-mode', severity: 'info', span: node.span });
   });
   return findings;
 }

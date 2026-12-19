@@ -4,13 +4,13 @@
  * condition reads. See docs/rule-expression.md, "Conformance corpus".
  */
 import {
-  CASE,
+  LIVE_GENERALISED,
+  LIVE_OBSERVED,
   MISSING_ORDERED,
   MISSING_TRUTH,
   NEGATED_NULL_OBSERVED,
   OKTA,
   SPEL_ONLY,
-  TYPES,
   UNLISTED,
 } from './conformanceCitations';
 import {
@@ -27,6 +27,10 @@ import {
 } from './conformanceTypes';
 
 const NEGATED_NULL = observed(NEGATED_NULL_OBSERVED);
+/** A shape the live check ran (ADR 0039). */
+const SEEN = observed(LIVE_OBSERVED);
+/** A shape that check generalises to (ADR 0039). */
+const LIKE = observed(LIVE_GENERALISED);
 /** Null-safe equality: Okta's null and blank checks compare a missing value without stopping. */
 const NULL_EQ = D(OKTA.nullBlankSample);
 const SPEL_SYNTAX = S('spel-syntax', 'low', ...SPEL_ONLY);
@@ -45,8 +49,8 @@ const comparisons: ConformanceRow[][] = [
     deprovisioned: [M, D(OKTA.helpCity)],
   }),
   row('user.department == "sales"', 7, {
-    populated: [N, S('case-sensitivity', 'medium', ...CASE)],
-    contrasting: [N, A(...CASE)],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
     sparse: [N, NULL_EQ],
   }),
   row('user.department != "Sales"', 8, {
@@ -87,18 +91,18 @@ const comparisons: ConformanceRow[][] = [
   row('user.salary >= 1000000', 15, {
     populated: [M, D(OKTA.salaryGte)],
     contrasting: [N, D(OKTA.salaryGte)],
-    sparse: [N, A(...MISSING_ORDERED)],
+    sparse: [N, LIKE],
   }),
   row('user.salary > 1000000', 16, {
     populated: [M, D(OKTA.helpSalary)],
     contrasting: [N, D(OKTA.helpSalary)],
-    sparse: [N, A(...MISSING_ORDERED)],
+    sparse: [N, LIKE],
   }),
-  // SpEL orders null below every value, so `null < 3` is true there and a stop is not.
+  // Test 5 B: a missing value met `< 3`.
   row('user.level < 3', 17, {
     populated: [N, D(OKTA.relational)],
     contrasting: [M, D(OKTA.relational)],
-    sparse: [R('null-ordering'), W('null-ordering')],
+    sparse: [M, SEEN],
   }),
   row('user.level == 5', 18, {
     populated: [M, D(OKTA.ternary)],
@@ -111,34 +115,34 @@ const comparisons: ConformanceRow[][] = [
     sparse: [N, NULL_EQ],
   }),
   row('user.employeeNumber == 4521', 20, {
-    populated: [N, S('mixed-type-comparison', 'medium', ...TYPES)],
-    contrasting: [N, A(...TYPES)],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
     sparse: [N, NULL_EQ],
   }),
   row('user.level == "5"', 21, {
-    populated: [N, S('mixed-type-comparison', 'medium', ...TYPES)],
-    contrasting: [N, A(...TYPES)],
+    populated: [N, LIKE],
+    contrasting: [N, LIKE],
     sparse: [N, NULL_EQ],
   }),
   row('user.employeeNumber > 100', 22, {
-    populated: [R('operand-type'), W('mixed-type-comparison')],
-    contrasting: [R('operand-type'), W('mixed-type-comparison')],
-    sparse: [N, A(...MISSING_ORDERED)],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, LIKE],
   }),
   row('user.department > "M"', 23, {
-    populated: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
-    contrasting: [N, A('lexicographic', 'stop')],
-    sparse: [N, A(...MISSING_ORDERED)],
+    populated: [M, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('user.costCenter > ""', 24, {
-    populated: [N, A('lexicographic', 'stop')],
-    contrasting: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
-    sparse: [N, A(...MISSING_ORDERED)],
+    populated: [N, LIKE],
+    contrasting: [M, LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.costCenter > " "', undefined, {
-    populated: [N, A('lexicographic', 'stop')],
-    contrasting: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
-    sparse: [N, A(...MISSING_ORDERED)],
+    populated: [N, LIKE],
+    contrasting: [M, LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.firstName == user.lastName', 34, {
     populated: [N, D(OKTA.helpEquality)],
@@ -151,7 +155,7 @@ const booleans: ConformanceRow[][] = [
   row('user.hasBadge', 25, {
     populated: [M, D(OKTA.hasBadge)],
     contrasting: [N, D(OKTA.hasBadge)],
-    sparse: [N, A(...MISSING_TRUTH)],
+    sparse: [N, LIKE],
   }),
   row('user.isContractor == true', 26, {
     populated: [N, D(OKTA.booleanConstant)],
@@ -159,8 +163,8 @@ const booleans: ConformanceRow[][] = [
     sparse: [N, NULL_EQ],
   }),
   row('user.isContractor == "true"', 27, {
-    populated: [N, A(...TYPES)],
-    contrasting: [N, S('mixed-type-comparison', 'medium', ...TYPES)],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
     sparse: [N, NULL_EQ],
   }),
   row('!user.isContractor', 28, {
@@ -174,18 +178,18 @@ const booleans: ConformanceRow[][] = [
     sparse: [N, NEGATED_NULL],
   }),
   row('not user.isContractor', 30, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('NOT user.isContractor', 31, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('!user.department', 32, {
-    populated: [R('negation-operand-type'), W('non-boolean-truth')],
-    contrasting: [R('negation-operand-type'), W('non-boolean-truth')],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
     sparse: [N, NEGATED_NULL],
   }),
   row('!(user.department == "Sales")', 33, {
@@ -194,87 +198,89 @@ const booleans: ConformanceRow[][] = [
     sparse: [M, D(OKTA.notOperator)],
   }),
   row('!user.countryCode', undefined, {
-    populated: [R('negation-operand-type'), W('non-boolean-truth')],
+    populated: [N, SEEN],
     sparse: [N, NEGATED_NULL],
   }),
   row('!user.countryCode AND true', undefined, {
-    populated: [R('negation-operand-type'), W('non-boolean-truth')],
-    sparse: [N, A(...MISSING_TRUTH)],
+    populated: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('!user.countryCode OR true', undefined, {
-    populated: [R('may-throw'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('null-negation')],
+    populated: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('!(!user.countryCode)', undefined, {
-    populated: [R('negation-operand-type'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('null-negation')],
+    populated: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('!user.countryCode ? false : true', undefined, {
-    populated: [R('negation-operand-type'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('null-negation')],
+    populated: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('true OR !user.countryCode', undefined, {
-    populated: [M, S('short-circuit', 'low', 'short-circuit', 'eager')],
-    sparse: [M, S('short-circuit', 'low', 'short-circuit', 'eager')],
+    populated: [M, LIKE],
+    sparse: [M, LIKE],
   }),
   row('user.isContractor OR true', undefined, {
     populated: [M, D(OKTA.helpBoolean)],
     contrasting: [M, D(OKTA.helpBoolean)],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    sparse: [N, LIKE],
   }),
   row('user.isContractor ? false : true', undefined, {
     populated: [M, D(OKTA.ternary)],
     contrasting: [N, D(OKTA.ternary)],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    sparse: [N, LIKE],
   }),
   row('user.isContractor AND true', undefined, {
     populated: [N, D(OKTA.helpBoolean)],
     contrasting: [M, D(OKTA.helpBoolean)],
-    sparse: [N, A(...MISSING_TRUTH)],
+    sparse: [N, LIKE],
   }),
   row('true OR user.isContractor', undefined, {
     populated: [M, D(OKTA.helpBoolean)],
-    sparse: [M, S('short-circuit', 'low', 'short-circuit', 'eager')],
+    sparse: [M, LIKE],
   }),
   row('user.isContractor OR user.department == "Sales"', undefined, {
-    partial: [R('may-throw'), W('non-boolean-truth')],
+    partial: [N, LIKE],
   }),
   row('user.isContractor AND user.department == "Sales"', undefined, {
-    partial: [N, A(...MISSING_TRUTH)],
+    partial: [N, LIKE],
   }),
   row('user.department == "Sales" OR user.isContractor', undefined, {
-    partial: [M, S('short-circuit', 'low', 'short-circuit', 'eager')],
+    partial: [M, LIKE],
   }),
+  // Okta refused this for a user without a department too, from the schema; a rule that
+  // exists has a boolean there, and a missing one stops.
   row('user.department AND true', undefined, {
-    populated: [R('not-a-boolean'), W('non-boolean-truth')],
-    sparse: [N, A(...MISSING_TRUTH)],
+    populated: [R('condition-not-boolean'), SEEN],
+    sparse: [N, A('stop', 'refused-at-save')],
   }),
   row('user.level OR false', undefined, {
-    populated: [R('not-a-boolean'), W('non-boolean-truth')],
-    sparse: [N, A(...MISSING_TRUTH)],
+    populated: [R('condition-not-boolean'), LIKE],
+    sparse: [N, LIKE],
   }),
   row('!(user.level AND true)', undefined, {
     populated: [R('not-a-boolean'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    sparse: [N, LIKE],
   }),
   row('user.department AND true OR true', undefined, {
-    populated: [R('may-throw'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    populated: [R('condition-not-boolean'), LIKE],
+    sparse: [N, LIKE],
   }),
   row('(user.level AND true) ? true : true', undefined, {
     populated: [R('may-throw'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    sparse: [N, LIKE],
   }),
   row('"x" OR false OR true', undefined, {
-    populated: [R('may-throw'), W('non-boolean-truth')],
+    populated: [R('condition-not-boolean'), LIKE],
   }),
   row('user.favoriteColors OR true', undefined, {
-    populated: [R('may-throw'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    populated: [R('condition-not-boolean'), LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.level ? true : true', undefined, {
     populated: [R('may-throw'), W('non-boolean-truth')],
-    sparse: [R('may-throw'), W('non-boolean-truth')],
+    sparse: [N, LIKE],
   }),
   row('user.department > 5 OR true', undefined, {
     populated: [R('may-throw'), W('mixed-type-comparison')],
@@ -289,12 +295,12 @@ const booleans: ConformanceRow[][] = [
     sparse: [N, A(...MISSING_ORDERED)],
   }),
   row('!((user.department > 5 OR !user.countryCode) AND false)', undefined, {
-    populated: [R('may-throw'), W('mixed-type-comparison')],
-    sparse: [R('may-throw'), W('null-ordering')],
-    partial: [R('may-throw'), W('mixed-type-comparison')],
+    populated: [N, LIKE],
+    sparse: [N, LIKE],
+    partial: [N, LIKE],
   }),
   row('user.department > null OR true', undefined, {
-    populated: [R('may-throw'), W('null-ordering')],
+    populated: [M, LIKE],
   }),
   row('user.countryCode == null OR false', undefined, {
     populated: [N, D(OKTA.nullCheck)],
@@ -310,33 +316,33 @@ const booleans: ConformanceRow[][] = [
     sparse: [M, D(OKTA.elvis)],
   }),
   row('user.countryCode > "A" OR user.department == "Sales"', undefined, {
-    populated: [M, S('string-ordering', 'medium', 'lexicographic', 'stop')],
+    populated: [M, LIKE],
     partial: [R('may-throw'), W('null-ordering')],
   }),
 ];
 
 const connectives: ConformanceRow[][] = [
   row('user.department eq "Sales"', 35, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('user.salary gt 5', 36, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [M, SPEL_SYNTAX],
-    sparse: [N, MISSING_ORDERED_OR_REFUSED],
+    populated: [M, LIKE],
+    contrasting: [M, LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.department === "Sales"', 37, {
-    populated: [R('strict-equality'), NOT_SPEL],
-    contrasting: [R('strict-equality'), NOT_SPEL],
-    sparse: [R('strict-equality'), NOT_SPEL],
+    populated: [R('strict-equality'), SEEN],
+    contrasting: [R('strict-equality'), SEEN],
+    sparse: [R('strict-equality'), SEEN],
   }),
   row('user.department !== "Sales"', undefined, {
-    populated: [R('strict-equality'), NOT_SPEL],
-    sparse: [R('strict-equality'), NOT_SPEL],
+    populated: [R('strict-equality'), LIKE],
+    sparse: [R('strict-equality'), LIKE],
   }),
   row('true OR user.department === "Sales"', undefined, {
-    populated: [R('strict-equality'), NOT_SPEL],
+    populated: [R('strict-equality'), LIKE],
   }),
   row('user.department = "Sales"', 38, { populated: [R('parse-error'), D(OKTA.helpAssignment)] }),
   row('user.department == "Sales" AND user.city == "San Francisco"', 39, {
@@ -345,42 +351,42 @@ const connectives: ConformanceRow[][] = [
     sparse: [N, D(OKTA.helpBoolean)],
   }),
   row('user.department == "Sales" and user.city == "San Francisco"', 40, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('user.department == "Sales" && user.city == "San Francisco"', 41, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('user.department == "Sales" OR user.department == "engineering"', 42, {
     populated: [M, D(OKTA.helpBoolean)],
-    contrasting: [N, S('case-sensitivity', 'medium', ...CASE)],
+    contrasting: [N, LIKE],
     sparse: [N, D(OKTA.helpBoolean)],
   }),
   row('user.department == "Sales" or user.department == "x"', 43, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.department == "Sales" || user.department == "x"', 44, {
-    populated: [M, SPEL_SYNTAX],
-    contrasting: [N, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [M, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('user.salary > 1000000 AND !user.isContractor', 45, {
     populated: [M, D(OKTA.salaryCompound)],
     contrasting: [N, D(OKTA.salaryCompound)],
-    sparse: [N, A(...MISSING_ORDERED)],
+    sparse: [N, LIKE],
   }),
   row(
     'user.department == "Sales" OR user.department == "engineering" AND user.city == "Nowhere"',
     46,
     {
-      populated: [M, S('precedence', 'medium', 'spel-precedence', 'left-to-right')],
-      contrasting: [N, A('spel-precedence', 'left-to-right', ...CASE)],
-      sparse: [N, A('spel-precedence', 'left-to-right')],
+      populated: [M, LIKE],
+      contrasting: [N, LIKE],
+      sparse: [N, LIKE],
     },
   ),
   row(
@@ -388,7 +394,7 @@ const connectives: ConformanceRow[][] = [
     47,
     {
       populated: [N, D(OKTA.helpBoolean)],
-      contrasting: [N, S('case-sensitivity', 'medium', ...CASE)],
+      contrasting: [N, LIKE],
       sparse: [N, D(OKTA.helpBoolean)],
     },
   ),
@@ -400,7 +406,7 @@ const connectives: ConformanceRow[][] = [
   row('user.salary > 100 OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.helpBoolean)],
     contrasting: [M, D(OKTA.helpBoolean)],
-    sparse: [N, A(...MISSING_ORDERED)],
+    sparse: [N, LIKE],
   }),
 ];
 
@@ -412,12 +418,12 @@ const lexical: ConformanceRow[][] = [
     populated: [R('unsupported-node'), W('spel-syntax')],
   }),
   row('user.department == "Sales";', 51, {
-    populated: [R('semicolon'), NOT_SPEL],
-    contrasting: [R('semicolon'), NOT_SPEL],
-    sparse: [R('semicolon'), NOT_SPEL],
+    populated: [R('semicolon'), SEEN],
+    contrasting: [R('semicolon'), SEEN],
+    sparse: [R('semicolon'), SEEN],
   }),
   row('false AND user.department == "Sales";', undefined, {
-    populated: [R('semicolon'), NOT_SPEL],
+    populated: [R('semicolon'), LIKE],
   }),
   row('user.department == "Sales",', undefined, {
     populated: [R('stray-comma'), NOT_SPEL],
@@ -444,9 +450,9 @@ const lexical: ConformanceRow[][] = [
     sparse: [N, NULL_EQ],
   }),
   row('user.isContractor == TRUE', 58, {
-    populated: [N, SPEL_SYNTAX],
-    contrasting: [M, SPEL_SYNTAX],
-    sparse: [N, SPEL_SYNTAX],
+    populated: [N, SEEN],
+    contrasting: [M, SEEN],
+    sparse: [N, SEEN],
   }),
   row('user.costCenter == NULL', 59, {
     populated: [N, D(OKTA.arraysSizeNull)],
@@ -456,7 +462,7 @@ const lexical: ConformanceRow[][] = [
   row('user.level > -1', 60, {
     populated: [M, SPEL_SYNTAX],
     contrasting: [M, SPEL_SYNTAX],
-    sparse: [N, MISSING_ORDERED_OR_REFUSED],
+    sparse: [R('null-ordering'), W('null-ordering')],
   }),
   row('user.level == 5L', 61, { populated: [R('parse-error'), W('spel-syntax')] }),
   row('user.level == 0x5', 62, { populated: [R('parse-error'), W('spel-syntax')] }),
@@ -465,10 +471,10 @@ const lexical: ConformanceRow[][] = [
     contrasting: [M, SPEL_SYNTAX],
     sparse: [N, MISSING_ORDERED_OR_REFUSED],
   }),
-  row('true', 182, { populated: [M, S('constant-condition', 'low', ...UNLISTED)] }),
-  row('"Sales"', 183, { populated: [R('not-a-boolean'), D(OKTA.helpBooleanResult)] }),
+  row('true', 182, { populated: [M, SEEN] }),
+  row('"Sales"', 183, { populated: [R('condition-not-boolean'), D(OKTA.helpBooleanResult)] }),
   row('user.department', 184, {
-    populated: [R('not-a-boolean'), D(OKTA.helpBooleanResult)],
+    populated: [R('condition-not-boolean'), D(OKTA.helpBooleanResult)],
     sparse: [N, MISSING_TRUTH_OR_REFUSED],
   }),
   row('   ', 185, { populated: [R('empty'), D(OKTA.helpSyntax)] }),
@@ -516,11 +522,11 @@ const concatenation: ConformanceRow[][] = [
     contrasting: [N, D(OKTA.concatSpace)],
     sparse: [M, D(OKTA.concatSpace)],
   }),
-  // Read as empty text, the missing nickname makes "F" and the rule match; read as "null", not.
+  // A missing value joined to text is not read as empty text, so the sum is not "F".
   row('user.firstName + user.nickName == "F"', 100, {
     populated: [M, D(OKTA.concat)],
     contrasting: [N, D(OKTA.concat)],
-    sparse: [R('concat-non-string'), W('null-in-function')],
+    sparse: [N, LIKE],
   }),
   row('user.firstName + user.level == "F5"', 101, {
     populated: [R('concat-non-string'), W('mixed-type-comparison')],
@@ -531,7 +537,7 @@ const concatenation: ConformanceRow[][] = [
     populated: [M, D(OKTA.concat)],
     sparse: [R('may-throw'), W('null-in-function')],
   }),
-  row('user.level + 1 > 5', 176, { populated: [R('concat-non-string'), W('spel-syntax')] }),
+  row('user.level + 1 > 5', 176, { populated: [M, SEEN] }),
   row('user.level * 2 > 5', 177, { populated: [R('unsupported-operator'), W('spel-syntax')] }),
   row('user.level % 2 == 1', 178, { populated: [R('unsupported-operator'), W('spel-syntax')] }),
   row('-user.level < 0', 179, { populated: [R('unsupported-operator'), W('spel-syntax')] }),
@@ -551,23 +557,19 @@ const sources: ConformanceRow[][] = [
   row('user.status == "ACTIVE" OR user.department == "Sales"', undefined, {
     populated: [R('top-level-field'), D(OKTA.oieStatus)],
   }),
-  row('user.id == "00uFAKEA"', 157, { populated: [R('top-level-field'), W('top-level-read')] }),
+  row('user.id == "00uFAKEA"', 157, { populated: [R('top-level-field'), LIKE] }),
   row('user.department == "Sales" OR user.id == "x"', undefined, {
-    populated: [R('top-level-field'), W('top-level-read')],
+    populated: [R('top-level-field'), LIKE],
   }),
-  row('user.created > "2019-01-01"', 158, {
-    populated: [R('top-level-field'), W('top-level-read')],
-  }),
-  row('user.lastLogin != null', 159, { populated: [R('top-level-field'), W('top-level-read')] }),
+  row('user.created > "2019-01-01"', 158, { populated: [R('top-level-field'), LIKE] }),
+  row('user.lastLogin != null', 159, { populated: [R('top-level-field'), LIKE] }),
   row('user.type == "x" OR true', undefined, {
     populated: [R('field-not-fetched'), W('top-level-read')],
   }),
   row('true OR user.credentials == null', undefined, {
     populated: [R('field-not-fetched'), W('top-level-read')],
   }),
-  row('user.profile.department == "Sales"', 160, {
-    populated: [R('unsupported-node'), W('top-level-read')],
-  }),
+  row('user.profile.department == "Sales"', 160, { populated: [R('profile-path'), SEEN] }),
   row('user.customThing == "x"', 161, {
     populated: [N, S('unknown-attribute', 'medium', ...UNLISTED)],
     contrasting: [N, S('unknown-attribute', 'medium', ...UNLISTED)],

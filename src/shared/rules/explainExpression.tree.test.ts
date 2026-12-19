@@ -300,7 +300,7 @@ describe('leaves and the summary are the same walk', () => {
 
   it('carries the group references and polarity of a membership leaf', () => {
     const { tree } = explainRuleExpression(
-      'user.department == "Engineering" && !isMemberOfAnyGroupName("Contractors")',
+      'user.department == "Engineering" && !isMemberOfGroupName("Contractors")',
       user,
       { groups },
     );

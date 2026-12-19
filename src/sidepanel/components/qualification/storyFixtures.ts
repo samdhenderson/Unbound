@@ -73,7 +73,7 @@ export const excludedByGroupVerdict = assessRuleForUser(
   groupNames,
 );
 export const undeterminedVerdict = assessRuleForUser(
-  rule({ conditionExpression: 'user.employeeNumber > 5' }),
+  rule({ conditionExpression: '!(user.employeeNumber > 5)' }),
   subject,
   groupNames,
 );

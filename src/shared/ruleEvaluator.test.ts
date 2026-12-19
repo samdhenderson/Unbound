@@ -81,9 +81,10 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('user.nullable == null', user)).toBe('match');
     });
 
-    it('misses when ordered above a value, since SpEL orders null lowest; withholds below', () => {
+    // A live org ordered a missing value lowest without stopping (ADR 0039, tests 5 and 37).
+    it('orders null lowest: misses above a value, matches below it', () => {
       expect(tryEvaluateRuleExpression('user.costCenter > "A"', user)).toBe('no-match');
-      expect(tryEvaluateRuleExpression('user.costCenter < "A"', user)).toBe('unevaluable');
+      expect(tryEvaluateRuleExpression('user.costCenter < "A"', user)).toBe('match');
     });
 
     it('keeps a blank attribute a value of its own, never folded into "no value"', () => {
@@ -107,16 +108,20 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('String.startsWith(user.costCenter, "CC")', user)).toBe(
         'no-match',
       );
-      expect(tryEvaluateRuleExpression('String.endsWith(user.costCenter, "CC")', user)).toBe(
-        'no-match',
-      );
+      // Okta refuses String.endsWith in a group rule at save (ADR 0039, test 26).
+      expect(
+        tryEvaluateRuleExpressionDetailed('String.endsWith(user.costCenter, "CC")', user),
+      ).toMatchObject({ outcome: 'unevaluable', reasonCode: 'refused-function' });
     });
 
-    it('withholds under negation, where a throw and a false disagree', () => {
-      // Okta may throw on the missing subject (no match) or answer false (so the
-      // negation matches); ADR 0004 §3 records the two readings.
+    it('matches under negation: a live org saw stringContains neither stop nor give null', () => {
+      // ADR 0039, test 4: so the missing subject reads false, and the negation matches.
       expect(
         tryEvaluateRuleExpressionDetailed('!String.stringContains(user.costCenter, "CC")', user),
+      ).toEqual({ outcome: 'match' });
+      // startsWith was not observed, so its throw and its false still disagree.
+      expect(
+        tryEvaluateRuleExpressionDetailed('!String.startsWith(user.costCenter, "CC")', user),
       ).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
     });
 
@@ -129,9 +134,8 @@ describe('tryEvaluateRuleExpression', () => {
     });
 
     it('still declines a value-returning function, which would have to invent one', () => {
-      expect(tryEvaluateRuleExpression('String.len(user.costCenter) == 0', user)).toBe(
-        'unevaluable',
-      );
+      // Except String.len, which a live org answered 0 for (ADR 0039, tests 2 and 3).
+      expect(tryEvaluateRuleExpression('String.len(user.costCenter) == 0', user)).toBe('match');
       expect(tryEvaluateRuleExpression('String.toUpperCase(user.costCenter) == ""', user)).toBe(
         'unevaluable',
       );
@@ -228,7 +232,8 @@ describe('tryEvaluateRuleExpression', () => {
     });
 
     it('returns no-match for an unsatisfied String function', () => {
-      expect(tryEvaluateRuleExpression('String.endsWith(user.email, "@other.example")', user)).toBe(
+      // String.endsWith, here before, is refused at save (ADR 0039, test 26).
+      expect(tryEvaluateRuleExpression('String.startsWith(user.email, "other@")', user)).toBe(
         'no-match',
       );
     });
@@ -423,8 +428,9 @@ describe('supported subset', () => {
     expect(tryEvaluateRuleExpression('String.append(user.firstName, " L") == "Ada L"', user)).toBe(
       'match',
     );
+    // Implemented, but Okta refuses String.endsWith in a group rule at save (ADR 0039, test 26).
     expect(tryEvaluateRuleExpression('String.endsWith(user.email, "example.com")', user)).toBe(
-      'match',
+      'unevaluable',
     );
   });
 
@@ -438,7 +444,8 @@ describe('supported subset', () => {
     expect(tryEvaluateRuleExpression('user.employeeNumber < 100', user)).toBe('match');
     expect(tryEvaluateRuleExpression('user.employeeNumber <= 42', user)).toBe('match');
     expect(tryEvaluateRuleExpression('user.employeeNumber >= 43', user)).toBe('no-match');
-    expect(tryEvaluateRuleExpression('user.department > 5', user)).toBe('unevaluable');
+    // Text against a number does not match: false or a stop (ADR 0039, test 36).
+    expect(tryEvaluateRuleExpression('user.department > 5', user)).toBe('no-match');
   });
 
   describe('negation over a missing value is false or a stop, and a non-boolean is withheld', () => {
@@ -462,17 +469,18 @@ describe('supported subset', () => {
     );
 
     it.each([
+      // A stop is that user's no-match, and OR does not rescue it (ADR 0039, tests 6 and 7).
       [
         'a stop on the left is not rescued by a true right side',
         '!user.costCenter || true',
-        'unevaluable',
+        'no-match',
       ],
       ['a stop on the left ends an &&', '!user.costCenter && true', 'no-match'],
       ['a true left side stops an || before the stop', 'true || !user.costCenter', 'match'],
       ['a false left side stops an && before the stop', 'false && !user.costCenter', 'no-match'],
       ['a stop on the right of a reached ||', 'false || !user.costCenter', 'no-match'],
-      ['a stop inside a negated group', '!(!user.costCenter)', 'unevaluable'],
-      ['a stop in a ternary test', '!user.costCenter ? true : true', 'unevaluable'],
+      ['a stop inside a negated group', '!(!user.costCenter)', 'no-match'],
+      ['a stop in a ternary test', '!user.costCenter ? true : true', 'no-match'],
       ['a stop in a ternary branch that is taken', 'true ? !user.costCenter : true', 'no-match'],
       ['a stop in a branch that is not taken', 'true ? true : !user.costCenter', 'match'],
     ])('%s', (_n, expression, expected) => {
@@ -483,13 +491,19 @@ describe('supported subset', () => {
       expect(tryEvaluateRuleExpression('user.department > 5 && !user.costCenter', user)).toBe(
         'no-match',
       );
+      // Text against a number is false or a stop, and the right side stops (ADR 0039, 36 and 7).
       expect(tryEvaluateRuleExpression('user.department > 5 || !user.costCenter', user)).toBe(
-        'unevaluable',
+        'no-match',
       );
     });
 
+    it('stops for ! over text, as a live org did (ADR 0039, tests 7 and 14)', () => {
+      expect(tryEvaluateRuleExpressionDetailed('!user.department', user)).toEqual({
+        outcome: 'no-match',
+      });
+    });
+
     it.each([
-      ['a string', '!user.department'],
       ['a number', '!user.employeeNumber'],
       ['a list', '!user.roles'],
     ])('withholds ! over %s with negation-operand-type', (_name, expression) => {
@@ -506,9 +520,14 @@ describe('supported subset', () => {
     });
 
     it('keeps the reason an unresolved operand already carries', () => {
-      expect(tryEvaluateRuleExpressionDetailed('!(user.department > 5)', user)).toEqual({
+      expect(tryEvaluateRuleExpressionDetailed('!(user.roles > 5)', user)).toEqual({
         outcome: 'unevaluable',
         reasonCode: 'operand-type',
+      });
+      // Text against a number reads false or a stop (ADR 0039, test 36), so its negation withholds.
+      expect(tryEvaluateRuleExpressionDetailed('!(user.department > 5)', user)).toEqual({
+        outcome: 'unevaluable',
+        reasonCode: 'may-throw',
       });
     });
   });
@@ -556,16 +575,24 @@ describe('supported subset', () => {
       });
     });
 
-    it('withholds a value ordered above a null literal as null-ordering', () => {
+    // Null orders lowest on either side (ADR 0039, tests 5 and 37, generalised in §5).
+    it('matches a value ordered above a null literal', () => {
       expect(tryEvaluateRuleExpressionDetailed('user.department > null', user)).toEqual({
-        outcome: 'unevaluable',
-        reasonCode: 'null-ordering',
+        outcome: 'match',
+      });
+    });
+
+    // Text against a number reads false or a stop, so it misses (ADR 0039, test 36).
+    it.each([
+      ['a string against a number', 'user.department > 5'],
+      ['a number against a string', 'user.employeeNumber > "A"'],
+    ])('misses %s', (_name, expression) => {
+      expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
+        outcome: 'no-match',
       });
     });
 
     it.each([
-      ['a string against a number', 'user.department > 5'],
-      ['a number against a string', 'user.employeeNumber > "A"'],
       ['a boolean against a boolean', 'user.active > false'],
       ['a boolean against a string', 'user.active > "A"'],
       ['a list against a string', 'user.roles > "A"'],
@@ -1130,10 +1157,12 @@ describe('tryEvaluateRuleExpressionDetailed', () => {
     // (`user["department"]`) is modelled, and that case now resolves rather
     // than being rejected: see "computed member access" below.
     { expression: 'user[foo] == "Engineering"', reasonCode: 'unsupported-node' },
-    { expression: 'user.department > 5', reasonCode: 'operand-type' },
+    // Text against a number now misses (ADR 0039, test 36); a list against one still declines.
+    { expression: 'user.roles > 5', reasonCode: 'operand-type' },
     { expression: 'String.startsWith(user.employeeNumber, "4")', reasonCode: 'operand-type' },
-    { expression: 'user.department', reasonCode: 'not-a-boolean' },
-    { expression: '"Engineering"', reasonCode: 'not-a-boolean' },
+    // A condition that is text is refused at save (ADR 0039, test 13).
+    { expression: 'user.department', reasonCode: 'condition-not-boolean' },
+    { expression: '"Engineering"', reasonCode: 'condition-not-boolean' },
   ] as { expression: string; reasonCode: string; functionName?: string }[])(
     'attributes $reasonCode to $expression',
     ({ expression, reasonCode, functionName }) => {
@@ -1355,9 +1384,9 @@ describe('conditional expressions', () => {
   });
 
   describe('the chosen branch carries the answer', () => {
-    // `>` is allow-listed, so the grammar gate passes, but it gives up unless
-    // both operands are numbers or both strings — that branch resolves to nothing.
-    const expression = 'user.userType == "EMPLOYEE" ? user.department > 5 : false';
+    // `>` is allow-listed, so the grammar gate passes, but it gives up on a list
+    // against a number — that branch resolves to nothing.
+    const expression = 'user.userType == "EMPLOYEE" ? user.roles > 5 : false';
 
     it('is unevaluable when the chosen branch does not resolve', () => {
       expect(tryEvaluateRuleExpression(expression, user)).toBe('unevaluable');
@@ -1565,13 +1594,23 @@ describe('string concatenation with +', () => {
     });
   });
 
+  // A missing value joined to text is not read as empty text (ADR 0039, test 35), so the
+  // sum never equals the text alone.
   it.each([
     ['a null on the left', 'user.nothing + "x" == "x"'],
     ['an absent attribute, which is null', 'user.absent + "x" == "x"'],
     ['a null literal', 'user.firstName + null == "Ann"'],
+  ])('misses %s against the text alone', (_, expression) => {
+    expect(detailed(expression)).toEqual({ outcome: 'no-match' });
+  });
+
+  it('adds two numbers, as a live org did (ADR 0039, test 51)', () => {
+    expect(detailed('1 + 2 == 3')).toEqual({ outcome: 'match' });
+  });
+
+  it.each([
     ['a number attribute', 'user.employeeNumber + "x" == "42x"'],
     ['a number literal', 'user.firstName + 1 == "Ann1"'],
-    ['two numbers — numeric addition is not supported', '1 + 2 == 3'],
     ['a list', 'user.roles + "x" == "adminx"'],
   ])('declines %s as concat-non-string', (_, expression) => {
     expect(detailed(expression)).toEqual({

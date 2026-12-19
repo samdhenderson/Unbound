@@ -27,8 +27,9 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
   co-located test pins the catalog's arity (argument counts) against the evaluator's.
   `user.getInternalProperty` is evaluable: the evaluator reads `"status"` and `"id"` from the
   account (`EVALUATED_INTERNAL_PROPERTIES`), and the grammar gate refuses any other name
-  (`internal-property`), `user.status` and the other top-level fields (`top-level-field`) and the
-  fields we do not carry (`field-not-fetched`), wherever they sit. A part Okta may stop on
+  (`internal-property-name`), `user.status` and the other top-level fields (`top-level-field`) and the
+  fields we do not carry (`field-not-fetched`), wherever they sit. `evaluabilityOf` calls the
+  functions Okta refuses at save (`REFUSED_FUNCTIONS`) never evaluable. A part Okta may stop on
   withholds as `may-throw` where a `true` depends on it
   ([ADR-0037](./adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 - `dialect/groupRule.ts` is a view over the `groupRule` surface for completions, the exclusions
@@ -88,10 +89,8 @@ from, and every intent (an edit the reader asks for) compiles to the tree edits 
   reads `L[n]` and `Arrays.get(L, n)` and writes `L[n]`, and the lens keeps the position as
   written (from 0) while the copy counts from 1.
 - **Offering** (`sentence/availability`) reads `SURFACES` allowed/refused and the facts. Reading
-  is never gated: a function Okta's reference does not list (`String.endsWith`,
-  `isMemberOfAnyGroupName`) is read and shown, and offered only once its own fact
-  (`stringEndsWithAccepted`, `anyGroupNameAccepted`: a claim about Okta waiting on a live-org check,
-  listed in [rule-builder.md](./rule-builder.md#facts-pending-live-verification)) is verified true.
+  is never gated: `String.endsWith` and `isMemberOfAnyGroupName` are read and shown, and never
+  offered: their facts (`stringEndsWithAccepted`, `anyGroupNameAccepted`) are verified false.
 - **Intents** return patches with a status (code plus plain summaries) or a coded refusal. A value
   edit that leaves a condition's subject a type its operator does not fit resets the operator to
   the type's first offered one in the same patch: an operator with no right side drops it, **is
@@ -200,56 +199,65 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
 ## Readings
 
 Where Okta leaves a value open, the evaluator carries every reading and gives a verdict only
-where they agree ([ADR-0038](./adr/0038-a-value-that-reads-several-ways.md)). A rule whose every
-reading ends `false` or `null` is `no-match`, since a stop misses too.
+where they agree ([ADR-0038](./adr/0038-a-value-that-reads-several-ways.md)). Where a live org
+settled one, it carries that one ([ADR-0039](./adr/0039-group-rules-observed-in-a-live-org.md)).
+A stop is that user's `no-match`: it ends a connective it is the right side of, and a left side
+that decides skips it. A rule whose every reading ends `false`, `null` or a stop is `no-match`.
 
-- **Missing values.** A function over `null` reads as `null`, as the function over empty text,
-  or as a stop; a predicate also as `false`, `append` and `join` also as the text `null`. A
-  `null` outside the subject also reads as ignored (`replace` keeps the text), and `join` may
-  skip a `null` item. An index past a list or into `null` reads as `null` or a stop. An
-  ordering with `null` that SpEL's order (`null` lowest) makes false misses, as a stop does
-  (`user.x > 3`); one it makes true withholds (`null-ordering`, `user.x < 3`).
+- **Missing values.** Observed: a missing truth operand, `!` over it, an index into it and
+  `Arrays.get` on it stop; `String.len` of it is `0`; `stringContains` on it is `false`.
+  Ordering it reads as lowest, as `0` or `""`, or (left of `>`) a stop, answering where those
+  agree (`user.x < 3` matches) and else withholding (`null-ordering`). With `+` it reads as
+  `null`, the text `"null"` or a stop (`concat-null`). Any other function over `null` reads as
+  `null`, as the function over empty text, or as a stop; a predicate also as `false`.
+  `Arrays.get` past a list is `null` or `""`; an index past it is `null` or a stop.
 - **CSV text.** Okta documents that "You can use comma-separated values (CSV) as an input
-  parameter for all `Arrays*` functions." Text in an `Arrays` list slot reads as its items split
-  as written, trimmed, and either with number, boolean and `null` text typed
-  ([`csvList.ts`](../src/shared/rules/csvList.ts)). Text from an attribute may also stop, so a
-  match over it withholds. Where readings part, or the text holds a quote, an empty item or a
-  number Java could parse another way (`1e3`, `0x1F`, `5d`), the rule withholds (`csv-list`).
-  The `arg-type-mismatch` lint accepts text in an `Arrays` slot; `csv-attribute` notes an
-  attribute there. Visual keeps `Arrays.contains` over literal CSV text as a function row, and
-  plain words read it as **is one of** where every reading agrees (`settledCsvItems`).
+  parameter for all `Arrays*` functions." Text in an `Arrays` list slot is split at its commas,
+  each item trimmed and kept as text, as a live org showed
+  ([`csvList.ts`](../src/shared/rules/csvList.ts)); other `Arrays` functions also read typed
+  items. In `Arrays.contains` an attribute's text is a one-item list; with
+  a comma in it, or a quote or an empty item anywhere, the rule withholds (`csv-list`). The
+  `arg-type-mismatch` lint accepts text in an `Arrays` slot; `csv-attribute` notes an attribute
+  there. Visual keeps `Arrays.contains` over literal CSV text as a function row; plain words
+  read it as **is one of** its items.
 - **Arrays in a group rule.** Okta's Classic page lists Array among the functions conditional
   expressions don't support, and also says "Group rule conditions only allow `String`, `Arrays`,
   and `user` expressions", with an `Arrays.contains` sample. The panel follows the group-rule
   passage. Nothing settles `Arrays.add`, `Arrays.flatten` or CSV text in a group rule
   specifically.
-- **`matches`** runs on the safe regex engine ([ADR-0002](./adr/0002-linear-time-tenant-regex.md))
-  as a full match and as a find, with `$` placed as Java places it; where they part, it withholds
-  (`regex-match-mode`). A `(?i)` or counted-repetition pattern in `isMemberOfGroupNameRegex`
-  answers under the same test.
-- **Syntax SpEL lacks** withholds the whole rule, wherever it sits: `===` and `!==`
-  (`strict-equality`), a `;` outside a string (`semicolon`), a leading or trailing `,` outside
-  any call or list (`stray-comma`; jsep drops both), and comparisons chained without
-  parentheses (`a == b == c`, `chained-comparison`). SpEL's word operators
-  (`and`, `eq`, `gt`, …) still answer. Each has a lint, and a fix where the SpEL form is certain.
-  Visual parenthesises a comparison it nests.
-- **Precedence.** Okta documents none. The evaluator reads `&&` tighter than `||`, as SpEL does;
-  the `mixed-connectives` note's fix writes those parentheses.
+- **`isMemberOfGroupNameRegex`** runs on the safe regex engine
+  ([ADR-0002](./adr/0002-linear-time-tenant-regex.md)) as a full match, with and without
+  `(?i)`; a `{n,m}` or leading `(?i)` pattern also runs as a find. Where they part, it withholds.
+- **Refused at save.** Okta refused `matches`, `===`, a `;`, `user.status`, `user.id`,
+  `user.profile.x`, `String.endsWith`, `isMemberOfAnyGroupName`, `getInternalProperty("created")`
+  and text as a connective operand. The panel extends these to `!==`, other top-level fields and
+  names, and a number or list (ADR 0039 §5). Each withholds the whole rule under a code
+  `isRefusedAtSave` reads, and lints as a problem. A stray `,` (`stray-comma`) and chained
+  comparisons (`chained-comparison`) also withhold. SpEL's word operators (`and`, `eq`, `not`,
+  …) answer. Visual parenthesises a comparison it nests.
+- **Case.** `==`, `stringContains` and `Arrays.contains` compare with case;
+  `isMemberOfGroupName` ignores ASCII case, and withholds where accents, spaces or other case
+  differ. The other name functions answer only where case does not change the answer
+  (`group-name-case`). Unlike types with `==` are no-match; `!=` over them withholds.
+- **Precedence.** A live org read `AND` tighter than `OR` (test 31), as SpEL does; the
+  `mixed-connectives` note's fix writes those parentheses.
 - **Order.** SpEL reads `&&` and `||` left to right and stops at the first answer, so a part
-  that stops Okta hides what follows. Moving a row can trade a match for no answer, never
-  anything else. Visual marks **Order matters** (`sentence/orderMatters`) on a row, or the `!`
+  that stops Okta hides what follows. Moving a row can trade a match for a no-match or no
+  answer, never anything else. Visual marks **Order matters** (`sentence/orderMatters`) on a row, or the `!`
   around it, that stops for a user with none of the attributes it reads (`ruleNodeMayStop`), in
   a group whose order can reach a match, unless it reads only `login` or `email` or every other
   row reads only its attributes and cannot match without them. It does not mark rows inside a
   ternary's value, or stops from a wrong-typed value that is set.
 - **`String.replaceFirst`** answers where the target holds no regex metacharacter and the
-  replacement no `$` or `\` (else `replace-target`). A not-found separator in `substringAfter`
-  or `substringBefore` reads as text or `null` (`separator-not-found`).
+  replacement no `$` or `\` (else `replace-target`); `String.replace` is literal. `substring`
+  past the end clamps; a not-found separator gives `substringAfter` empty text and
+  `substringBefore` the whole text.
 - **Deprecated aliases.** `toUpperCase`, `toLowerCase`, `substringBefore`, `substringAfter` and
   `substring`, which Okta lists as deprecated, read as their `String.*` function
   (`DEPRECATED_FUNCTION_ALIASES`), in the evaluator and in Visual, which keeps the text.
-- **`+`** with a whole number reads as `5` and `5.0`; a boolean as `true` or `false`; `null` as
-  the text `null`, as nothing, or a stop.
+- **`+`** adds two numbers. Joined to text, a whole number reads as `5` and `5.0` and a boolean
+  as `true` or `false`; `null` is never empty text: `"null"` or a stop with text, `null` or a
+  stop with a number. Text never orders against a number or equals one.
 
 ## Conformance corpus
 

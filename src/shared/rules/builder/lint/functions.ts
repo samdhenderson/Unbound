@@ -18,7 +18,11 @@
 import { asCallExpression, calleeNameOf } from '../../clauseShape';
 import { catalogNameOf, SURFACES, type CatalogName } from '../../dialect/catalog';
 import type { RefusalReason } from '../../dialect/groupRule';
-import { checkRuleNodeSupport, type RuleUnevaluableReason } from '../../../ruleEvaluator';
+import {
+  checkRuleNodeSupport,
+  isRefusedAtSave,
+  type RuleUnevaluableReason,
+} from '../../../ruleEvaluator';
 import type { Span, SpannedExpression } from '../../ruleParser';
 import type { RuleDoc } from '../document';
 import type { TreeNode } from '../tree/types';
@@ -115,6 +119,7 @@ export function lintRefusedFunctions(doc: RuleDoc, ctx: LintContext = {}): Findi
 const OWN_LINT: ReadonlySet<RuleUnevaluableReason> = new Set([
   'strict-equality',
   'semicolon',
+  'top-level-field',
   'stray-comma',
   'chained-comparison',
 ]);
@@ -127,7 +132,8 @@ const OWN_LINT: ReadonlySet<RuleUnevaluableReason> = new Set([
  * holds a refused call is left to `refused-function`, and a clause whose first
  * reason is `fn-arity` and that holds an `arg-count` call is left to `arg-count`,
  * which names the call and the counts its signature accepts. A `===`, a `;`, a stray `,` and a chained
- * comparison are left to their own lints.
+ * comparison are left to their own lints. A clause Okta refuses at save (`isRefusedAtSave`) is
+ * reported as `refused-at-save`, a problem, not a note.
  *
  * @param doc - The document.
  * @param ctx - The lint context; only `schema` is read, to share the projection.
@@ -147,14 +153,21 @@ export function lintUnevaluable(doc: RuleDoc, ctx: LintContext = {}): Finding[] 
     if (support.reasonCode === 'fn-arity' && miscounted.some((span) => within(span, extent))) {
       continue;
     }
+    const functionName = support.functionName ? { functionName: support.functionName } : {};
+    if (isRefusedAtSave(support.reasonCode)) {
+      findings.push({
+        code: 'refused-at-save',
+        severity: 'danger',
+        span: clause.span,
+        data: { reasonCode: support.reasonCode, ...functionName },
+      });
+      continue;
+    }
     findings.push({
       code: 'unevaluable-here',
       severity: 'info',
       span: clause.span,
-      data: {
-        reasonCode: support.reasonCode,
-        ...(support.functionName ? { functionName: support.functionName } : {}),
-      },
+      data: { reasonCode: support.reasonCode, ...functionName },
     });
   }
   return findings;

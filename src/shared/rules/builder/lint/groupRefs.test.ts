@@ -89,9 +89,9 @@ describe('lintGroupNameReferences', () => {
 
   it.each([
     [
-      'isMemberOfGroupName("Sales")',
-      ['00gFAKE0000000000003'],
-      'isMemberOfGroup("00gFAKE0000000000003")',
+      'isMemberOfGroupName("Eng Data")',
+      ['00gFAKE0000000000002'],
+      'isMemberOfGroup("00gFAKE0000000000002")',
     ],
     [
       'isMemberOfGroupNameStartsWith("Eng ")',
@@ -108,11 +108,6 @@ describe('lintGroupNameReferences', () => {
       ['00gFAKE0000000000002'],
       'isMemberOfGroup("00gFAKE0000000000002")',
     ],
-    [
-      'isMemberOfAnyGroupName("Sales", "Eng Data")',
-      ['00gFAKE0000000000002', '00gFAKE0000000000003'],
-      'isMemberOfAnyGroup("00gFAKE0000000000002", "00gFAKE0000000000003")',
-    ],
   ])('pins %s to the groups it matches today', (source, groupIds, pinned) => {
     const finding = only(source);
     expect(finding.data.match).toEqual({ counted: true, groupIds });
@@ -127,9 +122,9 @@ describe('lintGroupNameReferences', () => {
   });
 
   it('pins inside a larger condition and keeps the rest byte for byte', () => {
-    const source = 'user.login != "" AND NOT isMemberOfGroupName("Sales")';
+    const source = 'user.login != "" AND NOT isMemberOfGroupName("Eng Data")';
     const fixed = applied(source, only(source));
-    expect(fixed).toBe('user.login != "" AND NOT isMemberOfGroup("00gFAKE0000000000003")');
+    expect(fixed).toBe('user.login != "" AND NOT isMemberOfGroup("00gFAKE0000000000002")');
     for (const membership of memberships) {
       expect(tryEvaluateRuleExpressionDetailed(fixed, user, membership)).toEqual(
         tryEvaluateRuleExpressionDetailed(source, user, membership),
@@ -144,6 +139,28 @@ describe('lintGroupNameReferences', () => {
       groupIds: ['00gFAKE0000000000005', '00gFAKE0000000000006'],
     });
     expect(finding.fix).toBeUndefined();
+  });
+
+  it('counts an exact name ignoring case, so "Sales" names two groups and gets no pin', () => {
+    // isMemberOfGroupName ignores case (ADR 0039, test 11).
+    const finding = only('isMemberOfGroupName("Sales")');
+    expect(finding.data.match).toEqual({
+      counted: true,
+      groupIds: ['00gFAKE0000000000003', '00gFAKE0000000000004'],
+    });
+    expect(finding.fix).toBeUndefined();
+  });
+
+  it('withholds the count where letter case changes a prefix match', () => {
+    const finding = only('isMemberOfGroupNameStartsWith("sal")');
+    expect(finding.data.match).toEqual({ counted: false, reason: 'case-unsettled' });
+    expect(finding.fix).toBeUndefined();
+  });
+
+  it('leaves isMemberOfAnyGroupName to the refusal: Okta refuses it at save (ADR 0039, test 27)', () => {
+    expect(
+      lintGroupNameReferences(createDoc('isMemberOfAnyGroupName("Sales", "Eng Data")'), ctx),
+    ).toEqual([]);
   });
 
   it('states zero matches and offers no pin', () => {

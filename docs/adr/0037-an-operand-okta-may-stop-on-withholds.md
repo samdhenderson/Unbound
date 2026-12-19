@@ -2,6 +2,10 @@
 
 Status: Accepted, 2026-12-18
 
+Narrowed by [0039](0039-group-rules-observed-in-a-live-org.md): a live org showed a stop is that
+user's no-match and `OR` short-circuits, so a definite stop now reads as `no-match`. The
+"false, or the rule stops" mark stays for parts not observed; `user.status` is refused at save.
+
 ## Context
 
 The evaluator's verdict for a group rule must never disagree with Okta's. Several readings in

@@ -17,7 +17,7 @@ const user = (profile: Partial<OktaUser['profile']> = {}): OktaUser => ({
     firstName: 'Sub',
     lastName: 'Ject',
     department: 'Engineering',
-    employeeNumber: '42', // a STRING, so `user.employeeNumber > 5` is unevaluable
+    employeeNumber: '42', // a STRING: `user.employeeNumber > 5` is false or a stop (ADR 0039, test 36), so its negation is unevaluable
     ...profile,
   },
 });
@@ -69,7 +69,7 @@ describe('assessRule', () => {
 
   it('carries the evaluator verdict on an unevaluable clause', () => {
     const result = assessRule(
-      rule({ conditionExpression: 'user.employeeNumber > 5' }),
+      rule({ conditionExpression: '!(user.employeeNumber > 5)' }),
       user(),
       context,
     );
@@ -91,7 +91,7 @@ describe('assessRule', () => {
 
   it('is blocked on `a && b` when a failed and b is unevaluable', () => {
     const result = assessRule(
-      rule({ conditionExpression: 'user.department == "Sales" && user.employeeNumber > 5' }),
+      rule({ conditionExpression: 'user.department == "Sales" && !(user.employeeNumber > 5)' }),
       user(),
       context,
     );
@@ -100,7 +100,7 @@ describe('assessRule', () => {
 
   it('is unknown on `a || b` when a failed and b is unevaluable', () => {
     const result = assessRule(
-      rule({ conditionExpression: 'user.department == "Sales" || user.employeeNumber > 5' }),
+      rule({ conditionExpression: 'user.department == "Sales" || !(user.employeeNumber > 5)' }),
       user(),
       context,
     );

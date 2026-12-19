@@ -36,6 +36,7 @@ import {
   checkRuleNodeSupport,
   evaluateParsedRule,
   evaluateRuleNode,
+  findGroupByName,
   parseRuleExpression,
   type RuleExprValue,
   type RuleGroupContext,
@@ -44,7 +45,6 @@ import {
   type RuleNodeEvaluation,
   type RuleUnevaluableReason,
 } from '../ruleEvaluator';
-import { compileSafeRegex, matchCompiled, type CompiledSafeRegex } from './safeRegex';
 import {
   GROUP_MATCH_BY_FUNCTION,
   asBinaryExpression,
@@ -468,61 +468,46 @@ type ReferenceResolution =
   | { readonly kind: 'resolved'; readonly matched?: RuleGroupContextEntry }
   | { readonly kind: 'declined' };
 
-/** Which of the user's groups satisfies one reference, if any. */
+/** The membership function each name-based match stands for, as the evaluator reads it. */
+const NAME_FUNCTION: Readonly<Record<Exclude<ClauseGroupMatch, 'id'>, string>> = {
+  name: 'isMemberOfGroupName',
+  nameStartsWith: 'isMemberOfGroupNameStartsWith',
+  nameContains: 'isMemberOfGroupNameContains',
+  nameRegex: 'isMemberOfGroupNameRegex',
+};
+
+/**
+ * Which of the user's groups satisfies one reference, if any. A name is matched by the
+ * evaluator's own matcher (`findGroupByName`), so letter case, and a name it cannot settle,
+ * read here as they do in the verdict.
+ */
 function findMatchingGroup(
   match: ClauseGroupMatch,
   value: string,
   groups: RuleGroupContext,
 ): ReferenceResolution {
-  if (match === 'nameRegex') return findMatchingGroupByRegex(value, groups);
-  const matched = groups.find((group) => {
-    switch (match) {
-      case 'id':
-        return group.id === value;
-      case 'name':
-        return group.name === value;
-      case 'nameStartsWith':
-        return group.name.startsWith(value);
-      case 'nameContains':
-        return group.name.includes(value);
-    }
-  });
-  return { kind: 'resolved', ...(matched ? { matched } : {}) };
+  if (match === 'id') {
+    const matched = groups.find((group) => group.id === value);
+    return { kind: 'resolved', ...(matched ? { matched } : {}) };
+  }
+  return findGroupByName(NAME_FUNCTION[match], groups, value);
 }
 
 /**
- * The regex form, compiled once and matched against each name in full. A name that
- * matches answers the question whatever the rest of the list did, but an unmatched
- * pass in which some name could not be read is a decline, not a `false`. A pattern
- * using syntax ADR 0002's first subset declined answers only where a match of any
- * part agrees, as the evaluator does.
+ * The group one reference names among `groups`, read as the evaluator reads it, or
+ * `undefined` when none does or the evaluator cannot settle it (letter case, accents, spaces
+ * or a declined pattern). For a caller that acts on the group, such as an add button.
+ *
+ * @param reference - The reference's match and value. **Untrusted** value.
+ * @param groups - The groups to search, each with its id and name.
  */
-function findMatchingGroupByRegex(pattern: string, groups: RuleGroupContext): ReferenceResolution {
-  const program = compileSafeRegex(pattern);
-  if (program.kind === 'declined') return { kind: 'declined' };
-  const full = scanNames(program, groups);
-  if (!program.widened || full.kind === 'declined') return full;
-  const find = compileSafeRegex(pattern, undefined, 'find');
-  if (find.kind === 'declined') return { kind: 'declined' };
-  const part = scanNames(find, groups);
-  if (part.kind === 'declined') return part;
-  return (full.matched === undefined) === (part.matched === undefined)
-    ? full
-    : { kind: 'declined' };
-}
-
-/** The first group whose name `program` matches, or a decline. */
-function scanNames(program: CompiledSafeRegex, groups: RuleGroupContext): ReferenceResolution {
-  let declined = false;
-  for (const group of groups) {
-    const result = matchCompiled(program, group.name);
-    if (result.kind === 'declined') {
-      declined = true;
-      continue;
-    }
-    if (result.matched) return { kind: 'resolved', matched: group };
-  }
-  return declined ? { kind: 'declined' } : { kind: 'resolved' };
+export function groupNamedBy<G extends RuleGroupContextEntry>(
+  reference: Pick<ClauseGroupReference, 'match' | 'value'>,
+  groups: readonly G[],
+): G | undefined {
+  if (reference.match === 'id') return groups.find((group) => group.id === reference.value);
+  const found = findGroupByName(NAME_FUNCTION[reference.match], groups, reference.value);
+  return found.kind === 'resolved' ? found.matched : undefined;
 }
 
 /** What one group-membership clause asks about, and which way round. */

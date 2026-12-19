@@ -135,7 +135,7 @@ describe('ClauseLedger', () => {
   });
 
   it('does not repeat a reason a clause already states', () => {
-    render(<ClauseLedger expression="user.department > 5" user={user} />);
+    render(<ClauseLedger expression="user.department > true" user={user} />);
     expect(screen.getAllByText(UNEVALUABLE_REASON_TEXT['operand-type'])).toHaveLength(1);
   });
 

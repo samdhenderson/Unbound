@@ -18,6 +18,7 @@ import {
   parseRuleExpression,
   tryEvaluateRuleExpression,
   GROUP_MEMBERSHIP_FUNCTIONS,
+  REFUSED_FUNCTIONS,
   SUPPORTED_FUNCTIONS,
   type RuleMatchOutcome,
 } from './ruleEvaluator';
@@ -88,12 +89,12 @@ function paddedExpression(totalLength: number): string {
 
 /**
  * A sub-expression that PASSES the gate but resolves to UNRESOLVED at evaluation
- * time: `>` is allow-listed, but `evaluateRelational` gives up unless both
- * operands are numbers or both strings. This is the only way to observe three-valued propagation
+ * time: `>` is allow-listed, but `evaluateRelational` gives up on a list against a
+ * number. (Text against a number now reads false or a stop, ADR 0039.) This is the only way to observe three-valued propagation
  * through the gated API — a group-membership call would be rejected by the gate
  * before the Kleene logic ever runs.
  */
-const UNRESOLVED_CLAUSE = 'user.department > 5';
+const UNRESOLVED_CLAUSE = 'user.roles > 5';
 /** A clause whose value is unknown to us but which Okta answers without stopping. */
 const UNKNOWN_VALUE_CLAUSE = 'user.roles == "x"';
 
@@ -168,9 +169,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'an absent attribute ordered below a value is withheld',
+    // ADR 0039, test 5: null orders lowest without stopping.
+    name: 'an absent attribute ordered below a value matches',
     expression: 'user.division < "Platform"',
-    expected: 'unevaluable',
+    expected: 'match',
   },
   {
     name: 'a string predicate over an absent attribute is false',
@@ -178,8 +180,14 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'a value-returning string function over an absent attribute still declines',
+    // ADR 0039, tests 2 and 3.
+    name: 'String.len over an absent attribute is 0',
     expression: 'String.len(user.division) == 0',
+    expected: 'match',
+  },
+  {
+    name: 'a value-returning string function over an absent attribute still declines',
+    expression: 'String.toUpperCase(user.division) == ""',
     expected: 'unevaluable',
   },
   {
@@ -204,8 +212,14 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'a negated string predicate over an absent attribute withholds: false or a throw',
+    // ADR 0039, test 4: stringContains neither stopped nor gave null.
+    name: 'a negated stringContains over an absent attribute matches',
     expression: '!String.stringContains(user.division, "Plat")',
+    expected: 'match',
+  },
+  {
+    name: 'a negated startsWith over an absent attribute withholds: false or a throw',
+    expression: '!String.startsWith(user.division, "Plat")',
     expected: 'unevaluable',
   },
   {
@@ -254,8 +268,14 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: '! over a non-boolean attribute is unevaluable',
+    // ADR 0039, tests 7 and 14: ! over text stops, a no-match for that user.
+    name: '! over a text attribute stops',
     expression: '!user.department',
+    expected: 'no-match',
+  },
+  {
+    name: '! over a number attribute is unevaluable',
+    expression: '!user.headcount',
     expected: 'unevaluable',
   },
   {
@@ -423,14 +443,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'String.endsWith matching',
+    // ADR 0039, test 26: Okta refuses String.endsWith in a group rule at save.
+    name: 'String.endsWith is refused at save',
     expression: 'String.endsWith(user.email, "example.com")',
-    expected: 'match',
-  },
-  {
-    name: 'String.endsWith non-matching',
-    expression: 'String.endsWith(user.email, "@other.example")',
-    expected: 'no-match',
+    expected: 'unevaluable',
   },
   {
     name: 'String.join matching',
@@ -495,9 +511,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'String.substring gives up on an out-of-range end rather than clamping',
+    // ADR 0039, test 39.
+    name: 'String.substring clamps an end past the text',
     expression: 'String.substring(user.firstName, 0, 99) == "Ada"',
-    expected: 'unevaluable',
+    expected: 'match',
   },
   {
     name: 'String.substringAfter matching',
@@ -510,11 +527,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'String.substringAfter gives up when the separator is absent',
-    // Okta does not publish whether a missing separator yields the empty string
-    // or the whole input, and the two produce opposite verdicts.
+    // ADR 0039, test 40: an absent separator gives empty text.
+    name: 'String.substringAfter gives empty text when the separator is absent',
     expression: 'String.substringAfter(user.firstName, "@") == ""',
-    expected: 'unevaluable',
+    expected: 'match',
   },
   {
     name: 'String.substringBefore matching',
@@ -568,10 +584,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    // Okta's CSV note covers text written in the call; unconverted, an attribute's stops.
-    name: 'Arrays.contains withholds a match over a text attribute',
+    // ADR 0039, test 22b: an attribute's text is a one-item list.
+    name: 'Arrays.contains matches over a text attribute',
     expression: 'Arrays.contains(user.department, "Engineering")',
-    expected: 'unevaluable',
+    expected: 'match',
   },
   {
     name: 'Arrays.contains misses over a text attribute, converted or not',
@@ -715,9 +731,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'unevaluable',
   },
   {
-    name: 'reason concat-non-string: a null operand',
+    // ADR 0039, test 35: a missing value joined to text is not empty text.
+    name: 'a null operand joined to text does not equal the text alone',
     expression: 'user.andy + "x" == "x"',
-    expected: 'unevaluable',
+    expected: 'no-match',
   },
   {
     name: 'a boolean joined to text renders as Java does',
@@ -1025,7 +1042,8 @@ describe('ruleEvaluator parity — tryEvaluateRuleExpression outcome table', () 
   });
 
   it('covers every SUPPORTED_FUNCTIONS entry with a match and a no-match row', () => {
-    for (const fnName of SUPPORTED_FUNCTIONS.keys()) {
+    // A function Okta refuses at save never answers (ADR 0039).
+    for (const fnName of [...SUPPORTED_FUNCTIONS.keys()].filter((n) => !REFUSED_FUNCTIONS.has(n))) {
       const rows = OUTCOME_CASES.filter((c) => c.expression.includes(`${fnName}(`));
       expect(
         rows.some((c) => c.expected === 'match'),
@@ -1130,7 +1148,12 @@ const GATE_CASES: readonly GateCase[] = [
     expression: 'String.startsWith(user.a, "x")',
     expected: true,
   },
-  { name: 'accepts String.endsWith', expression: 'String.endsWith(user.a, "x")', expected: true },
+  // ADR 0039, test 26.
+  {
+    name: 'rejects String.endsWith, which Okta refuses at save',
+    expression: 'String.endsWith(user.a, "x")',
+    expected: false,
+  },
   {
     name: 'accepts String.append',
     expression: 'String.append(user.a, "x") == "yx"',

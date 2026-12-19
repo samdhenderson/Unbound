@@ -39,13 +39,14 @@ import {
   operatorSymbol,
   isBraceList,
   isElvisExpression,
+  isMapExpression,
   isParenthesised,
   heldSemicolon,
   heldStrayComma,
   type ElvisExpression,
   parseOktaExpression,
 } from './rules/ruleParser';
-import { csvListReadings, textRenderings } from './rules/csvList';
+import { csvItems, csvListReadings, textRenderings } from './rules/csvList';
 import {
   compileSafeRegex,
   matchCompiled,
@@ -116,23 +117,39 @@ export type RuleExprValue = ExprValue;
  * - `regex-too-complex`: the pattern or the text is past one of the engine's
  *   hard caps (length, state count, step budget), so the check did not run.
  * - `regex-match-mode`: matching the whole text and matching a part of it disagree, and
- *   Okta does not document which `matches`, or `isMemberOfGroupNameRegex` with a counted
- *   repetition or `(?i)`, reads.
- * - `csv-list`: comma-separated text in an `Arrays.*` list slot whose answer depends on
- *   how it is split, trimmed or typed, which Okta does not document, or text from an
- *   attribute, which Okta's note does not cover: unconverted, the rule stops.
+ *   Okta does not document which `isMemberOfGroupNameRegex` with a counted repetition or
+ *   `(?i)` reads.
+ * - `group-name-case`: a group-name comparison whose answer depends on how Okta treats case,
+ *   accents or spaces. A live org matched `isMemberOfGroupName` across ASCII letter case
+ *   (ADR 0039, test 11); a name or argument holding another character, or differing only
+ *   in spaces, withholds, and so does any other group-name function where case changes the
+ *   answer.
+ * - `null-ordering`: an ordering with a missing side whose readings disagree: `null` ordered
+ *   lowest, read as `0` or `""`, or (for `missing > x`) a stop (ADR 0039, tests 5 and 37).
+ *   `null` against `null`, a boolean or a list withholds too.
+ * - `concat-null`: `+` joining a missing value. A live org showed only that it is not read
+ *   as empty text (test 35): `null` flows on, `"null"` is joined, the missing value reads as
+ *   `0` beside a number, or the rule stops.
+ * - `csv-list`: comma-separated text in an `Arrays.*` list slot that holds a quote or an
+ *   empty item, or text from an attribute whose answer depends on whether it is split at
+ *   its commas.
  * - `replace-target`: `String.replaceFirst` whose answer depends on whether its target
  *   is a regular expression or literal text.
- * - `null-ordering`: an ordering with `null` that SpEL's comparator makes `true`
- *   (`user.x < 3`); Okta may stop instead.
- * - `separator-not-found`: `substringAfter` or `substringBefore` without its separator,
- *   where the value readings (text, `null`) answer differently.
  * - `chained-comparison`: two comparisons chained without parentheses (`a < b == c`),
  *   which SpEL's grammar rejects; withholds the whole rule wherever it sits.
- * - `strict-equality`: `===` or `!==`, which jsep reads and SpEL does not have; withholds
- *   the whole rule wherever it sits.
- * - `semicolon`: a `;` outside a string, which jsep drops and SpEL does not have; withholds
- *   the whole rule.
+ * - `strict-equality`: `===` or `!==`. Okta refuses `===` at save (ADR 0039, test 48); SpEL
+ *   has no `!==` either (§5).
+ * - `semicolon`: a `;` outside a string. Okta refuses the rule at save (ADR 0039).
+ * - `matches-operator`: the `matches` operator. Okta refuses it in a group rule at save
+ *   (ADR 0039).
+ * - `refused-function`: `String.endsWith` or `isMemberOfAnyGroupName`, which Okta refuses
+ *   at save (ADR 0039).
+ * - `internal-property-name`: `user.getInternalProperty` with a literal name other than
+ *   `"status"` or `"id"`. Okta refused `"created"` at save (ADR 0039, test 43; §5).
+ * - `profile-path`: `user.profile` or `user.profile.<name>`. Okta refuses the rule at save
+ *   (ADR 0039).
+ * - `condition-not-boolean`: the condition, or an operand of AND or OR, is text, a number
+ *   or a list for this user. Okta refused text there at save (ADR 0039, test 13; §5).
  * - `stray-comma`: a leading or trailing `,` outside any call or list, which jsep drops and
  *   SpEL does not allow; withholds the whole rule.
  * - `unknown-fn`: a call outside {@link SUPPORTED_FUNCTIONS}. The result names the
@@ -154,9 +171,9 @@ export type RuleExprValue = ExprValue;
  * - `attribute-shape`: an attribute holding an object, or a list nested in a list, which
  *   the operand model does not carry.
  * - `empty-target`: `String.replace` with an empty target.
- * - `negation-operand-type`: `!` applied to a string, number or list
- *   (`!user.department`). SpEL converts or throws and Okta does not say which, so
- *   no verdict is given.
+ * - `negation-operand-type`: `!` applied to a number, a list or text Spring reads as a
+ *   boolean (`"true"`, `"no"`): SpEL may convert it, and Okta was not seen doing so. `!`
+ *   over other text or a missing value stops (ADR 0039).
  * - `field-not-fetched`: a field we do not carry ({@link USER_FIELDS_NOT_FETCHED}),
  *   which withholds the whole rule wherever it is read, or the status or id behind
  *   `user.getInternalProperty` that this response did not carry: a fact about our
@@ -164,22 +181,21 @@ export type RuleExprValue = ExprValue;
  *   the *profile* is a different fact. It is `null`, the only way Okta reports "no
  *   value", and resolves rather than declining.
  * - `top-level-field`: `user.<name>` names a top-level account field
- *   ({@link USER_TOP_LEVEL_FIELDS}). Okta documents that a group rule cannot read
- *   `user.status` directly and reads the account through `user.getInternalProperty`.
- *   What Okta does with the read is undocumented (it may refuse the rule), so it
- *   withholds the whole rule wherever it is read.
- * - `internal-property`: `user.getInternalProperty` asked for anything but `"status"`
- *   or `"id"`, or given a non-literal argument (which withholds the whole rule), or a
- *   status outside the values Okta lists (Okta's reference says `DEPROVISIONED` "isn't
- *   supported for this function").
+ *   ({@link USER_TOP_LEVEL_FIELDS}). Okta refuses the rule at save (ADR 0039, seen for
+ *   `status` and `id`), wherever the read sits.
+ * - `internal-property`: `user.getInternalProperty` given a non-literal argument (which
+ *   withholds the whole rule), or a status outside the values Okta lists (Okta's reference
+ *   says `DEPROVISIONED` "isn't supported for this function").
  * - `may-throw`: the walk passed a part Okta may stop on (see {@link ThrowRisk}) and
  *   would otherwise answer `true`, or a missing value read as `null` and as empty text
  *   gives different answers. A stop matches no one, so the readings disagree.
- * - `not-a-boolean`: fully resolved, but not to a boolean, so it is not a
- *   condition (`user.department`, `"Engineering"`), or a string, number or list used
- *   as a truth value under `&&`, `||` or a ternary test.
- * - `index-out-of-range`: an index (`x[n]`, `Arrays.get(x, n)`) is negative. Okta
- *   does not document what it answers there.
+ * - `not-a-boolean`: fully resolved, but not to a boolean, so it is not a condition (a
+ *   ternary or function that gives text), or a string, number or list used as a ternary
+ *   test or reached as a truth value where {@link conditionNotBoolean} cannot see its type.
+ * - `index-out-of-range`: an index (`x[n]`, `Arrays.get(x, n)`) is negative, where Okta
+ *   documents no answer, or `Arrays.get` past the end, which a live org showed only does not
+ *   stop and is not the text compared (ADR 0039, test 38): read as `null` or `""`, never
+ *   ordered or tested against `null`.
  * - `index-not-integer`: an index that is not a whole number (`x[1.5]`).
  * - `walk-failed`: the walk threw (a pathologically nested expression can
  *   exhaust the stack).
@@ -194,13 +210,19 @@ export type RuleUnevaluableReason =
   | 'regex-unsupported-syntax'
   | 'regex-too-complex'
   | 'regex-match-mode'
+  | 'group-name-case'
+  | 'null-ordering'
+  | 'concat-null'
   | 'csv-list'
   | 'replace-target'
-  | 'null-ordering'
-  | 'separator-not-found'
   | 'chained-comparison'
   | 'strict-equality'
   | 'semicolon'
+  | 'matches-operator'
+  | 'refused-function'
+  | 'internal-property-name'
+  | 'profile-path'
+  | 'condition-not-boolean'
   | 'stray-comma'
   | 'unknown-fn'
   | 'fn-arity'
@@ -218,6 +240,38 @@ export type RuleUnevaluableReason =
   | 'index-out-of-range'
   | 'index-not-integer'
   | 'walk-failed';
+
+/**
+ * The reason codes that say Okta refuses the rule when it is saved, so it never runs: each
+ * seen as a refusal in a live org (ADR 0039).
+ */
+export type RefusedAtSaveReason = Extract<
+  RuleUnevaluableReason,
+  | 'strict-equality'
+  | 'semicolon'
+  | 'top-level-field'
+  | 'matches-operator'
+  | 'refused-function'
+  | 'internal-property-name'
+  | 'profile-path'
+  | 'condition-not-boolean'
+>;
+
+const REFUSED_AT_SAVE: ReadonlySet<RuleUnevaluableReason> = new Set<RefusedAtSaveReason>([
+  'strict-equality',
+  'semicolon',
+  'top-level-field',
+  'matches-operator',
+  'refused-function',
+  'internal-property-name',
+  'profile-path',
+  'condition-not-boolean',
+]);
+
+/** Whether a reason code says Okta refuses the rule at save. */
+export function isRefusedAtSave(reason: RuleUnevaluableReason): reason is RefusedAtSaveReason {
+  return REFUSED_AT_SAVE.has(reason);
+}
 
 /**
  * One group the user belongs to, as the `isMemberOf*` functions need to see it.
@@ -328,12 +382,29 @@ interface Readings {
   readonly reason: RuleUnevaluableReason;
 }
 
-/** Result of evaluating a node: a concrete value, a set of {@link Readings}, or {@link UNRESOLVED}. */
-type EvalResult = ExprValue | Readings | Unresolved;
+/**
+ * Sentinel for "Okta stops evaluating here": a part a live org was seen to stop on for the
+ * user (ADR 0039), such as `null` read as a truth value. A stop is not a value: it ends the
+ * rule for that user, who does not match, however the rest of the condition reads. The walk
+ * honours SpEL's short-circuit, so a part it skips never stops it.
+ */
+const STOPPED: unique symbol = Symbol('stopped');
+type Stopped = typeof STOPPED;
+
+/**
+ * Result of evaluating a node: a concrete value, a set of {@link Readings},
+ * {@link UNRESOLVED} or {@link STOPPED}.
+ */
+type EvalResult = ExprValue | Readings | Unresolved | Stopped;
 
 /** Whether the three-valued evaluator failed to resolve a node. */
 function isUnresolved(result: EvalResult): result is Unresolved {
   return result === UNRESOLVED;
+}
+
+/** Whether Okta stops on a node for this user. */
+function isStopped(result: EvalResult): result is Stopped {
+  return result === STOPPED;
 }
 
 /** Whether a result is a set of {@link Readings}. */
@@ -385,19 +456,37 @@ function oneOf(
 }
 
 /**
+ * The value readings give where some of them stop: the rest, with the stop marked, since a
+ * stop matches no one. All stopping is a stop.
+ */
+function unlessStopped(
+  answers: readonly (ExprValue | Readings | Stopped)[],
+  reason: RuleUnevaluableReason,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  const values = answers.filter((answer): answer is ExprValue | Readings => !isStopped(answer));
+  if (values.length === 0) return STOPPED;
+  if (values.length < answers.length) markMayThrow(options);
+  return oneOf(values, reason, options);
+}
+
+/**
  * Apply `fn` to resolved inputs, once per combination of their readings, and collapse the
- * answers. Unresolved anywhere is unresolved.
+ * answers. A stop anywhere is a stop: SpEL evaluates every operand and argument before the
+ * operation, so a stopping one ends the rule whatever the others are. Otherwise unresolved
+ * anywhere is unresolved.
  */
 function liftValues(
   inputs: readonly EvalResult[],
   fn: (values: readonly ExprValue[]) => EvalResult,
   options: EvaluationWalkOptions,
 ): EvalResult {
+  if (inputs.some(isStopped)) return STOPPED;
   let reason: RuleUnevaluableReason | undefined;
   let count = 1;
   for (const input of inputs) {
     if (isUnresolved(input)) return UNRESOLVED;
-    if (!isReadings(input)) continue;
+    if (isStopped(input) || !isReadings(input)) continue;
     reason ??= input.reason;
     count *= input.values.length;
     // Checked before any combination is built: twenty two-way inputs are a million.
@@ -409,13 +498,13 @@ function liftValues(
     const choices = alternativesOf(input);
     combinations = combinations.flatMap((head) => choices.map((choice) => [...head, choice]));
   }
-  const answers: (ExprValue | Readings)[] = [];
+  const answers: (ExprValue | Readings | Stopped)[] = [];
   for (const values of combinations) {
     const answer = fn(values);
     if (isUnresolved(answer)) return UNRESOLVED;
     answers.push(answer);
   }
-  return oneOf(answers, reason, options);
+  return unlessStopped(answers, reason, options);
 }
 
 // ---------------------------------------------------------------------------
@@ -539,26 +628,34 @@ function isDeclined(result: EvalResult | Declined): result is Declined {
 }
 
 /**
- * Item `position` of a list: the one rule `x[n]` and `Arrays.get(x, n)` share.
+ * Item `position` of a list: the one rule `x[n]` (`form: 'index'`) and `Arrays.get(x, n)`
+ * (`form: 'get'`) share.
  *
  * Okta documents both forms (`{1, 2, 3}[0]`, `user.arrayProperty[0]`,
  * `Arrays.get({0, 1, 2}, 0)`) only for an index inside the list, counting from
- * 0. Past the end, or into a `null`, reads as `null` or a stop (both readings
- * fail an `==` with a value). A negative or fractional index declines. Indexing a
- * string is undocumented (SpEL would answer a character), so a non-list declines
- * as `operand-type`.
+ * 0. Into a `null`, both stop (ADR 0039). Past the end, `Arrays.get` was seen not to
+ * stop and not to equal the text compared (test 38), which `null` and `""` stand for; an
+ * ordering of it withholds (see `evaluateBinary`). `x[n]` past the end reads as `null` or a
+ * stop. A
+ * negative or fractional index declines. Indexing a string is undocumented (SpEL would
+ * answer a character), so a non-list declines as `operand-type`.
  */
 function indexInto(
   target: ExprValue,
   position: number,
   options: EvaluationWalkOptions,
+  form: 'index' | 'get',
 ): EvalResult | Declined {
   if (!Number.isInteger(position)) return { declined: 'index-not-integer' };
   if (position < 0) return { declined: 'index-out-of-range' };
-  if (target !== null && !Array.isArray(target)) return { declined: 'operand-type' };
-  if (target === null || position >= target.length) {
-    markMayThrow(options);
-    return null;
+  if (target === null) return STOPPED;
+  if (!Array.isArray(target)) return { declined: 'operand-type' };
+  if (position >= target.length) {
+    if (form === 'index') {
+      markMayThrow(options);
+      return null;
+    }
+    return { kind: 'readings', values: [null, ''], reason: 'index-out-of-range' };
   }
   return target[position];
 }
@@ -604,27 +701,32 @@ function withOneString(args: readonly ExprValue[], fn: (a: string) => EvalResult
 }
 
 /**
- * Apply `fn` to the list in an `Arrays.*` list slot. Okta documents that
- * comma-separated text there is "converted into arrays", not how, so text answers
- * once per {@link csvListReadings} list, and the answers collapse where they agree.
- * Text that is not written in the call also marks a stop (`csv-list`, in `evaluateCall`).
+ * Apply `fn` to the list in an `Arrays.*` list slot. Comma-separated text there is split at
+ * its commas and each item trimmed. A live org kept the items text in `Arrays.contains` (ADR
+ * 0039, tests 21, 22, 33): `typing: 'text'` reads them so ({@link csvItems}), and so do
+ * `Arrays.size` and `Arrays.isEmpty`, which typing cannot change. Every other function also
+ * reads them typed, as Okta's reference prints `Arrays.flatten('10, 20, 30, 40')`
+ * ({@link csvListReadings}), and the answers collapse where they agree.
  */
 function withList(
   value: ExprValue | undefined,
   options: EvaluationWalkOptions,
+  typing: 'text' | 'typed',
   fn: (items: readonly ExprScalar[]) => EvalResult | Declined,
 ): EvalResult | Declined {
   if (Array.isArray(value)) return fn(value);
   if (typeof value !== 'string') return UNRESOLVED;
-  const lists = csvListReadings(value);
-  if (!lists) return { declined: 'csv-list', ourGap: true };
-  const answers: (ExprValue | Readings)[] = [];
-  for (const items of lists) {
+  const lists = typing === 'text' ? [csvItems(value)] : csvListReadings(value);
+  if (!lists || lists.some((items) => items === undefined)) {
+    return { declined: 'csv-list', ourGap: true };
+  }
+  const answers: (ExprValue | Readings | Stopped)[] = [];
+  for (const items of lists as readonly (readonly ExprScalar[])[]) {
     const answer = settle(fn(items), options);
     if (isUnresolved(answer)) return UNRESOLVED;
     answers.push(answer);
   }
-  return oneOf(answers, 'csv-list', options);
+  return unlessStopped(answers, 'csv-list', options);
 }
 
 /**
@@ -642,7 +744,14 @@ function evaluateArraysContains(
   // Okta's rule surface does not nest them — so decline rather than compare by
   // reference, which would always be `false`.
   if (Array.isArray(needle) || needle === undefined) return UNRESOLVED;
-  return withList(args[0], options, (items) => items.some((item) => item === needle));
+  return withList(args[0], options, 'text', (items) => {
+    if (items.some((item) => item === needle)) return true;
+    // Unlike types were seen unequal, or the rule stopped (ADR 0039, tests 22, 33).
+    if (needle !== null && items.some((item) => item !== null && typeof item !== typeof needle)) {
+      markMayThrow(options);
+    }
+    return false;
+  });
 }
 
 /**
@@ -656,30 +765,27 @@ function evaluateArraysAdd(
 ): EvalResult | Declined {
   const value = args[1];
   if (value === undefined || !isScalar(value)) return UNRESOLVED;
-  return withList(args[0], options, (items) => [...items, value]);
+  return withList(args[0], options, 'typed', (items) => [...items, value]);
 }
 
 /**
  * `Arrays.flatten(value, …)`: every value in order, a list's items in place, as Okta
  * documents (`Arrays.flatten(10, {20, 30}, 40)` → `{10, 20, 30, 40}`). Text is a
- * comma-separated list (`Arrays.flatten('10, 20, 30, 40')`), read every way
- * {@link csvListReadings} reads it.
+ * comma-separated list (`Arrays.flatten('10, 20, 30, 40')`), read both ways
+ * {@link csvListReadings} reads it: its items as text, or typed.
  */
 function evaluateArraysFlatten(
   args: readonly ExprValue[],
   options: EvaluationWalkOptions,
 ): EvalResult | Declined {
-  let lists: (readonly ExprScalar[])[] = [[]];
+  const lists: ExprScalar[][] = [[], []];
   for (const arg of args) {
-    let parts: readonly (readonly ExprScalar[])[];
-    if (!isScalar(arg)) parts = [arg];
+    if (!isScalar(arg)) lists.forEach((list) => list.push(...arg));
     else if (typeof arg === 'string') {
       const read = csvListReadings(arg);
       if (!read) return { declined: 'csv-list', ourGap: true };
-      parts = read;
-    } else parts = [[arg]];
-    lists = lists.flatMap((head) => parts.map((part) => [...head, ...part]));
-    if (lists.length > MAX_READINGS * MAX_READINGS) return { declined: 'csv-list', ourGap: true };
+      lists.forEach((list, i) => list.push(...(read[i] ?? [])));
+    } else lists.forEach((list) => list.push(arg));
   }
   return oneOf(lists, 'csv-list', options);
 }
@@ -691,7 +797,7 @@ function evaluateArraysGet(
 ): EvalResult | Declined {
   const position = args[1];
   if (typeof position !== 'number') return UNRESOLVED;
-  return withList(args[0], options, (items) => indexInto(items, position, options));
+  return withList(args[0], options, 'typed', (items) => indexInto(items, position, options, 'get'));
 }
 
 /**
@@ -753,9 +859,10 @@ function evaluateReplaceFirst(args: readonly ExprValue[]): EvalResult | Declined
 }
 
 /**
- * `String.substring(str, startIndex, endIndex)`. Past the end, Java's `substring`
- * stops and Apache Commons Lang's clamps to the text, so the answer is the clamped
- * text with the stop marked. A negative index declines: Commons counts it from the end.
+ * `String.substring(str, startIndex, endIndex)`. An end past the text clamps to it, as a
+ * live org showed (ADR 0039, test 39). A start past the text or past the end reads as
+ * empty text or a stop (Java's `substring` stops, Apache Commons Lang's answers empty
+ * text). A negative index declines: Commons counts it from the end.
  */
 function evaluateSubstring(args: readonly ExprValue[], options: EvaluationWalkOptions): EvalResult {
   const source = asString(args[0]);
@@ -763,36 +870,24 @@ function evaluateSubstring(args: readonly ExprValue[], options: EvaluationWalkOp
   const end = asInteger(args[2]);
   if (isUnresolved(source) || isUnresolved(start) || isUnresolved(end)) return UNRESOLVED;
   if (start < 0 || end < 0) return UNRESOLVED;
-  if (end <= source.length && start <= end) return source.slice(start, end);
+  if (start <= end && start <= source.length) return source.slice(start, end);
   markMayThrow(options);
-  const clampedEnd = Math.min(end, source.length);
-  return start > clampedEnd ? '' : source.slice(start, clampedEnd);
+  return '';
 }
 
 /**
- * `String.substringAfter` / `String.substringBefore`. A separator not found answers
- * a value (Apache Commons Lang: the text before, nothing after) or `null`, and Okta
- * does not say which: both readings flow on, with no stop marked.
+ * `String.substringAfter` / `String.substringBefore`. A separator not found answers empty
+ * text after and the whole text before, as a live org showed (ADR 0039, tests 40 and 41).
  */
-function substringAfter(
-  source: string,
-  separator: string,
-  options: EvaluationWalkOptions,
-): EvalResult {
+function substringAfter(source: string, separator: string): EvalResult {
   const at = source.indexOf(separator);
-  return at === -1
-    ? oneOf(['', null], 'separator-not-found', options)
-    : source.slice(at + separator.length);
+  return at === -1 ? '' : source.slice(at + separator.length);
 }
 
-/** See {@link substringAfter}: same not-found readings, other side of the split. */
-function substringBefore(
-  source: string,
-  separator: string,
-  options: EvaluationWalkOptions,
-): EvalResult {
+/** See {@link substringAfter}: the other side of the split. */
+function substringBefore(source: string, separator: string): EvalResult {
   const at = source.indexOf(separator);
-  return at === -1 ? oneOf([source, null], 'separator-not-found', options) : source.slice(0, at);
+  return at === -1 ? source : source.slice(0, at);
 }
 
 /**
@@ -862,11 +957,11 @@ export const SUPPORTED_FUNCTIONS: ReadonlyMap<string, SupportedFunction> = new M
   ],
   [
     'String.substringAfter',
-    { arity: 2, evaluate: (a, o) => withTwoStrings(a, (s, sep) => substringAfter(s, sep, o)) },
+    { arity: 2, evaluate: (a) => withTwoStrings(a, (s, sep) => substringAfter(s, sep)) },
   ],
   [
     'String.substringBefore',
-    { arity: 2, evaluate: (a, o) => withTwoStrings(a, (s, sep) => substringBefore(s, sep, o)) },
+    { arity: 2, evaluate: (a) => withTwoStrings(a, (s, sep) => substringBefore(s, sep)) },
   ],
   ['Arrays.contains', { arity: 2, evaluate: (a, o) => evaluateArraysContains(a, o) }],
   // Okta documents `Arrays.size(NULL)` as 0 and `Arrays.isEmpty(NULL)` as true.
@@ -874,20 +969,21 @@ export const SUPPORTED_FUNCTIONS: ReadonlyMap<string, SupportedFunction> = new M
     'Arrays.size',
     {
       arity: 1,
-      evaluate: (a, o) => (a[0] === null ? 0 : withList(a[0], o, (items) => items.length)),
+      evaluate: (a, o) => (a[0] === null ? 0 : withList(a[0], o, 'text', (items) => items.length)),
     },
   ],
   [
     'Arrays.isEmpty',
     {
       arity: 1,
-      evaluate: (a, o) => (a[0] === null ? true : withList(a[0], o, (items) => items.length === 0)),
+      evaluate: (a, o) =>
+        a[0] === null ? true : withList(a[0], o, 'text', (items) => items.length === 0),
     },
   ],
   ['Arrays.get', { arity: 2, evaluate: (a, o) => evaluateArraysGet(a, o) }],
   [
     'Arrays.toCsvString',
-    { arity: 1, evaluate: (a, o) => withList(a[0], o, (items) => items.join(',')) },
+    { arity: 1, evaluate: (a, o) => withList(a[0], o, 'typed', (items) => items.join(',')) },
   ],
   ['Arrays.add', { arity: 2, evaluate: (a, o) => evaluateArraysAdd(a, o) }],
   ['Arrays.flatten', { arity: { minArgs: 1 }, evaluate: (a, o) => evaluateArraysFlatten(a, o) }],
@@ -967,10 +1063,8 @@ function groupAnswer(matched: boolean): GroupArgumentVerdict {
 }
 
 /**
- * The six functions that compare an argument against a field of each group.
- *
- * Every one of them can always answer, because the comparison is a plain string
- * operation over a list documented to be complete.
+ * The functions that compare an argument with each group's id. They always answer: the
+ * comparison is a plain string operation over a list documented to be complete.
  */
 function byField(
   matches: (group: RuleGroupContextEntry, argument: string) => boolean,
@@ -1048,46 +1142,180 @@ function anyNameMatches(
 }
 
 /**
- * `isMemberOfGroupNameRegex`, run through the linear-time engine, each group name
- * matched in full (Java `matches()`). A pattern using syntax ADR 0002's first subset
- * declined (`{n,m}`, a leading `(?i)`) answers only where a match of any part agrees
- * (ADR 0038); otherwise it declines `regex-match-mode`.
+ * `isMemberOfGroupNameRegex` for one pattern: each group name matched in full (Java
+ * `matches()`), and, when `bothModes` is set, also as a find, answering only where the two
+ * agree (`regex-match-mode`, ADR 0038).
  *
  * A per-name decline must not silently drop that group: any definite `true`
  * still answers `true`, but a `false` is only claimable when every name
  * evaluated. Otherwise the whole call declines.
  */
-function matchesAnyByRegex(groups: RuleGroupContext, pattern: string): GroupArgumentVerdict {
+function regexAnswer(
+  groups: RuleGroupContext,
+  pattern: string,
+  bothModes: boolean,
+): GroupArgumentVerdict {
   const programs = scopedPrograms(pattern);
   if (programs.kind === 'declined') return programs;
   const full = anyNameMatches(groups, programs.full);
-  if (!programs.full.widened || full.kind === 'declined') return full;
+  if (!bothModes || full.kind === 'declined') return full;
   if (typeof programs.find === 'string') return { kind: 'declined', reason: programs.find };
   const find = anyNameMatches(groups, programs.find);
   if (find.kind === 'declined') return find;
   return full.matched === find.matched ? full : { kind: 'declined', reason: 'regex-match-mode' };
 }
 
+/** Whether text holds a non-ASCII letter that has another case. */
+function hasNonAsciiCase(text: string): boolean {
+  return Array.from(text).some(
+    (char) => (char.codePointAt(0) ?? 0) > 0x7f && char.toLowerCase() !== char.toUpperCase(),
+  );
+}
+
 /**
- * Name matching is case-sensitive, mirroring Okta's own evaluation: two groups
- * differing only in case are two different groups, and lower-casing here would
- * report a membership the tenant does not have.
+ * `isMemberOfGroupNameRegex`, run through the linear-time engine. A pattern using syntax ADR
+ * 0002's first subset declined (`{n,m}`, a leading `(?i)`) answers only where a find agrees
+ * (ADR 0038). Okta ignores ASCII case in `isMemberOfGroupName` (ADR 0039); whether it does here
+ * was not seen, so the call answers only where the pattern with and without `(?i)` agree.
+ */
+function matchesAnyByRegex(groups: RuleGroupContext, pattern: string): GroupArgumentVerdict {
+  const programs = scopedPrograms(pattern);
+  if (programs.kind === 'declined') return programs;
+  const { widened } = programs.full;
+  const exact = regexAnswer(groups, pattern, widened);
+  if (exact.kind === 'declined' || pattern.startsWith('(?i)')) return exact;
+  const folded = regexAnswer(groups, `(?i)${pattern}`, widened);
+  if (folded.kind === 'declined') return folded;
+  const sameEitherWay =
+    folded.matched === exact.matched && (exact.matched || !hasNonAsciiCase(pattern));
+  return sameEitherWay ? exact : { kind: 'declined', reason: 'group-name-case' };
+}
+
+/** Text with its ASCII letters lowered: the fold every case-insensitive comparison shares. */
+function asciiFold(text: string): string {
+  return text.replace(/[A-Z]/g, (char) => char.toLowerCase());
+}
+
+/**
+ * Text as the loosest comparison Okta might make reads it: compatibility forms decomposed,
+ * accents dropped, spaces removed, and Unicode case folded both ways.
+ */
+function looseName(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\s/gu, '')
+    .toUpperCase()
+    .toLowerCase();
+}
+
+/**
+ * One group name against an `isMemberOfGroupName` argument. A live org matched names that
+ * differ only in ASCII letter case (ADR 0039, test 11), which shows no more about how: Java's
+ * `equalsIgnoreCase` and a database collation part on other letters, accents and spaces. So
+ * the same name, or one differing only in ASCII case, matches; one that the loosest such
+ * comparison would also match is unsettled; anything else does not match.
+ */
+function exactNameAnswer(groupName: string, argument: string): boolean | 'unsettled' {
+  if (asciiFold(groupName) === asciiFold(argument)) return true;
+  return looseName(groupName) === looseName(argument) ? 'unsettled' : false;
+}
+
+/**
+ * `isMemberOfGroupName` and `isMemberOfAnyGroupName` over the user's groups: any group that
+ * matches answers `true`; otherwise an unsettled group withholds (`group-name-case`).
+ */
+function byExactName(groups: RuleGroupContext, argument: string): GroupArgumentVerdict {
+  let unsettled = false;
+  for (const group of groups) {
+    const answer = exactNameAnswer(group.name, argument);
+    if (answer === true) return groupAnswer(true);
+    if (answer === 'unsettled') unsettled = true;
+  }
+  return unsettled ? { kind: 'declined', reason: 'group-name-case' } : groupAnswer(false);
+}
+
+/**
+ * The prefix and substring name functions, which a live org did not run: they answer only
+ * where case does not change the answer (ASCII, Unicode lower and upper case all agree with
+ * the exact comparison).
+ */
+function byName(
+  test: (name: string, argument: string) => boolean,
+): GroupMembershipFunction['matchesAny'] {
+  return (groups, argument) => {
+    const any = (fold: (text: string) => string): boolean =>
+      groups.some((group) => test(fold(group.name), fold(argument)));
+    const exact = any((text) => text);
+    const settled =
+      exact === any(asciiFold) &&
+      exact === any((text) => text.toLowerCase()) &&
+      exact === any((text) => text.toUpperCase());
+    return settled ? groupAnswer(exact) : { kind: 'declined', reason: 'group-name-case' };
+  };
+}
+
+/**
+ * Id matching is exact. `isMemberOfGroupName` matches across ASCII letter case
+ * ({@link byExactName}); the other name functions answer only where case does not matter
+ * ({@link byName}).
  */
 const GROUP_MEMBERSHIP_IMPLEMENTATIONS: ReadonlyMap<string, GroupMembershipFunction> = new Map([
   ['isMemberOfGroup', { matchesAny: byField((g, a) => g.id === a), variadic: false }],
   ['isMemberOfAnyGroup', { matchesAny: byField((g, a) => g.id === a), variadic: true }],
-  ['isMemberOfGroupName', { matchesAny: byField((g, a) => g.name === a), variadic: false }],
-  ['isMemberOfAnyGroupName', { matchesAny: byField((g, a) => g.name === a), variadic: true }],
+  ['isMemberOfGroupName', { matchesAny: byExactName, variadic: false }],
+  ['isMemberOfAnyGroupName', { matchesAny: byExactName, variadic: true }],
   [
     'isMemberOfGroupNameStartsWith',
-    { matchesAny: byField((g, a) => g.name.startsWith(a)), variadic: false },
+    { matchesAny: byName((n, a) => n.startsWith(a)), variadic: false },
   ],
-  [
-    'isMemberOfGroupNameContains',
-    { matchesAny: byField((g, a) => g.name.includes(a)), variadic: false },
-  ],
+  ['isMemberOfGroupNameContains', { matchesAny: byName((n, a) => n.includes(a)), variadic: false }],
   ['isMemberOfGroupNameRegex', { matchesAny: matchesAnyByRegex, variadic: false }],
 ]);
+
+/**
+ * Whether one group's name matches a name-taking membership function's argument, as the
+ * evaluator reads it, or `undefined` when the evaluator would decline (letter case it cannot
+ * settle, or a pattern the bounded regex engine declines). For the group-reference lint.
+ *
+ * @param functionName - A name-taking membership function (`isMemberOfGroupName`, …).
+ * @param groupName - The group's name. **Untrusted.**
+ * @param argument - The function's argument. **Untrusted.**
+ */
+export function groupNameMatches(
+  functionName: string,
+  groupName: string,
+  argument: string,
+): { readonly matched: boolean } | { readonly declined: RuleUnevaluableReason } | undefined {
+  const implementation = GROUP_MEMBERSHIP_IMPLEMENTATIONS.get(functionName);
+  if (!implementation) return undefined;
+  const verdict = implementation.matchesAny([{ id: '', name: groupName }], argument);
+  return verdict.kind === 'answer' ? { matched: verdict.matched } : { declined: verdict.reason };
+}
+
+/**
+ * The first of the user's groups a name-taking membership function matches for one
+ * argument, as the evaluator reads it, or `declined` when no group matches and some group
+ * cannot be settled (letter case, accents, spaces, or a pattern the regex engine declines).
+ * The one name matcher the explainer, the access comparison and the blast radius share.
+ *
+ * @param functionName - A name-taking membership function (`isMemberOfGroupName`, …).
+ * @param groups - The groups to search. **Untrusted** names.
+ * @param argument - The function's argument. **Untrusted.**
+ */
+export function findGroupByName<G extends RuleGroupContextEntry>(
+  functionName: string,
+  groups: readonly G[],
+  argument: string,
+): { readonly kind: 'resolved'; readonly matched?: G } | { readonly kind: 'declined' } {
+  let declined = false;
+  for (const group of groups) {
+    const result = groupNameMatches(functionName, group.name, argument);
+    if (result === undefined || 'declined' in result) declined = true;
+    else if (result.matched) return { kind: 'resolved', matched: group };
+  }
+  return declined ? { kind: 'declined' } : { kind: 'resolved' };
+}
 
 // ---------------------------------------------------------------------------
 // AST narrowing helpers (jsep's Expression carries an index signature, so each
@@ -1251,29 +1479,32 @@ function entrySupported(
 // ---------------------------------------------------------------------------
 
 /**
- * A value as `&&`, `||` or a ternary test reads it, propagating {@link UNRESOLVED}.
- * Only a boolean is a truth value. `null` reads as false with the stop marked. A
- * string, number or list gives up (`not-a-boolean`): SpEL converts some and stops on
- * others, and Okta documents neither, so no JavaScript truthiness is applied.
- * {@link Readings} decide only when every value reads the same way.
+ * A value as `&&`, `||` or a ternary test reads it, propagating {@link UNRESOLVED} and
+ * {@link STOPPED}. Only a boolean is a truth value. `null` stops: a live org stopped on a
+ * missing value read as true or false (ADR 0039, test 6). A string, number or list gives up
+ * (`not-a-boolean`): SpEL converts some and stops on others, and no JavaScript truthiness is
+ * applied. {@link Readings} decide only when every value that does not stop reads the same
+ * way; a reading that stops marks the walk.
  */
-function truthiness(result: EvalResult, options: EvaluationWalkOptions): boolean | Unresolved {
-  if (isUnresolved(result)) return UNRESOLVED;
+function truthiness(
+  result: EvalResult,
+  options: EvaluationWalkOptions,
+): boolean | Unresolved | Stopped {
+  if (isUnresolved(result) || isStopped(result)) return result;
   if (isReadings(result)) {
-    let decided: boolean | undefined;
-    let split = false;
+    const truths: (boolean | Stopped)[] = [];
     for (const value of result.values) {
       const truth = truthiness(value, options);
       if (isUnresolved(truth)) return UNRESOLVED;
-      if (decided === undefined) decided = truth;
-      else if (decided !== truth) split = true;
+      truths.push(truth);
     }
-    return split || decided === undefined ? giveUpOnOurGap(result.reason, options) : decided;
+    const decided = new Set(truths.filter((truth): truth is boolean => !isStopped(truth)));
+    if (decided.size === 0) return STOPPED;
+    if (decided.size > 1) return giveUpOnOurGap(result.reason, options);
+    if (decided.size < truths.length) markMayThrow(options);
+    return [...decided][0];
   }
-  if (result === null) {
-    markMayThrow(options);
-    return false;
-  }
+  if (result === null) return STOPPED;
   return typeof result === 'boolean' ? result : giveUp('not-a-boolean', options);
 }
 
@@ -1306,12 +1537,10 @@ function giveUpLogged(reason: RuleUnevaluableReason, options: EvaluationWalkOpti
  * Top-level `OktaUser` fields a condition may name as `user.<name>`, which a group rule
  * cannot read that way.
  *
- * In Classic EL `user.<name>` is a profile attribute, and Okta documents that a group
- * rule cannot use `user.status` directly: it reads the account through
- * `user.getInternalProperty`. What Okta does with a stored `user.status` (reject it, or
- * read a profile attribute of that name) is undocumented, so every read of one of these
- * names withholds as `top-level-field` and marks the throw risk, even when the profile
- * carries an attribute of that name.
+ * Okta documents that a group rule reads the account through `user.getInternalProperty`,
+ * and refuses `user.status` and `user.id` at save (ADR 0039, tests 23 and 25). The other
+ * names here are read the same way, so every read of one withholds as `top-level-field`,
+ * even when the profile carries an attribute of that name.
  *
  * Exported so the candidate search, the lints and the attribute picker treat these names
  * the way this walk does.
@@ -1429,48 +1658,41 @@ function resolveMember(node: jsep.MemberExpression, options: EvaluationWalkOptio
   return null;
 }
 
-/** Three-valued conjunction: `false` wins over unresolved, unresolved wins over `true`. */
-function evaluateAnd(
-  left: EvalResult,
-  right: EvalResult,
+/**
+ * A connective's answer once its left side did not decide it. A right side that stops ends
+ * the rule; behind an unresolved left side it reads as "the left side's deciding answer, or
+ * a stop", which is that answer with the stop marked. Otherwise three-valued: the deciding
+ * answer wins over unresolved, unresolved over the other.
+ */
+function evaluateConnective(
+  isAnd: boolean,
+  left: boolean | Unresolved,
+  right: boolean | Unresolved | Stopped,
   options: EvaluationWalkOptions,
 ): EvalResult {
-  const a = truthiness(left, options);
-  const b = truthiness(right, options);
-  if (a === false || b === false) return false;
-  if (isUnresolved(a) || isUnresolved(b)) return UNRESOLVED;
-  return true;
-}
-
-/** Three-valued disjunction: `true` wins over unresolved, unresolved wins over `false`. */
-function evaluateOr(
-  left: EvalResult,
-  right: EvalResult,
-  options: EvaluationWalkOptions,
-): EvalResult {
-  const a = truthiness(left, options);
-  const b = truthiness(right, options);
-  if (a === true || b === true) return true;
-  if (isUnresolved(a) || isUnresolved(b)) return UNRESOLVED;
-  return false;
+  const decisive = !isAnd;
+  if (isStopped(right)) {
+    if (!isUnresolved(left)) return STOPPED;
+    markMayThrow(options);
+    return decisive;
+  }
+  if (left === decisive || right === decisive) return decisive;
+  if (isUnresolved(left) || isUnresolved(right)) return UNRESOLVED;
+  return !decisive;
 }
 
 /**
- * Ordering. Two numbers compare numerically; two strings compare by UTF-16
- * code-unit order (JS `<` on strings), which sorts `""` below every populated
- * value and uppercase before lowercase.
+ * Ordering. Two numbers compare numerically; two strings compare by UTF-16 code-unit order
+ * (JS `<` on strings, Java's `compareTo`), which sorts `""` below every populated value and
+ * uppercase before lowercase. A live org ordered `"Sales"` after `"M"` (ADR 0039, test 37).
  *
- * A `null` side reads two ways: SpEL's comparator orders it below every value, or
- * Okta stops. Where the first reading answers `false` (`null > 3`, `3 < null`) both fail,
- * so it answers `false` with the stop marked; where it answers `true` (`null < 3`) it
- * gives up. Anything else (a boolean, a list, or a string against a number) gives up,
- * which marks a stop: SpEL refuses to order unlike types, and Okta documents none of
- * these.
- *
- * Okta's "Blank versus null attribute values" article states the blank rule
- * ("a blank string will always evaluate as 'less than' any other populated string
- * value") and its recommended guard is itself a string `>`; SpEL orders
- * `Comparable`s, which strings are.
+ * A `null` side reads every way a live org left open (ADR 0039): below every value, as SpEL's
+ * comparator orders it, or as `0` against a number and `""` against text (test 5 matched
+ * `user.level < 3` for a user with no level, which both give), and for `>` and `>=` with the
+ * missing side on the left also a stop (test 37: `missing > "M"` did not match). The answer
+ * stands where they agree, else withholds (`null-ordering`). `null` against `null`, a
+ * boolean or a list withholds. Text against a number is not converted: it answers `false` or
+ * stops (test 36), which a stop marks. Anything else (a boolean, a list) gives up.
  */
 function evaluateRelational(
   operator: string,
@@ -1479,42 +1701,56 @@ function evaluateRelational(
   options: EvaluationWalkOptions,
 ): EvalResult {
   const symbol = operatorSymbol(operator);
-  if (left === null || right === null) {
-    // SpEL's `StandardTypeComparator`: null equals null and orders below anything else.
-    const order = left === right ? 0 : left === null ? -1 : 1;
-    const holds =
-      symbol === '<'
-        ? order < 0
-        : symbol === '>'
-          ? order > 0
-          : symbol === '<='
-            ? order <= 0
-            : order >= 0;
-    if (holds) return giveUp('null-ordering', options);
-    markMayThrow(options);
-    return false;
-  }
+  const holds = (order: number): boolean =>
+    symbol === '<'
+      ? order < 0
+      : symbol === '>'
+        ? order > 0
+        : symbol === '<='
+          ? order <= 0
+          : order >= 0;
+  if (left === null || right === null) return orderWithNull(symbol, left, right, holds, options);
   const bothNumbers = typeof left === 'number' && typeof right === 'number';
   const bothStrings = typeof left === 'string' && typeof right === 'string';
-  if (!bothNumbers && !bothStrings) return giveUp('operand-type', options);
-  switch (symbol) {
-    case '<':
-      return left < right;
-    case '>':
-      return left > right;
-    case '<=':
-      return left <= right;
-    case '>=':
-      return left >= right;
-    default:
-      return giveUp('unsupported-operator', options);
+  if (bothNumbers || bothStrings) return holds(left < right ? -1 : left > right ? 1 : 0);
+  const textAndNumber =
+    (typeof left === 'string' && typeof right === 'number') ||
+    (typeof left === 'number' && typeof right === 'string');
+  if (!textAndNumber) return giveUp('operand-type', options);
+  markMayThrow(options);
+  return false;
+}
+
+/** The readings of an ordering with a `null` side; see {@link evaluateRelational}. */
+function orderWithNull(
+  symbol: string,
+  left: ExprValue,
+  right: ExprValue,
+  holds: (order: number) => boolean,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  const other = left === null ? right : left;
+  if (other === null || (typeof other !== 'number' && typeof other !== 'string')) {
+    return giveUp('null-ordering', options);
   }
+  const substitute = typeof other === 'number' ? 0 : '';
+  const [a, b] = left === null ? [substitute, other] : [other, substitute];
+  const lowest = holds(left === null ? -1 : 1);
+  const asEmpty = holds(a < b ? -1 : a > b ? 1 : 0);
+  // The missing side on the left of `>` or `>=`, as test 37 had it, or on the right of `<`
+  // or `<=`, which is the same ordering mirrored.
+  const missingAbove = left === null ? symbol === '>' || symbol === '>=' : symbol.startsWith('<');
+  if (missingAbove) markMayThrow(options);
+  return oneOf([lowest, asEmpty], 'null-ordering', options);
 }
 
 /**
- * `+` over two resolved values. Two strings join. Text with a number or boolean joins
- * each way SpEL may render it ({@link textRenderings}), with no stop marked (Okta answers a
- * value). Text with `null` joins as `"null"` or as empty text, or stops. Anything else
+ * `+` over two resolved values. Two numbers add (ADR 0039, test 51). Two strings join. Text
+ * with a number or boolean joins each way SpEL may render it ({@link textRenderings}), with no
+ * stop marked (Okta answers a value). A live org did not read a missing value joined to text as
+ * empty text (test 35), and nothing more is known: text with `null` reads as `null` flowing on,
+ * as the text joined to `"null"`, or as a stop. A number with `null` reads as `null`, as the
+ * number (the missing value read as `0`, as orderings may read it), or as a stop. Anything else
  * gives up.
  */
 function evaluateConcat(
@@ -1523,6 +1759,14 @@ function evaluateConcat(
   options: EvaluationWalkOptions,
 ): EvalResult {
   if (typeof left === 'string' && typeof right === 'string') return left + right;
+  if (typeof left === 'number' && typeof right === 'number') return left + right;
+  if (
+    (typeof left === 'number' && right === null) ||
+    (left === null && typeof right === 'number')
+  ) {
+    markMayThrow(options);
+    return oneOf([null, left ?? right], 'concat-null', options);
+  }
   const textOnLeft = typeof left === 'string';
   const text = textOnLeft ? left : right;
   const other = textOnLeft ? right : left;
@@ -1530,7 +1774,7 @@ function evaluateConcat(
   const join = (rendered: string): string => (textOnLeft ? text + rendered : rendered + text);
   if (other === null) {
     markMayThrow(options);
-    return oneOf([join('null'), text], 'concat-non-string', options);
+    return oneOf([null, join('null')], 'concat-null', options);
   }
   if (typeof other !== 'number' && typeof other !== 'boolean') {
     return giveUp('concat-non-string', options);
@@ -1540,34 +1784,7 @@ function evaluateConcat(
   return oneOf(renderings.map(join), 'concat-non-string', options);
 }
 
-/**
- * Okta's deprecated `matches` operator: text against a regular expression, run through
- * the linear-time engine. Whether it matches the whole text (Java `matches()`, as SpEL's
- * operator does) or a part is undocumented, so where the two differ the answer is both
- * ({@link Readings}, `regex-match-mode`). A `null` subject reads false, or a stop.
- */
-function evaluateMatches(
-  subject: ExprValue,
-  pattern: ExprValue,
-  options: EvaluationWalkOptions,
-): EvalResult {
-  if (typeof pattern !== 'string') return giveUp('operand-type', options);
-  if (subject === null) {
-    markMayThrow(options);
-    return false;
-  }
-  if (typeof subject !== 'string') return giveUp('operand-type', options);
-  const programs = scopedPrograms(pattern);
-  if (programs.kind === 'declined') return giveUpLogged(programs.reason, options);
-  if (typeof programs.find === 'string') return giveUpLogged(programs.find, options);
-  const full = matchCompiled(programs.full, subject);
-  const part = matchCompiled(programs.find, subject);
-  if (full.kind === 'declined') return giveUpLogged(regexDeclineReason(full.reason), options);
-  if (part.kind === 'declined') return giveUpLogged(regexDeclineReason(part.reason), options);
-  return oneOf([full.matched, part.matched], 'regex-match-mode', options);
-}
-
-/** A comparison, `+` or `matches` over two resolved values (never a connective). */
+/** A comparison or `+` over two resolved values (never a connective). */
 function applyBinary(
   operator: string,
   left: ExprValue,
@@ -1575,7 +1792,6 @@ function applyBinary(
   options: EvaluationWalkOptions,
 ): EvalResult {
   if (CONCAT_OPERATORS.has(operator)) return evaluateConcat(left, right, options);
-  if (MATCHES_OPERATORS.has(operator)) return evaluateMatches(left, right, options);
 
   // `===` on two arrays is reference equality, which is `false` for every pair this
   // module can construct — a confident "these differ" about values that may well be
@@ -1587,10 +1803,15 @@ function applyBinary(
     return equality ? giveUpOnOurGap('list-equality', options) : giveUp('operand-type', options);
   }
 
-  // Strict, type-sensitive equality. Okta does not document case for == (corpus key
-  // `case-sensitivity`); the preview reads it as exact.
-  if (EQUALITY_OPERATORS.has(operator)) return left === right;
-  if (INEQUALITY_OPERATORS.has(operator)) return left !== right;
+  // Strict, case-sensitive equality, as a live org showed (ADR 0039, test 8). Unlike types
+  // (text and a number, text and a boolean) were seen not to match (tests 15, 16), which is
+  // `false` or a stop, so the stop is marked. `null` against a value was seen answer
+  // without stopping (test 46).
+  const equality = EQUALITY_OPERATORS.has(operator);
+  if (equality || INEQUALITY_OPERATORS.has(operator)) {
+    if (left !== null && right !== null && typeof left !== typeof right) markMayThrow(options);
+    return equality ? left === right : left !== right;
+  }
   if (RELATIONAL_OPERATORS.has(operator)) {
     return evaluateRelational(operator, left, right, options);
   }
@@ -1602,14 +1823,20 @@ function evaluateBinary(node: jsep.BinaryExpression, options: EvaluationWalkOpti
   const left = evaluateNode(node.left, options);
   const isAnd = AND_OPERATORS.has(operator);
   if (isAnd || OR_OPERATORS.has(operator)) {
-    // SpEL reads left to right and stops once the left side decides, so a right
-    // side that would throw is never reached then.
+    // SpEL reads left to right and stops once the left side decides, so a right side
+    // that would stop is never reached then (ADR 0039, test 32).
     const decided = truthiness(left, options);
-    if (decided === !isAnd) return decided;
-    const right = evaluateNode(node.right, options);
-    return isAnd ? evaluateAnd(left, right, options) : evaluateOr(left, right, options);
+    if (isStopped(decided) || decided === !isAnd) return decided;
+    const right = truthiness(evaluateNode(node.right, options), options);
+    return evaluateConnective(isAnd, decided, right, options);
   }
   const right = evaluateNode(node.right, options);
+  // `Arrays.get` past the end is known only not to stop and not to be the text compared.
+  const pastEnd = (result: EvalResult): boolean =>
+    isReadings(result) && result.reason === 'index-out-of-range';
+  if (RELATIONAL_OPERATORS.has(operator) && (pastEnd(left) || pastEnd(right))) {
+    return giveUp('index-out-of-range', options);
+  }
   return liftValues(
     [left, right],
     ([a, b]) => applyBinary(operator, a ?? null, b ?? null, options),
@@ -1629,6 +1856,61 @@ function evaluateBinary(node: jsep.BinaryExpression, options: EvaluationWalkOpti
  * even if another declined; only an all-false pass with no decline answers
  * `false`.
  */
+/** Identity Engine's `user.getGroups({…})`, as {@link calleeName} reads it. */
+const GET_GROUPS_CALLEE = 'user.getGroups';
+
+/** The functions a `user.getGroups` list is answered inside: its size is all they read. */
+const GROUP_COUNT_FUNCTIONS: ReadonlySet<string> = new Set(['Arrays.size', 'Arrays.isEmpty']);
+
+/** Whether a node is a `user.getGroups(…)` call, whatever its criteria. */
+function isGetGroupsCall(node: jsep.Expression | undefined): node is jsep.CallExpression {
+  return node !== undefined && isCallExpression(node) && calleeName(node) === GET_GROUPS_CALLEE;
+}
+
+/**
+ * The group name `user.getGroups({'group.profile.name': name, 'operator': 'EXACT'})` names,
+ * the one criteria shape seen working in a live org (ADR 0039, test 45). Undefined for any
+ * other shape.
+ */
+function getGroupsExactName(node: jsep.CallExpression): string | undefined {
+  const [criteria] = node.arguments;
+  if (node.arguments.length !== 1 || !criteria || !isMapExpression(criteria)) return undefined;
+  const entries = new Map<string, string>();
+  criteria.keys.forEach((key, index) => {
+    const value = criteria.values[index];
+    const name = isLiteral(key) ? key.value : isIdentifier(key) ? key.name : undefined;
+    if (typeof name === 'string' && value && isLiteral(value) && typeof value.value === 'string') {
+      entries.set(name, value.value);
+    }
+  });
+  const exact = criteria.keys.length === 2 && entries.get('operator') === 'EXACT';
+  return exact ? entries.get('group.profile.name') : undefined;
+}
+
+/**
+ * `Arrays.size` or `Arrays.isEmpty` over an exact-name `user.getGroups`: how many of the
+ * user's groups carry that name. Whether the name is compared with case is not known, so
+ * it withholds where case changes the count.
+ */
+function countGroupsNamed(
+  name: string,
+  groupName: string,
+  options: EvaluationWalkOptions,
+): EvalResult {
+  const { groups } = options;
+  if (!groups) return giveUpOnOurGap('group-membership-fn', options);
+  const count = (fold: (text: string) => string): number =>
+    groups.filter((group) => fold(group.name) === fold(groupName)).length;
+  const exact = count((text) => text);
+  const folds = [
+    asciiFold,
+    (text: string) => text.toLowerCase(),
+    (text: string) => text.toUpperCase(),
+  ];
+  if (folds.some((fold) => count(fold) !== exact)) return giveUp('group-name-case', options);
+  return name === 'Arrays.size' ? exact : exact === 0;
+}
+
 function evaluateGroupMembershipCall(
   node: jsep.CallExpression,
   name: string,
@@ -1646,7 +1928,7 @@ function evaluateGroupMembershipCall(
   if (wrongArity) return giveUpLogged('fn-arity', options);
 
   const args = evaluateArguments(node, options);
-  if (args === UNRESOLVED) return UNRESOLVED;
+  if (args === UNRESOLVED || args === STOPPED) return args;
   return liftValues(args, (values) => answerMembership(fn, groups, values, options), options);
 }
 
@@ -1678,23 +1960,25 @@ function answerMembership(
 }
 
 /**
- * Every argument of a call, in order, or {@link UNRESOLVED} once all are walked. SpEL
- * evaluates every argument before the call, so each is walked even after one fails:
- * a later one may throw or mark the throw risk.
+ * Every argument of a call, in order; {@link STOPPED} when one stops, else
+ * {@link UNRESOLVED} when one fails to resolve. SpEL evaluates every argument before the
+ * call, so each is walked even after one fails: a later one may stop or mark the risk.
  */
 function evaluateArguments(
   node: jsep.CallExpression,
   options: EvaluationWalkOptions,
-): (ExprValue | Readings)[] | Unresolved {
+): (ExprValue | Readings)[] | Unresolved | Stopped {
   const args: (ExprValue | Readings)[] = [];
   let unresolved = false;
+  let stopped = false;
   for (const argument of node.arguments) {
     const value = evaluateNode(argument, options);
     // The argument's own walk has already attributed a reason.
     if (isUnresolved(value)) unresolved = true;
+    else if (isStopped(value)) stopped = true;
     else args.push(value);
   }
-  return unresolved ? UNRESOLVED : args;
+  return stopped ? STOPPED : unresolved ? UNRESOLVED : args;
 }
 
 /** An implementation's answer as a walk result: a decline gives up, a bare UNRESOLVED too. */
@@ -1748,7 +2032,7 @@ function nullReadings(
     case 'Arrays.contains': {
       if (args[0] === null) return oneOf([false, null], reason, options);
       const answer = settle(fn.evaluate(args, options), options);
-      return isUnresolved(answer) ? answer : oneOf([answer, null], reason, options);
+      return isUnresolved(answer) ? answer : unlessStopped([answer, null], reason, options);
     }
     case 'Arrays.get':
       return args[1] === null ? giveUp(reason, options) : null;
@@ -1763,7 +2047,7 @@ function nullReadings(
       for (const text of texts) {
         const answer = substituted(text);
         if (isUnresolved(answer)) return answer;
-        readings.push(answer);
+        if (!isStopped(answer)) readings.push(answer);
       }
       if (STRING_PREDICATES.has(name)) readings.push(false);
       // The missing value is what splits these, whatever a nested reading carried.
@@ -1841,7 +2125,7 @@ const INTERNAL_PROPERTY_CALLEE = 'user.getInternalProperty';
 
 /**
  * The internal properties Okta documents for `user.getInternalProperty`, all of which
- * this evaluator reads. Any other name withholds the whole rule (`internal-property`).
+ * this evaluator reads. Okta refuses any other name at save (`internal-property-name`).
  */
 export const EVALUATED_INTERNAL_PROPERTIES: ReadonlySet<string> = new Set(['status', 'id']);
 
@@ -1866,9 +2150,9 @@ function evaluateInternalProperty(
 ): EvalResult {
   if (node.arguments.length !== 1) return giveUp('fn-arity', options);
   const property = internalPropertyName(node);
-  if (property === undefined || !EVALUATED_INTERNAL_PROPERTIES.has(property)) {
-    return giveUp('internal-property', options);
-  }
+  if (property === undefined) return giveUp('internal-property', options);
+  if (!EVALUATED_INTERNAL_PROPERTIES.has(property))
+    return giveUp('internal-property-name', options);
   const raw = (options.user as unknown as Record<string, unknown>)[property];
   if (raw === undefined) return giveUpOnOurGap('field-not-fetched', options);
   if (typeof raw !== 'string') return giveUp('internal-property', options);
@@ -1898,6 +2182,16 @@ function resolvedCalleeName(node: jsep.CallExpression): string | undefined {
 function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions): EvalResult {
   const name = resolvedCalleeName(node);
   if (name === INTERNAL_PROPERTY_CALLEE) return evaluateInternalProperty(node, options);
+  const [first] = node.arguments;
+  if (
+    name &&
+    GROUP_COUNT_FUNCTIONS.has(name) &&
+    node.arguments.length === 1 &&
+    isGetGroupsCall(first)
+  ) {
+    const groupName = getGroupsExactName(first);
+    if (groupName !== undefined) return countGroupsNamed(name, groupName, options);
+  }
   const fn = name ? SUPPORTED_FUNCTIONS.get(name) : undefined;
   if (!name || !fn) {
     if (name && GROUP_MEMBERSHIP_FUNCTIONS.has(name)) {
@@ -1913,7 +2207,7 @@ function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions)
   }
 
   const args = evaluateArguments(node, options);
-  if (args === UNRESOLVED) return UNRESOLVED;
+  if (args === UNRESOLVED || args === STOPPED) return args;
   const computedListSlots = listSlotsOf(name, node.arguments.length).filter(
     (slot) => !isStringLiteral(node.arguments[slot]),
   );
@@ -1921,19 +2215,80 @@ function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions)
     args,
     (values) => {
       // Okta's CSV note covers text written in the call. Computed text (an attribute)
-      // may not be converted, and then the rule stops.
-      if (computedListSlots.some((slot) => typeof values[slot] === 'string')) {
+      // was seen read as a one-item list by `Arrays.contains` (ADR 0039, test 22b);
+      // whether a comma in it splits is not known, so both readings stand. In any other
+      // function it was not run: it may not be converted, and then the rule stops.
+      const slot = computedListSlots.find((index) => typeof values[index] === 'string');
+      if (slot !== undefined && name !== 'Arrays.contains') {
         markMayThrow(options, 'csv-list');
+        return answerCall(name, fn, values, options);
       }
-      // Okta documents no other function's answer for `null`: it may stop on it.
-      if (!NULL_DOCUMENTED_FUNCTIONS.has(name) && values.includes(null)) {
-        markMayThrow(options);
-        return nullReadings(name, fn, values, options);
+      if (slot !== undefined) {
+        const whole = values.map((value, index) =>
+          index === slot && typeof value === 'string' ? [value] : value,
+        );
+        const answers = [whole, values].map((variant) => answerCall(name, fn, variant, options));
+        const settled = answers.filter(
+          (answer): answer is ExprValue | Readings | Stopped => !isUnresolved(answer),
+        );
+        return settled.length < answers.length
+          ? UNRESOLVED
+          : unlessStopped(settled, 'csv-list', options);
       }
-      return settle(fn.evaluate(values, options), options);
+      return answerCall(name, fn, values, options);
     },
     options,
   );
+}
+
+/** A function's answer for resolved arguments, a `null` among them read as observed or every way. */
+function answerCall(
+  name: string,
+  fn: SupportedFunction,
+  values: readonly ExprValue[],
+  options: EvaluationWalkOptions,
+): EvalResult {
+  if (NULL_DOCUMENTED_FUNCTIONS.has(name) || !values.includes(null)) {
+    return settle(fn.evaluate(values, options), options);
+  }
+  const observed = observedNullAnswer(name, values, options);
+  if (observed !== undefined) return observed;
+  // Okta documents no other function's answer for `null`: it may stop on it.
+  markMayThrow(options);
+  return nullReadings(name, fn, values, options);
+}
+
+/**
+ * A function's answer for a missing subject as seen in a live org (ADR 0039):
+ * `String.len` gives `0` (tests 2, 3); `String.stringContains` does not stop and is not
+ * `true` for a needle empty text does not hold (test 4); `Arrays.get` stops (test 38);
+ * `String.substringAfter` is not empty text, or the rule stops (test 40). Undefined
+ * where no observation covers the call.
+ */
+function observedNullAnswer(
+  name: string,
+  values: readonly ExprValue[],
+  options: EvaluationWalkOptions,
+): EvalResult | undefined {
+  const [subject, ...rest] = values;
+  if (subject !== null || rest.includes(null)) return undefined;
+  switch (name) {
+    case 'String.len':
+      return 0;
+    case 'String.stringContains': {
+      const [needle] = rest;
+      return typeof needle === 'string'
+        ? oneOf([false, ''.includes(needle)], 'may-throw', options)
+        : undefined;
+    }
+    case 'Arrays.get':
+      return STOPPED;
+    case 'String.substringAfter':
+      markMayThrow(options);
+      return null;
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -1966,12 +2321,16 @@ function evaluateConditional(
   options: EvaluationWalkOptions,
 ): EvalResult {
   const test = truthiness(evaluateNode(node.test, options), options);
+  if (isStopped(test)) return STOPPED;
   if (!isUnresolved(test)) {
     return evaluateNode(test ? node.consequent : node.alternate, options);
   }
   const consequent = evaluateNode(node.consequent, options);
   const alternate = evaluateNode(node.alternate, options);
   if (isUnresolved(consequent) || isUnresolved(alternate)) return UNRESOLVED;
+  if (isStopped(consequent) || isStopped(alternate)) {
+    return unlessStopped([consequent, alternate], 'may-throw', options);
+  }
   return isSameValue(consequent, alternate) ? consequent : UNRESOLVED;
 }
 
@@ -2027,7 +2386,7 @@ function evaluateIndex(
   const target = evaluateNode(node.object, options);
   return liftValues(
     [target],
-    ([value]) => settle(indexInto(value ?? null, position, options), options),
+    ([value]) => settle(indexInto(value ?? null, position, options, 'index'), options),
     options,
   );
 }
@@ -2061,11 +2420,31 @@ function evaluateElvis(node: ElvisExpression, options: EvaluationWalkOptions): E
   );
 }
 
-/** `!` over one resolved value: see {@link evaluateNode}. */
+/**
+ * Text Spring's converter reads as a boolean, where `!` would convert rather than stop.
+ * Empty text converts to `null`.
+ */
+const BOOLEAN_TEXT: ReadonlySet<string> = new Set([
+  'true',
+  'on',
+  'yes',
+  '1',
+  'false',
+  'off',
+  'no',
+  '0',
+  '',
+]);
+
+/**
+ * `!` over one resolved value: see {@link evaluateNode}. Over `null` the rule stops for
+ * that user (ADR 0039, test 7); over text Spring cannot read as a boolean it stops too
+ * (tests 7, 14). Text it can read, a number or a list stays withheld.
+ */
 function negate(argument: ExprValue, options: EvaluationWalkOptions): EvalResult {
-  if (argument === null) {
-    markMayThrow(options);
-    return false;
+  if (argument === null) return STOPPED;
+  if (typeof argument === 'string' && !BOOLEAN_TEXT.has(argument.trim().toLowerCase())) {
+    return STOPPED;
   }
   if (typeof argument !== 'boolean') return giveUp('negation-operand-type', options);
   return !argument;
@@ -2105,10 +2484,8 @@ function evaluateNode(node: jsep.Expression, options: EvaluationWalkOptions): Ev
       return giveUp('unsupported-operator', options);
     }
     if (!NEGATION_OPERATORS.has(node.operator)) return giveUp('unsupported-node', options);
-    // `!` negates a boolean. Over `null` it reads as false with the stop marked: Okta
-    // was seen not to match `!user.x` standing alone (ADR 0004 §4), which rules out
-    // `true`. A string, number or list converts or stops, and Okta does not say which.
-    // An operand that already failed to resolve keeps the reason it was given.
+    // `!` negates a boolean; see negate for what it does to anything else. An operand
+    // that already failed to resolve keeps the reason it was given.
     const argument = evaluateNode(node.argument, options);
     return liftValues([argument], ([value]) => negate(value ?? null, options), options);
   }
@@ -2181,7 +2558,7 @@ function failsEveryReading(result: ExprValue | Readings): boolean {
 }
 
 /**
- * A whole condition's verdict from its walk. With a stop marked, `false` keeps its
+ * A whole condition's verdict from its walk. A definite stop is no-match. With a stop marked, `false` keeps its
  * verdict (a stop matches no one too) and `true` withholds as `may-throw`. A missing value
  * standing as the condition fails, and {@link Readings} that do not all fail withhold with
  * their reason.
@@ -2195,7 +2572,8 @@ function verdictOf(walk: WalkOutcome): RuleMatchResult {
       ...namedFunction(walk.functionName),
     };
   }
-  if (failsEveryReading(result)) return { outcome: 'no-match' };
+  // A stop is that user's no-match: the rule stays active and the user does not join.
+  if (isStopped(result) || failsEveryReading(result)) return { outcome: 'no-match' };
   if (isReadings(result)) return { outcome: 'unevaluable', reasonCode: result.reason };
   if (typeof result !== 'boolean') return { outcome: 'unevaluable', reasonCode: 'not-a-boolean' };
   return mayThrow ? { outcome: 'unevaluable', reasonCode: stopReason } : { outcome: 'match' };
@@ -2250,6 +2628,7 @@ export function tryEvaluateRuleExpression(
 
   // Gate 1 — grammar: is every node of the expression on the allow-list?
   if (!entrySupported(entry, ast, groups !== undefined)) return 'unevaluable';
+  if (conditionNotBoolean(ast, user)) return 'unevaluable';
 
   // Gate 2 — shape, and deliberately INDEPENDENT of gate 1: an expression can
   // be entirely allow-listed and still not be a condition (`user.department`,
@@ -2258,6 +2637,27 @@ export function tryEvaluateRuleExpression(
   // understand, whatever it reduced to. Collapsing the two gates would turn
   // those into `no-match`, which membership attribution reads as a manual add.
   return verdictOf(walkAst(ast, { user, groups })).outcome;
+}
+
+/**
+ * Functions Okta refuses in a group rule condition at save (ADR 0039, tests 26 and 27).
+ * Their implementations stay for the other surfaces that run them.
+ */
+export const REFUSED_FUNCTIONS: ReadonlySet<string> = new Set([
+  'String.endsWith',
+  'isMemberOfAnyGroupName',
+]);
+
+/** `user.profile` or a read through it (`user.profile.department`), which Okta refuses at save. */
+function isProfilePath(node: jsep.MemberExpression): boolean {
+  const isProfile = (member: jsep.Expression): boolean =>
+    isMemberExpression(member) &&
+    !member.computed &&
+    isIdentifier(member.object) &&
+    member.object.name === 'user' &&
+    isIdentifier(member.property) &&
+    member.property.name === 'profile';
+  return isProfile(node) || isProfile(node.object);
 }
 
 /** Reject a node, attributing a reason code (never node text) to the observer. */
@@ -2302,8 +2702,9 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
         : isIdentifier(node.property)
           ? node.property.name
           : undefined;
+    if (isProfilePath(node)) return reject('profile-path', options);
     if (name === undefined) return reject('unsupported-node', options);
-    // Okta may refuse these reads outright, so no position in the rule protects them.
+    // Okta refuses these reads at save (ADR 0039), so no position in the rule protects them.
     if (USER_TOP_LEVEL_FIELDS.has(name)) return reject('top-level-field', options);
     if (USER_FIELDS_NOT_FETCHED.has(name)) return reject('field-not-fetched', options);
     return true;
@@ -2311,13 +2712,28 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
   if (isCallExpression(node)) {
     const name = resolvedCalleeName(node);
     if (name === INTERNAL_PROPERTY_CALLEE) {
-      // A name Okta does not document may be refused outright, wherever it sits.
+      // Okta refuses a name it does not document at save (ADR 0039, test 43).
       if (node.arguments.length !== 1) return reject('fn-arity', options);
       const property = internalPropertyName(node);
+      if (property === undefined) return reject('internal-property', options);
       return (
-        (property !== undefined && EVALUATED_INTERNAL_PROPERTIES.has(property)) ||
-        reject('internal-property', options)
+        EVALUATED_INTERNAL_PROPERTIES.has(property) || reject('internal-property-name', options)
       );
+    }
+    const [first] = node.arguments;
+    if (
+      name &&
+      GROUP_COUNT_FUNCTIONS.has(name) &&
+      node.arguments.length === 1 &&
+      isGetGroupsCall(first)
+    ) {
+      if (getGroupsExactName(first) === undefined) {
+        return reject('unknown-fn', options, GET_GROUPS_CALLEE);
+      }
+      return options.hasGroupContext === true || reject('group-membership-fn', options);
+    }
+    if (name !== undefined && REFUSED_FUNCTIONS.has(name)) {
+      return reject('refused-function', options, name);
     }
     const fn = name ? SUPPORTED_FUNCTIONS.get(name) : undefined;
     if (!fn) {
@@ -2353,6 +2769,7 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
   }
   if (isBinaryExpression(node)) {
     if (STRICT_EQUALITY_OPERATORS.has(node.operator)) return reject('strict-equality', options);
+    if (MATCHES_OPERATORS.has(node.operator)) return reject('matches-operator', options);
     if (!SUPPORTED_BINARY_OPERATORS.has(node.operator)) {
       return reject('unsupported-operator', options);
     }
@@ -2476,7 +2893,7 @@ export type RuleNodeSupport =
   | {
       readonly supported: false;
       readonly reasonCode: RuleUnevaluableReason;
-      /** The function an `unknown-fn` names, when the callee has a name. */
+      /** The function an `unknown-fn` or `refused-function` names, when the callee has a name. */
       readonly functionName?: string;
     };
 
@@ -2527,7 +2944,7 @@ export type RuleNodeEvaluation =
   | {
       readonly resolved: false;
       readonly reasonCode: RuleUnevaluableReason;
-      /** The function an `unknown-fn` names, when the callee has a name. */
+      /** The function an `unknown-fn` or `refused-function` names, when the callee has a name. */
       readonly functionName?: string;
     };
 
@@ -2557,6 +2974,7 @@ export function evaluateRuleNode(
       ...namedFunction(walk.functionName),
     };
   }
+  if (isStopped(walk.result)) return { resolved: true, value: false, orStops: true };
   if (isReadings(walk.result)) {
     return failsEveryReading(walk.result)
       ? { resolved: true, value: false, orStops: true }
@@ -2589,7 +3007,7 @@ export function ruleNodeMayStop(node: jsep.Expression): boolean {
   // A bare `null` standing as a condition reads false or stops too, once `&&` or `||` reads it.
   const { result } = walk;
   const missing = result === null || (isReadings(result) && result.values.includes(null));
-  return walk.mayThrow || missing;
+  return walk.mayThrow || missing || isStopped(result);
 }
 
 /**
@@ -2605,7 +3023,7 @@ export type RuleMatchResult =
   | {
       readonly outcome: 'unevaluable';
       readonly reasonCode: RuleUnevaluableReason;
-      /** The function an `unknown-fn` names, when the callee has a name. */
+      /** The function an `unknown-fn` or `refused-function` names, when the callee has a name. */
       readonly functionName?: string;
     };
 
@@ -2637,7 +3055,41 @@ export function evaluateParsedRule(
     };
   }
 
+  if (conditionNotBoolean(ast, options.user)) {
+    return { outcome: 'unevaluable', reasonCode: 'condition-not-boolean' };
+  }
   return verdictOf(walkAst(ast, options));
+}
+
+/** The profile attribute a `user.<name>` or `user["<name>"]` read names, if it is one. */
+function userAttributeName(node: jsep.MemberExpression): string | undefined {
+  if (!isIdentifier(node.object) || node.object.name !== 'user') return undefined;
+  if (!node.computed) return isIdentifier(node.property) ? node.property.name : undefined;
+  return isLiteral(node.property) && typeof node.property.value === 'string'
+    ? node.property.value
+    : undefined;
+}
+
+/**
+ * Whether the condition, or an operand of AND or OR, is text, a number or a list for this
+ * user: a literal, or an attribute whose value has that type. Okta checks the condition's
+ * type against the schema at save and refuses such a rule (ADR 0039, test 13). An attribute
+ * the user has no value for shows no type, so it never counts here.
+ */
+function conditionNotBoolean(node: jsep.Expression, user: OktaUser): boolean {
+  if (
+    isBinaryExpression(node) &&
+    (AND_OPERATORS.has(node.operator) || OR_OPERATORS.has(node.operator))
+  ) {
+    return conditionNotBoolean(node.left, user) || conditionNotBoolean(node.right, user);
+  }
+  if (isLiteral(node)) return typeof node.value === 'string' || typeof node.value === 'number';
+  if (!isMemberExpression(node)) return false;
+  const name = userAttributeName(node);
+  const profile = user.profile as Record<string, unknown>;
+  if (name === undefined || !Object.prototype.hasOwnProperty.call(profile, name)) return false;
+  const value = profile[name];
+  return typeof value === 'string' || typeof value === 'number' || Array.isArray(value);
 }
 
 /**
