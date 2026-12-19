@@ -283,6 +283,8 @@ export interface AttributeRead {
   /** The identifier (dotted form) or the string literal (computed form) naming the attribute. */
   readonly nameSpan: Span;
   readonly computed: boolean;
+  /** Whether a member access follows the read (`user.status.foo`). */
+  readonly trailingMember: boolean;
 }
 
 /**
@@ -300,7 +302,15 @@ export function attributeReads(doc: RuleDoc): AttributeRead[] {
     const attribute = attributeNameOf(node);
     if (attribute === undefined) return;
     const property = member.property as SpannedExpression;
-    reads.push({ attribute, node, nameSpan: property.span, computed: member.computed });
+    const parent = asMemberExpression(ancestors[ancestors.length - 1] ?? node);
+    const trailingMember = parent !== undefined && parent !== member && parent.object === node;
+    reads.push({
+      attribute,
+      node,
+      nameSpan: property.span,
+      computed: member.computed,
+      trailingMember,
+    });
   });
   return reads;
 }

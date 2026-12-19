@@ -57,9 +57,9 @@ export type GroupKind = 'all' | 'any';
  *   (`user.a.b`), a non-string computed key (`user[x]`), optional chaining, or a member of
  *   a non-identifier (`"a".length`).
  * - `sequence`: a comma or whitespace sequence (`(a, b)`, `a b`).
- * - `matches-operator`: Okta's deprecated regex operator, `x matches "re"`. The parser does
- *   not know it as an operator (it reads a whitespace sequence) and the evaluator does not
- *   run it; it is kept as written.
+ * - `matches-operator`: Okta's deprecated regex operator, `x matches "re"` (or a
+ *   whitespace sequence spelling it in another case). No row states it; it is kept as
+ *   written.
  * - `arithmetic`: a binary operator that is neither a comparison, a connective nor a string
  *   concatenation (`-`, `*`, `??`); a `+` chain with an operand that is not text (a number,
  *   boolean or `null` literal, a list, a node typed number, boolean or list, or arithmetic
@@ -77,8 +77,8 @@ export type GroupKind = 'all' | 'any';
  *   '10.3.1'` holds), so no "more than" is stated.
  * - `safe-navigation`: on an Identity Engine surface, SpEL's `?.`, which yields null
  *   instead of failing on a null receiver.
- * - `not-spel`: on an Identity Engine surface, JavaScript syntax SpEL does not have (`===`,
- *   `!==`, a `[…]` list). Okta would reject it, so it is not read as if it were valid.
+ * - `not-spel`: JavaScript syntax SpEL does not have: `===` and `!==` on every surface, and a
+ *   `[…]` list on an Identity Engine surface. It is not read as if it were SpEL.
  * - `collection-operation`: a SpEL projection or selection on a list (`.![profile.name]`,
  *   `.?[#this == 'mfa']`), whose bracketed expression no reader here models.
  * - `membership-criteria`: a `user.isMemberOf({…})` whose criteria no membership meaning

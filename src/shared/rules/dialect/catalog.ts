@@ -307,7 +307,13 @@ export const FUNCTION_CATALOG = {
   'Convert.*': { kind: 'namespace', category: 'conversion' },
   Instant: { kind: 'namespace', category: 'time' },
   DateTime: { kind: 'namespace', category: 'time' },
-  'String.replaceFirst': { kind: 'function-unpinned', returns: 'string', category: 'text' },
+  // Okta: `String.replaceFirst(String input, matchString, replacementString)`.
+  'String.replaceFirst': {
+    kind: 'function',
+    params: [p('string', 'text'), p('string', 'target'), p('string', 'replacement')],
+    returns: 'string',
+    category: 'text',
+  },
   'Arrays.add': {
     kind: 'function',
     params: [p('array', 'list'), p('any', 'item')],
@@ -450,13 +456,16 @@ export function acceptsArgCount(params: readonly CatalogParam[], argCount: numbe
 /**
  * Whether the panel's evaluator can answer a call to `name`:
  *
- * - `always`: in `SUPPORTED_FUNCTIONS`.
+ * - `always`: in `SUPPORTED_FUNCTIONS`, or the `getInternalProperty` accessor, which the
+ *   evaluator answers for `EVALUATED_INTERNAL_PROPERTIES` (`status` and `id`); a Classic
+ *   surface declares `status`.
  * - `with-group-context`: a group-membership function, answered only when the user's
  *   complete group list is supplied.
  * - `never`: the evaluator reports any call to it unevaluable.
  */
 export function evaluabilityOf(name: string): 'always' | 'with-group-context' | 'never' {
   if (SUPPORTED_FUNCTIONS.has(name)) return 'always';
+  if (name === 'getInternalProperty') return 'always';
   if (GROUP_MEMBERSHIP_FUNCTIONS.has(name)) return 'with-group-context';
   return 'never';
 }
@@ -474,7 +483,7 @@ export function isEvaluable(name: string): boolean {
  *   cannot read.
  * - `java-regex-target`: its target is a Java regex the bounded engine does not yet extend
  *   to.
- * - `returns-collection`: it returns a collection, which no comparison here accepts.
+ * - `returns-collection`: it returns a collection the evaluator does not compute yet.
  * - `group-claims-only`: Okta documents it for group claims only, not for any expression
  *   surface here.
  * - `oie-only`: it exists only in Identity Engine EL; Classic EL has no spelling for it.
@@ -676,9 +685,9 @@ export const SURFACES = {
     dialect: 'classic',
     sources: ['user'],
     /**
-     * Internal properties readable through `accessor`. Not yet evaluable: the evaluator does
-     * not support `getInternalProperty`, and {@link isEvaluable}(`'getInternalProperty'`)
-     * reports so, so the builder must not claim a status clause evaluable until it does.
+     * Internal properties readable through `accessor`. Each is one the evaluator reads
+     * (`EVALUATED_INTERNAL_PROPERTIES`): `status`, from the account, as Okta's reference
+     * documents for group rules. `id` is read too but not offered in the builder.
      */
     internalProperties: [
       { name: 'status', source: 'user', accessor: 'getInternalProperty', category: 'status' },
@@ -712,17 +721,17 @@ export const SURFACES = {
       'Arrays.size',
       'Arrays.toCsvString',
       'Arrays.get',
+      'String.replaceFirst',
+      'Arrays.add',
+      'Arrays.flatten',
     ],
     refused: {
       'Time.*': 'okta-rejects-in-group-rule',
       'Convert.*': 'okta-rejects-in-group-rule',
       Instant: 'org-timezone-unreadable',
       DateTime: 'org-timezone-unreadable',
-      'String.replaceFirst': 'java-regex-target',
-      'Arrays.add': 'returns-collection',
       'Arrays.remove': 'returns-collection',
       'Arrays.clear': 'returns-collection',
-      'Arrays.flatten': 'returns-collection',
       'Groups.*': 'group-claims-only',
       ...OIE_ONLY_REFUSALS,
     },

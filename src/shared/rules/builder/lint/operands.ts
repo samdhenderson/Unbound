@@ -1,8 +1,9 @@
 /**
  * @module shared/rules/builder/lint/operands
- * @description Lints about what a condition's operands are, read off the typed tree: a
- * comparison whose two sides have known, different types (`compare-type-mismatch`), and a
- * read from something that is not one of the surface's sources (`source-outside-surface`).
+ * @description Lints about what a condition's operands are: a comparison whose two sides have
+ * known, different types (`compare-type-mismatch`), a read from something that is not one of
+ * the surface's sources (`source-outside-surface`), and a top-level account field read as
+ * `user.<name>` (`top-level-field`).
  *
  * @remarks
  * - Types are the tree's inference. A side the tree leaves `unknown` (an untyped attribute,
@@ -11,6 +12,7 @@
  * @see docs/rule-builder.md
  */
 
+import { USER_TOP_LEVEL_FIELDS } from '../../../ruleEvaluator';
 import { asIdentifier, asMemberExpression } from '../../clauseShape';
 import type { ValueType } from '../../dialect/catalog';
 import type { RuleDoc } from '../document';
@@ -18,7 +20,7 @@ import type { CompareNode } from '../tree/types';
 import { lintListEquality, lintLiteralTypes } from './attributes';
 import { lintTreeOf, parseNodesBySpan, spanKey, walkTree } from './tree';
 import type { Finding, LintContext } from './types';
-import { attributeComparisons } from './walk';
+import { attributeComparisons, attributeReads, schemaTypes } from './walk';
 
 /**
  * The comparisons the attribute-versus-literal type lints already report
@@ -102,5 +104,55 @@ export function lintOutsideSources(doc: RuleDoc, ctx: LintContext = {}): Finding
       data: { source },
     });
   });
+  return findings;
+}
+
+/** The account fields Okta documents a `user.getInternalProperty` spelling for. */
+const INTERNAL_PROPERTY_SPELLINGS: ReadonlySet<string> = new Set(['status', 'id']);
+
+/**
+ * `top-level-field`: `user.status`, `user.id` or another top-level account field read as
+ * `user.<name>`. Okta documents that a group rule cannot use `user.status` directly and
+ * documents `user.getInternalProperty("status")` and `("id")`; the fix rewrites to those.
+ * `status` is `danger` (Okta documents the refusal); the rest are `warning`. No fix
+ * when a member follows the read or the schema has a profile attribute of that name.
+ *
+ * @returns One finding per such read, spanning the read.
+ */
+export function lintTopLevelFields(doc: RuleDoc, ctx: Pick<LintContext, 'schema'>): Finding[] {
+  const profileNames = ctx.schema ? schemaTypes(ctx.schema) : undefined;
+  const findings: Finding[] = [];
+  for (const { attribute, node, trailingMember } of attributeReads(doc)) {
+    if (!USER_TOP_LEVEL_FIELDS.has(attribute)) continue;
+    // The rewrite would change meaning: a path past the read, or a profile attribute
+    // the author may have meant.
+    const fixable =
+      INTERNAL_PROPERTY_SPELLINGS.has(attribute) &&
+      !trailingMember &&
+      !profileNames?.has(attribute);
+    const finding: Finding = {
+      code: 'top-level-field',
+      severity: attribute === 'status' ? 'danger' : 'warning',
+      span: node.span,
+      data: { attribute },
+    };
+    findings.push(
+      fixable
+        ? {
+            ...finding,
+            fix: {
+              code: 'use-internal-property',
+              patches: [
+                {
+                  start: node.span[0],
+                  end: node.span[1],
+                  text: `user.getInternalProperty("${attribute}")`,
+                },
+              ],
+            },
+          }
+        : finding,
+    );
+  }
   return findings;
 }

@@ -9,7 +9,9 @@
  *   row's rows are gone, a dropped row is still there;
  * - (c) every patch lies inside the row or group the intent edits;
  * - (d) the result parses, and a row dropped elsewhere in its own group
- *   keeps every fixture user's verdict.
+ *   keeps every fixture user's verdict, unless the group holds a row that can
+ *   stop Okta and its order can change the verdict (`orderMatters`): there a
+ *   verdict may only trade a match for no answer, or back.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +23,7 @@ vi.mock('../../../utils/logger', () => ({
 import { leafCount } from '../../../../test/factories/sentence';
 import {
   checkIntent,
-  expectSameVerdict,
+  expectMovedVerdict,
   region,
   rowsOf,
   sentenceCases,
@@ -141,7 +143,7 @@ describe('sentence lens — value, delete and drag intents over the corpus', () 
     }
   });
 
-  it('(b, c, d) a drop anywhere keeps every row; a drop within the row’s own group keeps every verdict', () => {
+  it('(b, c, d) a drop anywhere keeps every row; a drop within the row’s own group keeps every verdict where order cannot matter', () => {
     for (const c of cases) {
       const groups = allPlaced(c.sentence).flatMap(({ item }) =>
         item.kind === 'group' ? [item] : [],
@@ -165,7 +167,9 @@ describe('sentence lens — value, delete and drag intents over the corpus', () 
                 result.ok &&
                   result.patches.every((p) => p.start >= within[0] && p.end <= within[1]),
               ).toBe(true);
-              expectSameVerdict(c, done.text, 'relocate within a group');
+              if (expectMovedVerdict(c, done.text, 'relocate within a group', group)) {
+                accepted.set('relocateChanged', (accepted.get('relocateChanged') ?? 0) + 1);
+              }
               accepted.set('relocateWithin', (accepted.get('relocateWithin') ?? 0) + 1);
             }
           }
@@ -185,5 +189,6 @@ describe('sentence lens — value, delete and drag intents over the corpus', () 
     ]) {
       expect(accepted.get(name) ?? 0, name).toBeGreaterThan(5);
     }
+    expect(accepted.get('relocateChanged') ?? 0).toBeGreaterThan(0);
   });
 });

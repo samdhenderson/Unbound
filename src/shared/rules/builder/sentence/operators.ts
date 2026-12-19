@@ -205,6 +205,8 @@ function readCall(node: CallNode, at: NodePath): OperatorReading | undefined {
     case 'Arrays.contains': {
       if (!two) return undefined;
       const list = node.args[0];
+      // Literal text in the list slot is comma-separated values, which no operator states.
+      if (list.kind === 'literal' && list.type === 'string') return undefined;
       // `{a, b}.contains(L)` is "L is one of a, b" only when L is one value: a
       // list L asks whether the list itself is an element, which no operator states.
       if (list.kind === 'list' && node.args[1].type === 'array') return undefined;

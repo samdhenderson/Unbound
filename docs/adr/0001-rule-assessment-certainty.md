@@ -102,6 +102,11 @@ Refused, each for a stated reason:
   patterns, which is the next item.
 - **`Arrays.add` / `Arrays.flatten`** — they return collections, and a collection
   is not an operand any comparison here accepts.
+
+  (Amended 2026-12-18: [0038](0038-a-value-that-reads-several-ways.md) evaluates
+  `String.replaceFirst` where its target reads the same as text and as a regex,
+  and `Arrays.add` and `Arrays.flatten` inside a function that takes a list.)
+
 - **`isMemberOfGroupNameRegex`** — a standing refusal, not an omission. The
   pattern is tenant-authored and there is no way to bound backtracking in a JS
   `RegExp`, so evaluating one is handing an expression author a denial-of-service

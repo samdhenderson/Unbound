@@ -286,7 +286,7 @@ describe('GroupMembershipsList', () => {
     );
     await openRow('Engineering');
 
-    expect(screen.getByText(/carries no condition expression/)).toBeInTheDocument();
+    expect(screen.getByText(/has no condition to check/)).toBeInTheDocument();
     expect(screen.queryByText('Fail')).not.toBeInTheDocument();
   });
 });

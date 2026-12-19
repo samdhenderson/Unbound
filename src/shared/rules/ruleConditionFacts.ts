@@ -161,13 +161,13 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   getInternalPropertyStatus: {
     question:
-      'Does Okta accept `user.getInternalProperty("status")` in a group rule condition, and which status strings does it return? The rule evaluator does not support getInternalProperty today, so any condition using it reads unevaluable.',
+      'Does Okta accept `user.getInternalProperty("status")` in a group rule condition, and which status strings does it return? Okta’s expression reference documents both: it says to use the call for group rules and lists STAGED, PROVISIONED, ACTIVE, RECOVERY, PASSWORD_EXPIRED, LOCKED_OUT and SUSPENDED (not DEPROVISIONED). The rule evaluator reads the call from the account status on that documentation alone; this fact records the live check.',
     gates:
-      'The status-scope picker (omitted while pending), evaluator support for the call (S0.7), and the getInternalProperty misuse lint.',
+      'The status-scope picker (omitted while pending) and the getInternalProperty misuse lint. The evaluator does not wait on it.',
     howToVerify: [
       'POST /api/v1/groups/rules (inactive) with expression `user.getInternalProperty("status") == "ACTIVE"` targeting a test group 00gFAKE…. Record 200, or the 400 errorCode and errorCauses.',
       'If accepted, create one such rule per status string against the users from defaultStatusScope, activate each, and record which users each rule adds. A status string no user matches under any rule is not in the value.',
-      'Also POST a rule with `user.status == "ACTIVE"` and record whether Okta accepts it and whether it reads the account status: the evaluator resolves user.status to the top-level status field today.',
+      'Also POST a rule with `user.status == "ACTIVE"` and record whether Okta accepts it and, if so, which users it adds. The evaluator withholds user.status (`top-level-field`): Okta documents that a group rule cannot use it directly, and not what happens if one does.',
     ],
     state: PENDING,
   },
@@ -477,7 +477,7 @@ export function statusScopeLine(facts: RuleConditionFacts = RULE_CONDITION_FACTS
 export function internalPropertyNote(facts: RuleConditionFacts = RULE_CONDITION_FACTS): string {
   const { state } = facts.getInternalPropertyStatus;
   if (state.status === 'pending') {
-    return 'Not checked: this panel does not evaluate user.getInternalProperty().';
+    return 'This panel reads user.getInternalProperty("status") from the account’s status, as Okta’s reference documents. The status strings Okta returns have not been checked in a live org.';
   }
   return state.value.accepted
     ? `user.getInternalProperty("status") returns one of ${state.value.values.join(', ')}.`

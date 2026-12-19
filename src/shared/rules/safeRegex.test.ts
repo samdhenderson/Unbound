@@ -197,9 +197,14 @@ describe('safeRegex — declines', () => {
     '(?!a)', // negative lookahead
     '(?<=a)', // lookbehind
     '(?<name>a)', // named group
-    '(?i)abc', // inline flags
-    'a{2,3}', // bounded repetition
-    'a{2}', // bounded repetition
+    '(?s)abc', // inline flag other than a leading (?i)
+    'a(?i)bc', // (?i) after the start
+    '(?i)(?i)a', // a second inline flag
+    'a{,3}', // bound with no minimum
+    'a{2,3}?', // lazy bounded repetition
+    'a{2}+', // possessive bounded repetition
+    'a{x}', // brace text that is no bound
+    '{2}', // a brace with nothing to repeat
     '\\p{L}', // unicode property
     '\\1', // backreference
     '(a)\\1', // backreference
@@ -365,11 +370,114 @@ describe('safeRegex — compile once, match many', () => {
   });
 
   it('surfaces the compile decline from the one-shot helper unchanged', () => {
-    expect(compileSafeRegex('a{2}')).toEqual({ kind: 'declined', reason: 'unsupported-syntax' });
-    expect(matchSafeRegex('a{2}', 'aa')).toEqual({
+    expect(compileSafeRegex('(?=a)')).toEqual({ kind: 'declined', reason: 'unsupported-syntax' });
+    expect(matchSafeRegex('(?=a)', 'aa')).toEqual({
       kind: 'declined',
       reason: 'unsupported-syntax',
     });
+  });
+});
+
+describe('safeRegex — counted repetition, a leading (?i) and find scope', () => {
+  it.each([
+    ['a{2}', 'aa', true],
+    ['a{2}', 'a', false],
+    ['a{2}', 'aaa', false],
+    ['a{1,3}dmin.*', 'aaadmin-x', true],
+    ['a{1,3}dmin.*', 'aaaadmin', false],
+    ['a{0,1}b', 'b', true],
+    ['a{2,}', 'aaaaa', true],
+    ['a{2,}', 'a', false],
+    ['(ab){2}', 'abab', true],
+    ['[0-9]{3}-x', '123-x', true],
+    ['[0-9]{3}-x', '12-x', false],
+    ['a{0}b', 'b', true],
+  ] as const)('reads %s against %s as Java does', (pattern, input, expected) => {
+    expectMatched(pattern, input, expected);
+    expect(oracle(pattern, input)).toBe(expected);
+  });
+
+  it('marks a counted repetition and a leading (?i) as widened, and the old subset not', () => {
+    const widened = (pattern: string) => {
+      const program = compileSafeRegex(pattern);
+      return program.kind === 'compiled' ? program.widened : program.reason;
+    };
+    expect(widened('a{2}')).toBe(true);
+    expect(widened('(?i)a')).toBe(true);
+    expect(widened('a+b*')).toBe(false);
+  });
+
+  it('folds ASCII case only under a leading (?i)', () => {
+    expectMatched('(?i)eng.*', 'ENGINEERING', true);
+    expectMatched('(?i)[a-c]x', 'BX', true);
+    expectMatched('(?i)[^a]', 'A', false);
+    expectMatched('eng.*', 'ENGINEERING', false);
+    // Without UNICODE_CASE Java folds ASCII only.
+    expectMatched('(?i)é', 'É', false);
+  });
+
+  it('declines a range whose maximum is below its minimum, and a bound above 100', () => {
+    expectDeclined('a{3,2}', 'parse-error');
+    expectDeclined('a{101}', 'too-many-states');
+  });
+
+  it('keeps nested counted repetition inside the state cap, declining what exceeds it', () => {
+    expectDeclined('(a{1,100}){1,100}', 'too-many-states');
+    expectDeclined('(a{1,20}){1,20}b', 'too-many-states');
+    // Inside the cap, an adversarial input costs states x input, as any pattern does.
+    expect(matchSafeRegex('(a{1,10}){1,10}b', 'a'.repeat(400))).toEqual({
+      kind: 'match',
+      matched: false,
+    });
+    expect(matchSafeRegex('(a|aa){1,30}b', 'a'.repeat(400))).toEqual({
+      kind: 'match',
+      matched: false,
+    });
+  });
+
+  it('finds a match anywhere in find scope, with anchors still positional', () => {
+    const find = (pattern: string, input: string) => {
+      const program = compileSafeRegex(pattern, undefined, 'find');
+      if (program.kind === 'declined') return program.reason;
+      expect(program.scope).toBe('find');
+      const result = matchCompiled(program, input);
+      return result.kind === 'match' ? result.matched : result.reason;
+    };
+    expect(find('ops', 'SecOps-ops-1')).toBe(true);
+    expect(find('ops', 'SecOps')).toBe(false);
+    expect(find('^Sec', 'SecOps')).toBe(true);
+    expect(find('^Ops', 'SecOps')).toBe(false);
+    expect(find('Ops$', 'SecOps')).toBe(true);
+  });
+});
+
+describe('safeRegex — `$` before a final line terminator, checked against the JVM', () => {
+  const scoped = (pattern: string, input: string, scope: 'full' | 'find') => {
+    const program = compileSafeRegex(pattern, undefined, scope);
+    if (program.kind === 'declined') return program.reason;
+    const result = matchCompiled(program, input);
+    return result.kind === 'match' ? result.matched : result.reason;
+  };
+
+  // [pattern, input, Java matches(), Java find()], each run on a JVM.
+  it.each([
+    ['abc$', 'abc\n', false, true],
+    ['abc$', 'abc\r\n', false, true],
+    ['abc$', 'abc\r', false, true],
+    ['abc$', 'abc\u2028', false, true],
+    ['abc$', 'abc\u0085', false, true],
+    ['abc$\\s', 'abc\n', true, true],
+    ['abc$\\s*', 'abc\r\n', true, true],
+    ['abc$[\\s]+', 'abc\r\n', true, true],
+    ['abc$.', 'abc\n', false, false],
+    ['abc$', 'abc\n\n', false, false],
+    ['(?i)abc$', 'ABC\n', false, true],
+    ['a$|b', 'a\n', false, true],
+    ['[\\s]$', '\r\n', false, true],
+    ['\\s$', '\n', true, true],
+    ['abc', 'abc\n', false, true],
+  ] as const)('%j against %j', (pattern, input, full, find) => {
+    expect([scoped(pattern, input, 'full'), scoped(pattern, input, 'find')]).toEqual([full, find]);
   });
 });
 

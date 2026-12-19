@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 import ClausePhrase from './ClausePhrase';
 
 const meta = {
@@ -139,6 +140,56 @@ export const ArrayContains: Story = {
       operand: 'CISSP',
       negated: false,
     },
+  },
+};
+
+/** A literal list holding the attribute reads "is one of", the transform included. */
+export const OneOf: Story = {
+  args: {
+    predicate: {
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [{ fn: 'toLowerCase' }] },
+      values: ['sales', 'engineering'],
+      negated: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent(
+      'department (lowercased) is one of "sales", "engineering"',
+    );
+  },
+};
+
+/** Negated, the list reads "is not one of". */
+export const NotOneOf: Story = {
+  args: {
+    predicate: {
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['sales', 'engineering'],
+      negated: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent(
+      'department is not one of "sales", "engineering"',
+    );
+  },
+};
+
+/** A list of one reads as plain equality, "is" or "is not". */
+export const OneOfSingle: Story = {
+  args: {
+    predicate: {
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['sales'],
+      negated: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent('department is not "sales"');
+    await expect(canvasElement).not.toHaveTextContent('one of');
   },
 };
 

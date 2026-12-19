@@ -257,11 +257,8 @@ describe('clauses the grammar gate rejects', () => {
     },
     {
       name: 'a function outside the allow-list',
-      // `String.replaceFirst` takes a regular expression in the language Okta's
-      // EL is built on, so the evaluator refuses it rather than approximating it
-      // as a literal replace.
-      expression: 'String.replaceFirst(user.email, "a", "b") == "ada"',
-      expressionText: 'String.replaceFirst(user.email, "a", "b") == "ada"',
+      expression: 'String.reverse(user.email) == "ada"',
+      expressionText: 'String.reverse(user.email) == "ada"',
       reasonCode: 'unknown-fn',
     },
     {
@@ -631,9 +628,13 @@ describe('an unresolvable clause is never a failure', () => {
     'user[user.department] == "Engineering"',
     'user.department - "x" == "Engineeringx"',
     'user.department + 1 == "Engineering1"',
-    'String.replaceFirst(user.email, "a", "b") == "ada"',
+    'String.reverse(user.email) == "ada"',
+    // A target with a regex metacharacter reads two ways.
+    'String.replaceFirst(user.email, ".", "b") == "bda"',
     'Arrays.flatten(user.roles)',
-    'Arrays.contains(user.department, "Eng")',
+    'Arrays.contains(user.headcount, "Eng")',
+    // Spaces around a CSV item: split as written, or trimmed.
+    "Arrays.contains('Sales, Engineering', user.department)",
     'user.roles == "admin,dev"',
     'String.startsWith(user.headcount, "4")',
     'user.department > 5',
@@ -851,5 +852,27 @@ describe('userAttributeNamesRead', () => {
     // The whole reason this walks the AST rather than the text: a string literal
     // that happens to spell a read is not one.
     expect(userAttributeNamesRead('user.title == "user.department"')).toEqual(new Set(['title']));
+  });
+});
+
+describe('explainRuleExpression — a clause that is false or a stop', () => {
+  it('fails the clause, marked, in agreement with the no-match verdict', () => {
+    const { tree, summary } = explainRuleExpression(
+      'String.stringContains(user.missing, "a") && user.department == "Engineering"',
+      user,
+    );
+    expect(summary.result).toEqual({ outcome: 'no-match' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'fail', orStops: true });
+    expect(leafAt(tree, 0).reasonCode).toBeUndefined();
+    expect(summary.failedClauses).toBe(1);
+  });
+
+  it('withholds a clause that is true or a stop, as the verdict does', () => {
+    const { tree, summary } = explainRuleExpression(
+      '!String.stringContains(user.missing, "a")',
+      user,
+    );
+    expect(summary.result).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'not-evaluated', reasonCode: 'may-throw' });
   });
 });

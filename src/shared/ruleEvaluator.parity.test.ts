@@ -94,6 +94,8 @@ function paddedExpression(totalLength: number): string {
  * before the Kleene logic ever runs.
  */
 const UNRESOLVED_CLAUSE = 'user.department > 5';
+/** A clause whose value is unknown to us but which Okta answers without stopping. */
+const UNKNOWN_VALUE_CLAUSE = 'user.roles == "x"';
 
 interface OutcomeCase {
   name: string;
@@ -143,8 +145,8 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
   {
     // An attribute this profile does not carry *is* `null` — the only way Okta
     // reports "no value" — so it compares rather than declining. The
-    // `user.status` row below guards the other half: a top-level field resolves
-    // off the user root, not the profile.
+    // `user.status` row below guards the other half: a top-level field is never
+    // read off the profile.
     name: 'absent attribute compares equal to null',
     expression: 'user.division == null',
     expected: 'match',
@@ -160,8 +162,14 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'absent attribute still cannot be ordered',
+    // SpEL orders null lowest; a stop misses too.
+    name: 'an absent attribute ordered above a value misses',
     expression: 'user.division > "Platform"',
+    expected: 'no-match',
+  },
+  {
+    name: 'an absent attribute ordered below a value is withheld',
+    expression: 'user.division < "Platform"',
     expected: 'unevaluable',
   },
   {
@@ -180,14 +188,25 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'a top-level user field resolves off the user, not the profile',
+    // Okta documents that a group rule cannot read `user.status` directly.
+    name: 'a top-level user field is withheld in a group rule',
     expression: 'user.status == "ACTIVE"',
+    expected: 'unevaluable',
+  },
+  {
+    name: 'the account status reads through user.getInternalProperty',
+    expression: 'user.getInternalProperty("status") == "ACTIVE"',
     expected: 'match',
   },
   {
-    name: 'a top-level user field can answer no-match',
-    expression: 'user.status == "SUSPENDED"',
+    name: 'the account status can answer no-match',
+    expression: 'user.getInternalProperty("status") == "SUSPENDED"',
     expected: 'no-match',
+  },
+  {
+    name: 'a negated string predicate over an absent attribute withholds: false or a throw',
+    expression: '!String.stringContains(user.division, "Plat")',
+    expected: 'unevaluable',
   },
   {
     name: 'a user field this panel does not carry stays unevaluable, never null',
@@ -205,9 +224,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
 
   // --- symbolic operators ---------------------------------------------------
   { name: '== satisfied', expression: 'user.title == "Developer"', expected: 'match' },
-  { name: '=== satisfied', expression: 'user.title === "Developer"', expected: 'match' },
+  // `===` and `!==` are JavaScript's; SpEL has no such token, so the rule is withheld.
+  { name: '=== withheld', expression: 'user.title === "Developer"', expected: 'unevaluable' },
   { name: '!= satisfied', expression: 'user.title != "Manager"', expected: 'match' },
-  { name: '!== unsatisfied', expression: 'user.title !== "Developer"', expected: 'no-match' },
+  { name: '!== withheld', expression: 'user.title !== "Developer"', expected: 'unevaluable' },
   { name: '< on numbers', expression: 'user.headcount < 100', expected: 'match' },
   { name: '> on numbers', expression: 'user.headcount > 100', expected: 'no-match' },
   { name: '<= on numbers (boundary)', expression: 'user.headcount <= 42', expected: 'match' },
@@ -304,8 +324,13 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
 
   // --- three-valued (Kleene) propagation ------------------------------------
   {
-    name: 'Kleene: unresolved || true → match',
+    name: 'an operand Okta may stop on || true → unevaluable (ADR 0037)',
     expression: `${UNRESOLVED_CLAUSE} || user.department == "Engineering"`,
+    expected: 'unevaluable',
+  },
+  {
+    name: 'Kleene: unknown value || true → match',
+    expression: `${UNKNOWN_VALUE_CLAUSE} || user.department == "Engineering"`,
     expected: 'match',
   },
   {
@@ -429,9 +454,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'String.join with a null at the fourth position',
+    // Rendered "null" or "", skipped, or a stop: none gives "x".
+    name: 'String.join with a null at the fourth position misses a value no rendering gives',
     expression: 'String.join("/", user.firstName, user.lastName, user.city, user.andy) == "x"',
-    expected: 'unevaluable',
+    expected: 'no-match',
   },
   {
     name: 'String.join with no string to join',
@@ -542,9 +568,40 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'no-match',
   },
   {
-    name: 'Arrays.contains gives up on a non-array first argument',
+    // Okta's CSV note covers text written in the call; unconverted, an attribute's stops.
+    name: 'Arrays.contains withholds a match over a text attribute',
     expression: 'Arrays.contains(user.department, "Engineering")',
     expected: 'unevaluable',
+  },
+  {
+    name: 'Arrays.contains misses over a text attribute, converted or not',
+    expression: 'Arrays.contains(user.department, "Sales")',
+    expected: 'no-match',
+  },
+  {
+    name: 'Arrays.contains gives up on a number as its list',
+    expression: 'Arrays.contains(user.headcount, 3)',
+    expected: 'unevaluable',
+  },
+  {
+    name: 'Arrays.add matching',
+    expression: 'Arrays.contains(Arrays.add(user.roles, "ops"), "ops")',
+    expected: 'match',
+  },
+  {
+    name: 'Arrays.add non-matching',
+    expression: 'Arrays.size(Arrays.add(user.roles, "ops")) == 2',
+    expected: 'no-match',
+  },
+  {
+    name: 'Arrays.flatten matching',
+    expression: 'Arrays.contains(Arrays.flatten(user.roles, {"ops"}), "ops")',
+    expected: 'match',
+  },
+  {
+    name: 'Arrays.flatten non-matching',
+    expression: 'Arrays.size(Arrays.flatten(user.roles, {"ops"})) == 2',
+    expected: 'no-match',
   },
   { name: 'Arrays.size matching', expression: 'Arrays.size(user.roles) == 2', expected: 'match' },
   {
@@ -663,9 +720,9 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'unevaluable',
   },
   {
-    name: 'reason concat-non-string: a boolean operand',
+    name: 'a boolean joined to text renders as Java does',
     expression: 'user.isContractor + "x" == "truex"',
-    expected: 'unevaluable',
+    expected: 'match',
   },
   {
     name: 'reason concat-non-string: a list operand',
@@ -727,19 +784,25 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
 
   // --- rejection reason: unknown-fn -----------------------------------------
   {
-    // `String.replaceFirst` takes a regular expression in the language Okta's EL
-    // is built on, so it is refused rather than approximated — see
-    // SUPPORTED_FUNCTIONS' note. It stands in for the String namespace's
-    // unknown-fn route now that `String.substring` is implemented.
-    name: 'reason unknown-fn: String function outside the allow-list',
+    // A plain target reads the same as text and as a regular expression.
+    name: 'String.replaceFirst with a plain target',
     expression: 'String.replaceFirst(user.email, "user", "x") == "x@example.com"',
+    expected: 'match',
+  },
+  {
+    name: 'String.replaceFirst with a plain target, non-matching',
+    expression: 'String.replaceFirst(user.email, "user", "x") == "user@example.com"',
+    expected: 'no-match',
+  },
+  {
+    name: 'reason unknown-fn: String function outside the allow-list',
+    expression: 'String.reverse(user.email) == "x"',
     expected: 'unevaluable',
   },
   {
-    // `Arrays.flatten` returns a collection rather than answering anything, so
-    // no rule condition ends in one and it is not listed.
+    // `Arrays.remove` returns a collection and is not implemented.
     name: 'reason unknown-fn: an Arrays helper outside the allow-list',
-    expression: 'Arrays.flatten(user.roles) == "admin"',
+    expression: 'Arrays.contains(Arrays.remove(user.roles, "dev"), "admin")',
     expected: 'unevaluable',
   },
   {
@@ -834,8 +897,13 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
     expected: 'match',
   },
   {
-    name: 'conditional with an unresolved test and identical branches resolves',
+    name: 'conditional with a test Okta may stop on and identical branches stays unevaluable',
     expression: `(${UNRESOLVED_CLAUSE} ? "X" : "X") == "X"`,
+    expected: 'unevaluable',
+  },
+  {
+    name: 'conditional with an unknown test and identical branches resolves',
+    expression: `(${UNKNOWN_VALUE_CLAUSE} ? "X" : "X") == "X"`,
     expected: 'match',
   },
   {
@@ -991,9 +1059,9 @@ const GATE_CASES: readonly GateCase[] = [
     expression: 'user.department == "Engineering"',
     expected: true,
   },
-  { name: 'accepts ===', expression: 'user.department === "Engineering"', expected: true },
+  { name: 'refuses ===', expression: 'user.department === "Engineering"', expected: false },
   { name: 'accepts !=', expression: 'user.department != "Sales"', expected: true },
-  { name: 'accepts !==', expression: 'user.department !== "Sales"', expected: true },
+  { name: 'refuses !==', expression: 'user.department !== "Sales"', expected: false },
   {
     name: 'accepts the eq word form',
     expression: 'user.department eq "Engineering"',
@@ -1176,13 +1244,18 @@ const GATE_CASES: readonly GateCase[] = [
   },
   {
     name: 'rejects an unknown String function',
-    expression: 'String.replaceFirst(user.email, "user", "x") == "x@example.com"',
+    expression: 'String.reverse(user.email) == "x"',
     expected: false,
   },
   {
     name: 'rejects an Arrays helper outside the allow-list',
-    expression: 'Arrays.flatten(user.roles) == "admin"',
+    expression: 'Arrays.contains(Arrays.remove(user.roles, "dev"), "admin")',
     expected: false,
+  },
+  {
+    name: 'accepts String.replaceFirst and Arrays.flatten',
+    expression: 'Arrays.contains(Arrays.flatten(user.roles), String.replaceFirst("x", "x", "y"))',
+    expected: true,
   },
   {
     name: 'accepts the Arrays helpers that are implemented',
@@ -1369,8 +1442,18 @@ const REGEX_CASES: readonly RegexCase[] = [
     expected: 'unevaluable',
   },
   {
-    name: 'bounded repetition is declined',
+    name: 'bounded repetition is answered',
+    expression: 'isMemberOfGroupNameRegex("Se{1,3}cOps-.*")',
+    expected: 'match',
+  },
+  {
+    name: 'bounded repetition that no name meets',
     expression: 'isMemberOfGroupNameRegex("Sec{2,4}Ops")',
+    expected: 'no-match',
+  },
+  {
+    name: 'a lazy bounded repetition is declined',
+    expression: 'isMemberOfGroupNameRegex("Sec{2,4}?Ops")',
     expected: 'unevaluable',
   },
   {

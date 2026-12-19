@@ -7,9 +7,12 @@
  * (c) every patch lies inside the region the intent edits, so every byte
  *     outside it is carried through unchanged;
  * (d) the result parses, and for the meaning-preserving intents — a row
- *     moved within its group, a row duplicated in an all group, contains →
- *     not contains → contains — the evaluator gives every fixture user the
- *     same answer as for the original.
+ *     duplicated in an all group, contains → not contains → contains — the
+ *     evaluator gives every fixture user the same answer as for the original.
+ *     A row moved within its group keeps every answer too, unless the group
+ *     holds a row that can stop Okta and its order can change the verdict
+ *     (`orderMatters`): there an answer may only trade a match for no answer,
+ *     or back, and the corpus holds rules where it does.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +24,7 @@ vi.mock('../../../utils/logger', () => ({
 import { leafCount, rowPaths } from '../../../../test/factories/sentence';
 import {
   checkIntent,
+  expectMovedVerdict,
   expectSameVerdict,
   region,
   rootOf,
@@ -246,7 +250,7 @@ describe('sentence lens — corpus property', () => {
     }
   });
 
-  it('(b, c, d) Alt+↑/↓ keeps every row, and a move within a group keeps every verdict', () => {
+  it('(b, c, d) Alt+↑/↓ keeps every row, and a move within a group keeps every verdict where order cannot matter', () => {
     for (const c of cases) {
       for (const { item, parent } of rowsOf(c.sentence)) {
         if (!parent) continue;
@@ -268,7 +272,9 @@ describe('sentence lens — corpus property', () => {
                 (p) => p.start >= region(c.tree, parent.container ?? parent.path)[0],
               ),
             ).toBe(true);
-            sameVerdict(c, done.text, 'moveRow within a group');
+            if (expectMovedVerdict(c, done.text, 'moveRow within a group', parent)) {
+              accepted.set('moveChangedVerdict', (accepted.get('moveChangedVerdict') ?? 0) + 1);
+            }
             accepted.set('moveWithin', (accepted.get('moveWithin') ?? 0) + 1);
           }
         }
@@ -290,5 +296,7 @@ describe('sentence lens — corpus property', () => {
     ]) {
       expect(accepted.get(name) ?? 0, name).toBeGreaterThan(5);
     }
+    // The corpus holds rules where a move within an any group changes a verdict.
+    expect(accepted.get('moveChangedVerdict') ?? 0).toBeGreaterThan(0);
   });
 });

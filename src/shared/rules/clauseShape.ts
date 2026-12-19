@@ -21,11 +21,13 @@
 
 import type jsep from 'jsep';
 import {
+  DEPRECATED_FUNCTION_ALIASES,
   RULE_CONJUNCTIVE_OPERATORS,
   RULE_DISJUNCTIVE_OPERATORS,
   RULE_NEGATION_OPERATORS,
   type RuleExprValue,
 } from '../ruleEvaluator';
+import { settledCsvItems } from './csvList';
 import { isBraceList, isElvisExpression, WORD_OPERATOR_SYMBOL } from './ruleParser';
 
 /**
@@ -112,6 +114,17 @@ export type LeafPredicate =
       readonly form: 'array-contains';
       readonly subject: SubjectDescription;
       readonly operand: RuleExprValue;
+      readonly negated: boolean;
+    }
+  | {
+      /**
+       * `Arrays.contains({"a", "b"}, subject)`, or the same list written as comma-separated
+       * text every reading agrees on (`"a,b"`): the subject equals one of the values.
+       */
+      readonly form: 'one-of';
+      readonly subject: SubjectDescription;
+      /** The values, in written order. Never empty. **Untrusted.** */
+      readonly values: readonly (string | number)[];
       readonly negated: boolean;
     }
   | { readonly form: 'empty'; readonly subject: SubjectDescription; readonly negated: boolean }
@@ -352,8 +365,9 @@ export function subjectDescriptionOf(node: jsep.Expression): SubjectDescription 
  * that is not a string literal.
  */
 function subjectTransformOf(call: jsep.CallExpression): SubjectTransform | undefined {
-  const name = calleeNameOf(call);
-  if (name === undefined) return undefined;
+  const written = calleeNameOf(call);
+  if (written === undefined) return undefined;
+  const name = DEPRECATED_FUNCTION_ALIASES.get(written) ?? written;
 
   const unary = SUBJECT_TRANSFORM_BY_FUNCTION.get(name);
   if (unary) return call.arguments.length === 1 ? { fn: unary } : undefined;
@@ -452,12 +466,34 @@ function comparisonPredicateOf(binary: jsep.BinaryExpression): LeafPredicate | u
   return undefined;
 }
 
+/**
+ * The values of a literal list in a list slot: a brace list of string and number literals, or
+ * comma-separated text whose items every reading agrees on.
+ */
+function literalListOf(node: jsep.Expression): readonly (string | number)[] | undefined {
+  const text = asLiteral(node)?.value;
+  if (typeof text === 'string') return settledCsvItems(text);
+  if (!isBraceList(node) || node.elements.length === 0) return undefined;
+  const values: (string | number)[] = [];
+  for (const element of node.elements) {
+    const value = element ? asLiteral(element)?.value : undefined;
+    if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+    values.push(value);
+  }
+  return values;
+}
+
 /** The call forms: `String.stringContains`, `Arrays.contains`, `Arrays.isEmpty`. */
 function callPredicateOf(call: jsep.CallExpression): LeafPredicate | undefined {
   const name = calleeNameOf(call);
   if (name === undefined) return undefined;
 
   const [first, second] = call.arguments;
+  if (name === 'Arrays.contains' && call.arguments.length === 2 && first && second) {
+    const values = literalListOf(first);
+    const listed = values ? subjectDescriptionOf(second) : undefined;
+    if (values && listed) return { form: 'one-of', subject: listed, values, negated: false };
+  }
   const subject = first ? subjectDescriptionOf(first) : undefined;
   if (!subject) return undefined;
 

@@ -359,9 +359,8 @@ describe('analyzeMemberships — condition evaluation', () => {
   });
 
   it('treats an unsupported operator as unevaluable, never as "does not match"', () => {
-    // `String.replaceFirst` is refused by design — its target is a regex in the
-    // language Okta's EL is built on.
-    const unsupported = ruleWith('String.replaceFirst(user.department, "E", "X") == "Xng"', {
+    // `String.reverse` is no Okta function the evaluator answers.
+    const unsupported = ruleWith('String.reverse(user.department) == "gnireenignE"', {
       id: 'unsupported',
     });
     const [m] = analyzeMemberships([group()], [unsupported], engUser);

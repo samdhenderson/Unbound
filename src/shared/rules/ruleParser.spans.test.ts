@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { parseRuleExpression, type RuleUnevaluableReason } from '../ruleEvaluator';
 import {
   MAX_EXPRESSION_LENGTH,
+  isParenthesised,
   parseOktaExpression,
   parseRuleSource,
   spanOf,
@@ -410,5 +411,32 @@ describe('jsep version guard', () => {
         ),
       );
     expect(root.dependencies.jsep).toBe('1.4.0');
+  });
+});
+
+describe('isParenthesised', () => {
+  const sides = (text: string, parse: (t: string) => jsep.Expression) => {
+    const ast = parse(text) as jsep.BinaryExpression;
+    return [isParenthesised(ast.left), isParenthesised(ast.right)];
+  };
+  const builder = (text: string): jsep.Expression => {
+    const parsed = parseRuleSource(text);
+    if (!parsed.ok) throw new Error('did not parse');
+    return parsed.ast;
+  };
+
+  it('tells a parenthesised comparison from a chained one, in both parses', () => {
+    for (const parse of [parseOktaExpression, builder]) {
+      expect(sides('(user.a < 1) == true', parse)).toEqual([true, false]);
+      expect(sides('user.a < 1 == true', parse)).toEqual([false, false]);
+      expect(sides('true == ((user.a))', parse)).toEqual([false, true]);
+    }
+  });
+
+  it('parses a group the same way with or without the mark', () => {
+    expect(parseOktaExpression('(user.a + "x").length')).toMatchObject({
+      type: 'MemberExpression',
+      object: { type: 'BinaryExpression', operator: '+' },
+    });
   });
 });

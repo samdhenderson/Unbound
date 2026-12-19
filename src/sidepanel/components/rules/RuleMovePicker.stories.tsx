@@ -25,8 +25,8 @@ const candidates = [
   rule('00rFAKE0000000000004', 'AMER contractors', { status: 'INACTIVE' }),
   rule('00rFAKE0000000000005', 'Everyone → VPN', {
     groupIds: [VPN, '00gFAKE00000000ALL01'],
-    condition: 'user.status == "ACTIVE"',
-    conditionExpression: 'user.status == "ACTIVE"',
+    condition: 'user.getInternalProperty("status") == "ACTIVE"',
+    conditionExpression: 'user.getInternalProperty("status") == "ACTIVE"',
   }),
 ];
 

@@ -201,6 +201,33 @@ describe('comparableAttributes', () => {
     expect(excluded.map((e) => e.reason)).toEqual(['expression-not-evaluated']);
   });
 
+  // A recorded decision (ADR 0037): mappings share the group-rule evaluator, so a read it
+  // refuses wherever it sits withholds the mapped attribute too.
+  it('withholds a mapping that reads a top-level account field or an undocumented property', () => {
+    const { included, excluded } = comparableAttributes(
+      {
+        attributes: ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => attr({ name })),
+      },
+      [
+        mapping('otyFAKE1', {
+          a: 'user.status',
+          b: 'user.id',
+          c: 'user.type',
+          d: 'user.getInternalProperty("created")',
+          e: 'user.getInternalProperty("status")',
+          f: 'user.getInternalProperty("id")',
+        }),
+      ],
+    );
+    expect(excluded.map((e) => [e.name, e.reason])).toEqual([
+      ['a', 'expression-not-evaluated'],
+      ['b', 'expression-not-evaluated'],
+      ['c', 'expression-not-evaluated'],
+      ['d', 'expression-not-evaluated'],
+    ]);
+    expect(included.map((a) => a.name)).toEqual(['e', 'f']);
+  });
+
   it('sets union only on an array attribute', () => {
     const { included } = comparableAttributes(
       {
@@ -295,6 +322,28 @@ describe('checkMappedValue', () => {
         mapped('user.employeeNumber', 'integer'),
         42,
         subject({ employeeNumber: '42' }),
+      ),
+    ).toEqual({ status: 'unchecked', cause: 'expression-not-evaluated' });
+  });
+
+  it('reads the account id and status through the documented accessor', () => {
+    expect(
+      checkMappedValue(mapped('user.getInternalProperty("id")'), '00uFAKE1', subject({})),
+    ).toEqual({ status: 'follows-mapping' });
+    expect(
+      checkMappedValue(mapped('user.getInternalProperty("status")'), 'ACTIVE', subject({})),
+    ).toEqual({ status: 'follows-mapping' });
+  });
+
+  it('leaves unchecked a value Okta may stop on, and a non-boolean truth value', () => {
+    expect(
+      checkMappedValue(mapped('String.startsWith(user.title, "A")', 'boolean'), false, subject({})),
+    ).toEqual({ status: 'unchecked', cause: 'expression-not-evaluated' });
+    expect(
+      checkMappedValue(
+        mapped('user.nickName ? user.nickName : user.firstName'),
+        'Ada',
+        subject({ nickName: 'Ace' }),
       ),
     ).toEqual({ status: 'unchecked', cause: 'expression-not-evaluated' });
   });

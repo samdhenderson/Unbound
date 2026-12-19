@@ -189,6 +189,47 @@ export const KeptRowWithReason: Story = {
   },
 };
 
+/**
+ * Under **any**, a row that can stop Okta carries **Order matters**: placed first, it can hide a
+ * later row that matches. Under a root **all** it cannot change the verdict, so no mark.
+ */
+export const OrderMatters: Story = {
+  args: { initial: 'user.isContractor || user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const mark = within(rowNamed(canvas, /isContractor/)).getByRole('button', {
+      name: 'Order matters',
+    });
+    await expect(mark).toHaveAccessibleDescription(
+      'Without a value here, this row is false or Okta stops. If it stops, later rows are not read.',
+    );
+    await expect(
+      within(rowNamed(canvas, /department/)).queryByRole('button', { name: 'Order matters' }),
+    ).toBeNull();
+  },
+};
+
+/** A `!` around one attribute reads as a group of one; its row is still marked. */
+export const OrderMattersNegated: Story = {
+  args: { initial: '!user.isContractor || user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('button', { name: 'Order matters' })).toHaveLength(1);
+    await expect(
+      within(rowNamed(canvas, /isContractor/)).getByRole('button', { name: 'Order matters' }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** Under a root **all**, order cannot change the verdict: no row is marked. */
+export const OrderDoesNotMatter: Story = {
+  args: { initial: 'user.isContractor && user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Order matters' })).toBeNull();
+  },
+};
+
 const THREE = 'user.department == "Sales" && user.title == "VP" && user.countryCode == "US"';
 
 /** ⋯ → Move down swaps a row with the one below. */

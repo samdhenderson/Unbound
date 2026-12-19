@@ -126,6 +126,58 @@ const zeroMatches: Finding = {
   data: { scope: { kind: 'group', users: 1204, groupName: 'Engineering – All' } },
 };
 
+const SPEL_SOURCE =
+  'user.department === "Sales" OR user.level > 3 == true AND Arrays.contains(user.costCenter, "CC-9") OR user.email matches "example";';
+
+/** The span of the first `text` in {@link SPEL_SOURCE}. */
+const spanOf = (text: string): [number, number] => {
+  const start = SPEL_SOURCE.indexOf(text);
+  return [start, start + text.length];
+};
+
+const spelFindings: Finding[] = [
+  {
+    code: 'strict-equality',
+    severity: 'danger',
+    span: spanOf('==='),
+    fix: { code: 'use-spel-equality', patches: [{ start: 16, end: 19, text: '==' }] },
+  },
+  {
+    code: 'chained-comparison',
+    severity: 'danger',
+    span: spanOf('user.level > 3 == true'),
+    fix: {
+      code: 'parenthesise-comparison',
+      patches: [
+        { start: spanOf('user.level')[0], end: spanOf('user.level')[0], text: '(' },
+        { start: spanOf(' == true')[0], end: spanOf(' == true')[0], text: ')' },
+      ],
+    },
+  },
+  {
+    code: 'semicolon',
+    severity: 'danger',
+    span: spanOf(';'),
+    fix: {
+      code: 'drop-semicolon',
+      patches: [{ start: spanOf(';')[0], end: SPEL_SOURCE.length, text: '' }],
+    },
+  },
+  {
+    code: 'mixed-connectives',
+    severity: 'info',
+    span: spanOf('user.level > 3 == true AND Arrays.contains(user.costCenter, "CC-9")'),
+    fix: { code: 'parenthesise-and', patches: [{ start: 31, end: 31, text: '(' }] },
+  },
+  {
+    code: 'csv-attribute',
+    severity: 'info',
+    span: spanOf('user.costCenter'),
+    data: { function: 'Arrays.contains', attribute: 'costCenter' },
+  },
+  { code: 'matches-mode', severity: 'info', span: spanOf('user.email matches "example"') },
+];
+
 /** Rule chips are `EntityLink`s, which need a navigation host to be openable. */
 const navigationHandlers = { rule: fn(), group: fn(), user: fn(), app: fn(), policy: fn() };
 
@@ -277,7 +329,7 @@ export const UnevaluableClause: Story = {
     await userEvent.click(canvas.getByRole('button', { name: '1 note' }));
     await expect(
       canvas.getByText(
-        /^The preview cannot answer for this clause\. Calls a function this panel cannot evaluate\.$/,
+        /^The preview cannot answer for this clause\. Calls a function this panel does not evaluate\.$/,
       ),
     ).toBeInTheDocument();
   },
@@ -311,5 +363,35 @@ export const FromPreviewData: Story = {
     ).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Ignore case' }));
     await expect(args.onFix).toHaveBeenCalledWith(caseVariants);
+  },
+};
+
+/**
+ * Syntax SpEL lacks is a problem with its fix (Use ==, Add parentheses, Remove the ;). The
+ * readings that change no verdict (AND mixed with OR, a matches pattern, text in an Arrays
+ * slot) wait behind the notes.
+ */
+export const SpelSyntaxAndReadings: Story = {
+  args: { findings: spelFindings, source: SPEL_SOURCE },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText('SpEL has no === or !==, so the preview gives no verdict for this rule.'),
+    ).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'Use ==' }));
+    await expect(args.onFix).toHaveBeenCalledWith(spelFindings[0]);
+    await expect(canvas.getByRole('button', { name: 'Remove the ;' })).toBeInTheDocument();
+    await expect(canvas.getAllByRole('button', { name: 'Add parentheses' })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole('button', { name: '3 notes' }));
+    await expect(canvas.getAllByRole('button', { name: 'Add parentheses' })).toHaveLength(2);
+    await expect(
+      canvas.getByText(
+        'AND and OR are mixed without parentheses. The preview groups AND first, as SpEL does.',
+      ),
+    ).toBeInTheDocument();
+    await expect(canvas.getByText(/^user\.costCenter is text, not a list\./)).toBeInTheDocument();
+    await expect(
+      canvas.getByText(/^Okta does not document whether matches tests the whole value/),
+    ).toBeInTheDocument();
   },
 };

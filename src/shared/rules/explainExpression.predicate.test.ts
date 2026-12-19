@@ -122,10 +122,9 @@ describe('explainRuleExpression — leaf predicates', () => {
     );
     expect(found.tree).toMatchObject({ node: 'leaf', status: 'pass' });
 
-    // Separator absent: the evaluator resolves nothing, and describing the clause
-    // does not change that.
+    // Separator absent: empty text and null both miss "x", so the clause fails.
     const absent = explainRuleExpression('String.substringAfter(user.login, "#") == "x"', user);
-    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'not-evaluated' });
+    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'fail' });
     expect((absent.tree as LeafClauseNode).predicate).toMatchObject({
       subject: { transforms: [{ fn: 'substringAfter', separator: '#' }] },
     });
@@ -185,6 +184,38 @@ describe('explainRuleExpression — leaf predicates', () => {
       subject: { path: 'user.department', transforms: [] },
       negated: false,
     });
+  });
+
+  it('describes a literal list holding the attribute as "one of"', () => {
+    expect(predicateOf('Arrays.contains({"Sales", "Engineering"}, user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(predicateOf('Arrays.contains("Sales,Engineering", user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(
+      predicateOf('!Arrays.contains({"sales", "eng"}, String.toLowerCase(user.department))'),
+    ).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [{ fn: 'toLowerCase' }] },
+      values: ['sales', 'eng'],
+      negated: true,
+    });
+  });
+
+  it.each([
+    ['Arrays.contains("Sales, Engineering", user.department)', 'a padded item'],
+    ['Arrays.contains("1,2", user.headcount)', 'items that read as numbers'],
+    ['Arrays.contains({"Sales", user.title}, user.department)', 'a non-literal item'],
+    ['Arrays.contains(["Sales"], user.department)', 'a square-bracket list'],
+  ])('describes no "one of" for %s (%s)', (expression) => {
+    expect(predicateOf(expression)).toBeUndefined();
   });
 
   it('describes a bare attribute clause as a boolean question about it', () => {

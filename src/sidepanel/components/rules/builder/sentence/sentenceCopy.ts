@@ -77,6 +77,7 @@ export const STEP_LABEL: Record<StepId, string> = {
   csv: 'as comma-separated text',
   item: 'item',
   replace: 'replace',
+  replaceFirst: 'replace first',
   substring: 'part between positions',
   append: 'with text added',
   stringSwitch: 'switch on text',

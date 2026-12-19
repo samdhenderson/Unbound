@@ -95,6 +95,17 @@ export const NoMatchNonMemberPolarity: Story = {
   },
 };
 
+/** A whole-rule reason no clause carries (a `;`) is said once, under the summary. */
+export const WholeRuleReason: Story = {
+  args: { expression: 'user.department == "Engineering" && user.firstName == "Ada";' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText('Contains a semicolon, which SpEL does not have.'),
+    ).toBeInTheDocument();
+  },
+};
+
 /** A condition that never parsed: reported as not evaluated, never as "matches nothing". */
 export const Unevaluable: Story = {
   args: { expression: 'user.department ==' },

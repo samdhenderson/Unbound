@@ -24,7 +24,7 @@ import { summarizeRow } from '../../../../../shared/rules/builder/sentence/summa
 import type { Placed } from '../../../../../shared/rules/builder/sentence/editKit';
 import type { SentenceMembership } from '../../../../../shared/rules/builder/sentence/types';
 import { rowName } from './blockName';
-import RowNotes from './RowNotes';
+import RowNotes, { OrderMark } from './RowNotes';
 import RowPanels from './RowPanels';
 import { useSentence } from './sentenceContext';
 import { moreActionsFor } from './sentenceLabels';
@@ -141,6 +141,7 @@ const RowTile: React.FC<RowTileProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
           {below}
+          <OrderMark item={item} parent={parent} />
         </div>
         {parent && (
           <MenuButton

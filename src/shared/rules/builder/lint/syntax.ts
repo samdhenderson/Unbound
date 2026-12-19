@@ -1,8 +1,9 @@
 /**
  * @module shared/rules/builder/lint/syntax
  * @description Lints about whether the text is a condition at all: empty, unparseable (with the
- * caret jsep stopped at, and a `=` → `==` fix), past the panel's parse cap, and a root or clause
- * the typed tree infers is never a boolean.
+ * caret jsep stopped at, and a `=` → `==` fix), past the panel's parse cap, a root or clause
+ * the typed tree infers is never a boolean, and JavaScript syntax jsep reads that SpEL lacks
+ * (`===`, `!==`, a `;`), each with its fix.
  *
  * @remarks
  * - Pure. It reads no context beyond the schema (for a bare attribute's type).
@@ -11,8 +12,15 @@
  */
 
 import { asBinaryExpression, asLiteral, asUnaryExpression } from '../../clauseShape';
-import { isBraceList } from '../../ruleParser';
-import { MAX_EXPRESSION_LENGTH, parseRuleSource, type SpannedExpression } from '../../ruleParser';
+import {
+  isBraceList,
+  MAX_EXPRESSION_LENGTH,
+  parseRuleSource,
+  semicolonOffsets,
+  strayCommaOffsets,
+  type SpannedExpression,
+} from '../../ruleParser';
+import { checkRuleNodeSupport } from '../../../ruleEvaluator';
 import type { RuleDoc } from '../document';
 import { applyPatches, type TextPatch } from '../patch';
 import type { TreeNode, TreeType } from '../tree/types';
@@ -24,7 +32,7 @@ import {
   type LocatedNode,
 } from './tree';
 import type { Finding, LintContext, NonBooleanShape } from './types';
-import { walkNodes } from './walk';
+import { extentOf, walkNodes } from './walk';
 
 /** Operators whose result is a string or number, never a boolean. */
 const ARITHMETIC_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
@@ -248,4 +256,92 @@ export function lintSquareBrackets(doc: RuleDoc): Finding[] {
     );
   });
   return findings;
+}
+
+/** JavaScript's strict operators, and the SpEL spelling each fix writes. */
+const SPEL_EQUALITY: Readonly<Record<string, string>> = { '===': '==', '!==': '!=' };
+
+/**
+ * `strict-equality`: `===` or `!==`. jsep reads them and SpEL has no such token, so the
+ * evaluator withholds the whole rule. The fix writes `==` or `!=`.
+ *
+ * @param doc - The document.
+ * @returns One finding per strict operator.
+ */
+export function lintStrictEquality(doc: RuleDoc): Finding[] {
+  if (!doc.parse.ok) return [];
+  const findings: Finding[] = [];
+  walkNodes(doc.parse.ast, (node) => {
+    const binary = asBinaryExpression(node);
+    const spelling = binary ? SPEL_EQUALITY[binary.operator] : undefined;
+    if (!binary || spelling === undefined) return;
+    const from = extentOf(binary.left as SpannedExpression)[1];
+    const start = doc.source.indexOf(binary.operator, from);
+    if (start === -1) return;
+    const end = start + binary.operator.length;
+    findings.push({
+      code: 'strict-equality',
+      severity: 'danger',
+      span: [start, end],
+      fix: { code: 'use-spel-equality', patches: [{ start, end, text: spelling }] },
+    });
+  });
+  return findings;
+}
+
+/**
+ * `semicolon`: a `;` outside a string. jsep drops it, SpEL has no `;`, and the evaluator
+ * withholds the whole rule. One finding at the first `;`, whose fix deletes every one,
+ * offered when the text still parses without them.
+ *
+ * @param doc - The document.
+ * @returns At most one finding.
+ */
+export function lintSemicolon(doc: RuleDoc): Finding[] {
+  if (!doc.parse.ok) return [];
+  return separatorFindings(doc.source, semicolonOffsets(doc.source), 'semicolon', 'drop-semicolon');
+}
+
+/**
+ * `stray-comma`: a leading or trailing `,` outside any call or list, which jsep drops and SpEL
+ * does not allow; the evaluator withholds the whole rule. Two expressions a comma separates
+ * are left to the grammar gate. The fix deletes the commas, offered as for `semicolon`.
+ *
+ * @param doc - The document.
+ * @returns At most one finding.
+ */
+export function lintStrayComma(doc: RuleDoc): Finding[] {
+  if (!doc.parse.ok || doc.parse.ast.type === 'Compound') return [];
+  return separatorFindings(doc.source, strayCommaOffsets(doc.source), 'stray-comma', 'drop-comma');
+}
+
+/** One finding at the first separator, its fix deleting every one (and the space a trailing one leaves). */
+function separatorFindings(
+  source: string,
+  offsets: readonly number[],
+  code: 'semicolon' | 'stray-comma',
+  fixCode: 'drop-semicolon' | 'drop-comma',
+): Finding[] {
+  if (offsets.length === 0) return [];
+  const last = offsets[offsets.length - 1];
+  const trailing = source.slice(last + 1).trim() === '';
+  const patches: TextPatch[] = offsets.map((offset) =>
+    offset === last && trailing
+      ? { start: source.slice(0, offset).trimEnd().length, end: source.length, text: '' }
+      : { start: offset, end: offset + 1, text: '' },
+  );
+  const finding: Finding = { code, severity: 'danger', span: [offsets[0], offsets[0] + 1] };
+  return fixHolds(applyPatches(source, patches))
+    ? [{ ...finding, fix: { code: fixCode, patches } }]
+    : [finding];
+}
+
+/**
+ * Whether text a fix leaves is one condition the evaluator's grammar gate accepts, so a fix
+ * never turns `a; b` into a run of expressions (`a b`) that reads as nothing.
+ */
+function fixHolds(applied: ReturnType<typeof applyPatches>): boolean {
+  if (!applied.ok) return false;
+  const reparsed = parseRuleSource(applied.text);
+  return reparsed.ok && checkRuleNodeSupport(reparsed.ast, { hasGroupContext: true }).supported;
 }

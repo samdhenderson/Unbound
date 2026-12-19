@@ -14,11 +14,14 @@
  *   counts) on the mark, and **Ignore case**.
  * - How an unset attribute reads is a small badge, its sentence on the mark. So is a clause the
  *   preview cannot answer (`unevaluable-here`): **Not previewed**, its reason on the mark.
+ * - {@link OrderMark}, rendered inside the row's tile: **Order matters** on a group-rule row
+ *   whose place can change the verdict.
  */
 import React from 'react';
 import { AlertMessage, Badge, ReasonMark, TextLink } from '../../../shared';
 import Icon from '../../../shared/Icon';
 import type { Finding, LintCode, LintSeverity } from '../../../../../shared/rules/builder/lint';
+import { rowOrderMatters } from '../../../../../shared/rules/builder/sentence/orderMatters';
 import type {
   SentenceGroup,
   SentenceItem,
@@ -27,9 +30,9 @@ import type {
 import { nodeAt } from '../../../../../shared/rules/builder/tree/navigate';
 import { UNSET_MARK, UNSET_NOTE } from '../expression/expressionCopy';
 import { unsetNoteOf } from '../expression/expressionModel';
-import { caseVariantSpellings, fixLabel, lintCopy } from '../lintCopy';
+import { caseVariantSpellings, fixLabel, lintCopy, rowMarkReason } from '../lintCopy';
 import { useSentence } from './sentenceContext';
-import { ROW_WARNING } from './sentenceLabels';
+import { ORDER_MARK, ROW_WARNING } from './sentenceLabels';
 import { pathKey, samePath } from './treePaths';
 
 /** Props for {@link RowNotes}. */
@@ -132,7 +135,7 @@ const RowNotes: React.FC<RowNotesProps> = ({ item, onChooseSubject }) => {
           if (mark) {
             return (
               <div key={`${finding.code}-${i}`}>
-                <ReasonMark tone="plain" reason={sentence}>
+                <ReasonMark tone="plain" reason={rowMarkReason(finding, lint?.resolveGroupName)}>
                   <Badge>{mark}</Badge>
                 </ReasonMark>
                 {fixLink(finding)}
@@ -162,6 +165,35 @@ const RowNotes: React.FC<RowNotesProps> = ({ item, onChooseSubject }) => {
       {unset && <UnsetMark code={unset} />}
     </>
   );
+};
+
+/**
+ * The order mark, inside the row's tile so it reads as that row's: on a group rule, a row
+ * that can stop Okta where its place can change the verdict (`orderMatters`).
+ *
+ * @param props - The row and the group holding it.
+ */
+export const OrderMark: React.FC<{ item: SentenceItem; parent?: SentenceGroup }> = ({
+  item,
+  parent,
+}) => {
+  const { editing, offer } = useSentence();
+  // A group's own tile is not marked: the rows in it are.
+  const marked =
+    item.kind !== 'group' &&
+    offer.surface === 'groupRule' &&
+    rowOrderMatters(
+      { sentence: editing.sentence, tree: editing.tree, source: editing.source },
+      item,
+      parent,
+    );
+  return marked ? (
+    <div>
+      <ReasonMark tone="plain" reason={ORDER_MARK.reason}>
+        <Badge>{ORDER_MARK.mark}</Badge>
+      </ReasonMark>
+    </div>
+  ) : null;
 };
 
 /**

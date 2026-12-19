@@ -134,7 +134,7 @@ export const Undetermined: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Could not be evaluated')).toBeInTheDocument();
     // The shared sentence, not a local rewrite of it.
-    await expect(canvas.getByText(/syntax this panel does not implement/i)).toBeInTheDocument();
+    await expect(canvas.getByText(/syntax this panel does not run/i)).toBeInTheDocument();
     // And it never claims a direction it did not establish.
     await expect(canvas.queryByText(/Stops matching|Starts matching/)).toBeNull();
   },
@@ -198,7 +198,7 @@ export const UnchangedMatch: Story = {
       ruleId: '0prFAKErule00005',
       ruleName: 'Everyone',
       transition: 'unchanged-match',
-      expression: 'user.status == "ACTIVE"',
+      expression: 'user.getInternalProperty("status") == "ACTIVE"',
       touchedAttributes: [],
     }),
   },

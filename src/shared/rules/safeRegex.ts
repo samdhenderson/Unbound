@@ -9,9 +9,10 @@
  *   thread. This module never constructs a `RegExp` from tenant input: it parses the
  *   pattern, compiles it to a Thompson NFA, and runs a breadth-first simulation costing
  *   `O(states x input)` with a hard ceiling on both.
- * - Semantics are Java `matches()`: the entire input must match, so
- *   `matchSafeRegex('SecOps-.*', 'X-SecOps-Alpha')` is `false`. `^` and `$` are redundant
- *   but still honoured positionally, so a mid-pattern `^` (`a|^b`) asserts offset 0.
+ * - Semantics are Java `matches()` by default: the entire input must match, so
+ *   `matchSafeRegex('SecOps-.*', 'X-SecOps-Alpha')` is `false`. A program compiled with
+ *   scope `find` matches any part instead, as Java `find()` does. `^` and `$` are honoured
+ *   positionally, so a mid-pattern `^` (`a|^b`) asserts offset 0.
  * - The supported grammar, and what is declined, is on {@link compileSafeRegex}. A decline
  *   is not a "no match": a declined pattern is one this engine has no opinion about.
  * - The known divergences from the JVM are on {@link matchCompiled}.
@@ -109,11 +110,25 @@ export interface SafeRegexMatch {
 /** The three-valued outcome of a match attempt: matched, did not match, or declined. */
 export type SafeRegexResult = SafeRegexMatch | SafeRegexDeclined;
 
+/**
+ * How a program matches its input: `full` is Java `matches()` (the whole input), `find` is
+ * Java `find()` (any part of it).
+ */
+export type SafeRegexScope = 'full' | 'find';
+
 /** A compiled pattern, reusable across many inputs. Opaque to callers. */
 export interface CompiledSafeRegex {
   readonly kind: 'compiled';
   /** The pattern this program was compiled from, for cache keying. */
   readonly pattern: string;
+  /** Whether it matches the whole input or any part of it. */
+  readonly scope: SafeRegexScope;
+  /**
+   * Whether the pattern uses syntax added after ADR 0002's first subset: a counted
+   * repetition (`{n,m}`) or a leading `(?i)`. The evaluator answers such a pattern only
+   * where the `full` and `find` programs agree.
+   */
+  readonly widened: boolean;
   /** How many NFA states it occupies: the figure {@link MAX_NFA_STATES} bounds. */
   readonly stateCount: number;
   /** @internal The NFA itself. */
@@ -130,6 +145,9 @@ function declined(reason: SafeRegexDeclineReason): SafeRegexDeclined {
 }
 
 const CODE_POINT_MAX = 0x10ffff;
+
+/** Largest bound a counted repetition (`{n,m}`) may name; the state cap still applies. */
+export const MAX_REPEAT_BOUND = 100;
 
 /** An inclusive code-point range. */
 type Range = readonly [number, number];
@@ -204,6 +222,28 @@ const SHORTHANDS: Readonly<Record<string, readonly Range[]>> = {
 
 const DOT: CharSet = { negated: true, ranges: normalise(LINE_TERMINATORS) };
 
+/** Every code point: the padding a `find` program matches around the pattern. */
+const ANY: CharSet = { negated: true, ranges: [] };
+
+/**
+ * A set under Java's `(?i)` without `UNICODE_CASE`: each ASCII letter also matches its
+ * other case. Folded before negation, so `[^a]` excludes `A` too, as on the JVM.
+ */
+function foldAsciiCase(charSet: CharSet): CharSet {
+  const extra: Range[] = [];
+  for (const [lo, hi] of charSet.ranges) {
+    for (const [from, to, shift] of [
+      [0x41, 0x5a, 0x20],
+      [0x61, 0x7a, -0x20],
+    ] as const) {
+      const a = Math.max(lo, from);
+      const b = Math.min(hi, to);
+      if (a <= b) extra.push([a + shift, b + shift]);
+    }
+  }
+  return { negated: charSet.negated, ranges: normalise([...charSet.ranges, ...extra]) };
+}
+
 /** Metacharacters a backslash may legally escape into a literal. */
 const ESCAPABLE = new Set([
   '.',
@@ -242,7 +282,14 @@ type Node =
   | { readonly kind: 'assert'; readonly at: 'start' | 'end' }
   | { readonly kind: 'concat'; readonly parts: readonly Node[] }
   | { readonly kind: 'alt'; readonly parts: readonly Node[] }
-  | { readonly kind: 'repeat'; readonly op: '*' | '+' | '?'; readonly body: Node };
+  | { readonly kind: 'repeat'; readonly op: '*' | '+' | '?'; readonly body: Node }
+  | {
+      readonly kind: 'counted';
+      readonly min: number;
+      /** `undefined` for an open bound (`{n,}`). */
+      readonly max: number | undefined;
+      readonly body: Node;
+    };
 
 /** Internal control flow for parse/compile failure. Never escapes the module. */
 class Refusal {
@@ -261,9 +308,23 @@ function refuse(reason: SafeRegexDeclineReason): never {
 class Parser {
   private index = 0;
   private readonly chars: string[];
+  /** A leading `(?i)`: every set folds ASCII case. */
+  private caseInsensitive = false;
+  /** Whether the pattern used syntax beyond ADR 0002's first subset. */
+  widened = false;
 
   constructor(pattern: string) {
     this.chars = Array.from(pattern);
+    if (pattern.startsWith('(?i)')) {
+      this.caseInsensitive = true;
+      this.widened = true;
+      this.index = 4;
+    }
+  }
+
+  /** A character set as this pattern's flags read it. */
+  private charNode(charSet: CharSet): Node {
+    return { kind: 'char', set: this.caseInsensitive ? foldAsciiCase(charSet) : charSet };
   }
 
   parse(): Node {
@@ -307,6 +368,7 @@ class Parser {
   private parseRepeat(): Node {
     const atom = this.parseAtom();
     const ch = this.peek();
+    if (ch === '{') return this.parseCounted(atom);
     if (ch !== '*' && ch !== '+' && ch !== '?') return atom;
     this.index += 1;
     if (atom.kind === 'assert') refuse('parse-error'); // `^*` — nothing to repeat
@@ -317,15 +379,47 @@ class Parser {
     return { kind: 'repeat', op: ch, body: atom };
   }
 
+  /** `{n}`, `{n,}` or `{n,m}` after an atom. Any other brace text is declined. */
+  private parseCounted(atom: Node): Node {
+    this.index += 1; // consume '{'
+    const min = this.parseBound();
+    let max: number | undefined = min;
+    if (this.peek() === ',') {
+      this.index += 1;
+      max = this.peek() === '}' ? undefined : this.parseBound();
+    }
+    if (this.peek() !== '}') refuse('unsupported-syntax');
+    this.index += 1;
+    if (atom.kind === 'assert') refuse('parse-error');
+    if (max !== undefined && max < min) refuse('parse-error'); // Java: illegal repetition range
+    const following = this.peek();
+    if (following === '?' || following === '+') refuse('unsupported-syntax');
+    this.widened = true;
+    return { kind: 'counted', min, max, body: atom };
+  }
+
+  /** One decimal bound of a counted repetition, at most {@link MAX_REPEAT_BOUND}. */
+  private parseBound(): number {
+    let digits = '';
+    for (let ch = this.peek(); ch !== undefined && ch >= '0' && ch <= '9'; ch = this.peek()) {
+      digits += ch;
+      this.index += 1;
+    }
+    if (digits === '') refuse('unsupported-syntax');
+    const bound = Number(digits);
+    if (bound > MAX_REPEAT_BOUND) refuse('too-many-states');
+    return bound;
+  }
+
   private parseAtom(): Node {
     const ch = this.next();
     switch (ch) {
       case '(':
         return this.parseGroup();
       case '[':
-        return { kind: 'char', set: this.parseClass() };
+        return this.charNode(this.parseClass());
       case '.':
-        return { kind: 'char', set: DOT };
+        return this.charNode(DOT);
       case '^':
         return { kind: 'assert', at: 'start' };
       case '$':
@@ -339,7 +433,7 @@ class Parser {
       case '\\':
         return this.parseEscapeNode();
       default:
-        return literalNode(ch);
+        return this.charNode(literalSet(ch));
     }
   }
 
@@ -358,9 +452,7 @@ class Parser {
   /** Parse one escape sequence outside a character class, as an AST node. */
   private parseEscapeNode(): Node {
     const resolved = this.parseEscape();
-    return typeof resolved === 'number'
-      ? { kind: 'char', set: set([[resolved, resolved]]) }
-      : { kind: 'char', set: resolved };
+    return this.charNode(typeof resolved === 'number' ? set([[resolved, resolved]]) : resolved);
   }
 
   /**
@@ -422,10 +514,10 @@ class Parser {
   }
 }
 
-function literalNode(ch: string): Node {
+function literalSet(ch: string): CharSet {
   const cp = ch.codePointAt(0);
   if (cp === undefined) refuse('parse-error');
-  return { kind: 'char', set: set([[cp, cp]]) };
+  return set([[cp, cp]]);
 }
 
 /**
@@ -487,7 +579,28 @@ class Builder {
       }
       case 'repeat':
         return this.emitRepeat(node.op, node.body, next);
+      case 'counted':
+        return this.emitCounted(node.min, node.max, node.body, next);
     }
+  }
+
+  /**
+   * `x{n,m}` as `n` copies of `x` then `m - n` nested optional ones (`x{n,}` ends in `x*`).
+   * Each copy is fresh states, so the state cap bounds the expansion.
+   */
+  private emitCounted(min: number, max: number | undefined, body: Node, next: number): number {
+    let entry: number;
+    if (max === undefined) {
+      entry = this.emitRepeat('*', body, next);
+    } else {
+      entry = next;
+      for (let i = min; i < max; i += 1) {
+        const branch = this.emit(body, entry);
+        entry = this.add({ kind: 'split', next: branch, alt: next });
+      }
+    }
+    for (let i = 0; i < min; i += 1) entry = this.emit(body, entry);
+    return entry;
   }
 
   private emitRepeat(op: '*' | '+' | '?', body: Node, next: number): number {
@@ -514,7 +627,8 @@ class Builder {
  * ```text
  * alternation := concat ('|' concat)*
  * concat      := repeat*                       (* empty alternate is legal: "a|" *)
- * repeat      := atom ( '*' | '+' | '?' )?     (* exactly one quantifier *)
+ * pattern     := '(?i)'? alternation            (* a leading (?i) folds ASCII case *)
+ * repeat      := atom ( '*' | '+' | '?' | '{' n ( ',' m? )? '}' )?   (* n, m <= 100 *)
  * atom        := '(' alternation ')'
  *              | '(?:' alternation ')'
  *              | '[' '^'? classItem+ ']'
@@ -532,17 +646,17 @@ class Builder {
  * identically.
  *
  * Declined, never guessed: backreferences (`\1`), lookaround (`(?=`, `(?!`, `(?<=`,
- * `(?<!`), bounded repetition (`{n,m}`), inline flags (`(?i)`), named groups (`(?<n>)`),
+ * `(?<!`), `{,m}`, inline flags other than one leading `(?i)`, named groups (`(?<n>)`),
  * unicode property escapes (`\p{L}`), lazy (`a*?`) and possessive (`a*+`) quantifiers,
  * character-class union/intersection (`[a[b]]`, `[a&&b]`), the empty class `[]`, control
  * escapes (`\n`, `\t`, `\b`, `\Q...\E`), and every other escape. Anything outside the
  * grammar above produces a structured decline.
  *
- * @param pattern - The tenant-authored pattern, unanchored (full-match semantics
- *   are applied by the matcher, not by rewriting the pattern).
+ * @param pattern - The tenant-authored pattern, unanchored.
  * @param limits - Optional overrides for {@link SAFE_REGEX_LIMITS}. Callers
  *   normally omit this; tightening the caps is supported so a caller with a
  *   smaller budget can enforce it.
+ * @param scope - `full` (Java `matches()`, the default) or `find` (Java `find()`).
  * @returns A {@link CompiledSafeRegex}, or a {@link SafeRegexDeclined} naming the
  *   guard that stopped it. Never throws.
  *
@@ -553,11 +667,17 @@ class Builder {
 export function compileSafeRegex(
   pattern: string,
   limits?: Partial<SafeRegexLimits>,
+  scope: SafeRegexScope = 'full',
 ): SafeRegexCompileResult {
   const resolved = resolveLimits(limits);
   if (pattern.length > resolved.maxPatternLength) return declined('pattern-too-long');
   try {
-    const ast = new Parser(pattern).parse();
+    const parser = new Parser(pattern);
+    const parsed = parser.parse();
+    // `find` is a full match of `[any]* pattern [any]*`: anchors stay positional.
+    const padding: Node = { kind: 'repeat', op: '*', body: { kind: 'char', set: ANY } };
+    const ast: Node =
+      scope === 'find' ? { kind: 'concat', parts: [padding, parsed, padding] } : parsed;
     const builder = new Builder(resolved.maxNfaStates);
     const accept = builder.states.length;
     builder.states.push({ kind: 'match', next: -1, alt: -1 });
@@ -565,6 +685,8 @@ export function compileSafeRegex(
     return {
       kind: 'compiled',
       pattern,
+      scope,
+      widened: parser.widened,
       stateCount: builder.states.length,
       states: builder.states,
       start,
@@ -575,7 +697,7 @@ export function compileSafeRegex(
 }
 
 /**
- * Run a compiled program against one input, with Java `matches()` semantics. No
+ * Run a compiled program against one input, in the program's scope. No
  * state is visited twice per position, so the work is bounded by `states x input`
  * however the pattern nests its quantifiers: `(a+)+` costs the same as `a+`.
  *
@@ -586,6 +708,9 @@ export function compileSafeRegex(
  *   carriage return), not JavaScript's Unicode-aware one. `\d` is `[0-9]` and `\w` is
  *   `[A-Za-z0-9_]`, which match both flavours.
  * - `.` excludes the Java line terminators: U+000A, U+000D, U+0085, U+2028, U+2029.
+ * - `$` holds at the end, and before one final line terminator, as Java's does without
+ *   `MULTILINE`: `abc$` finds in `"abc\n"` but does not match it in full, and `abc$\s`
+ *   matches it in full.
  * - Matching is code-point based, so `.` matches one astral character, as on the JVM (and
  *   unlike a non-unicode JavaScript `RegExp`).
  *
@@ -607,6 +732,28 @@ export function matchCompiled(
   } catch {
     return declined('internal-error');
   }
+}
+
+const LF = 0x0a;
+const CR = 0x0d;
+
+/** A Java line terminator a `$` may stand before: U+000A, U+000D, U+0085, U+2028, U+2029. */
+function isLineTerminator(cp: number): boolean {
+  return cp === LF || cp === CR || cp === 0x85 || cp === 0x2028 || cp === 0x2029;
+}
+
+/**
+ * Java's `$` without `MULTILINE`: at the end of the input, or before one final line
+ * terminator (`\r\n` counts as one, and nothing matches between its two halves).
+ */
+function dollarHolds(codePoints: readonly number[], position: number): boolean {
+  const n = codePoints.length;
+  if (position === n) return true;
+  if (position === n - 2) return codePoints[n - 2] === CR && codePoints[n - 1] === LF;
+  if (position !== n - 1) return false;
+  const cp = codePoints[position];
+  if (cp === LF) return position === 0 || codePoints[position - 1] !== CR;
+  return isLineTerminator(cp);
 }
 
 function simulate(
@@ -652,7 +799,7 @@ function simulate(
           if (position === 0) stack.push(state.next);
           break;
         case 'assert-end':
-          if (position === codePoints.length) stack.push(state.next);
+          if (dollarHolds(codePoints, position)) stack.push(state.next);
           break;
         default:
           list.push(index);

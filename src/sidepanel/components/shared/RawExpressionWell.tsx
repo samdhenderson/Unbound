@@ -16,7 +16,7 @@
  */
 import React from 'react';
 import RuleExpressionText, { type GroupNameResolver } from './RuleExpressionText';
-import { UNEVALUABLE_REASON_TEXT } from '../../../shared/rules/unevaluableReasonText';
+import { unevaluableReasonText } from '../../../shared/rules/unevaluableReasonText';
 import type { RuleMatchResult } from '../../../shared/ruleEvaluator';
 
 /** Props for {@link RawExpressionWell}. */
@@ -37,7 +37,7 @@ export interface RawExpressionWellProps {
 function resolvedValueText(result: RuleMatchResult): string {
   if (result.outcome === 'match') return 'true';
   if (result.outcome === 'no-match') return 'false';
-  return UNEVALUABLE_REASON_TEXT[result.reasonCode];
+  return unevaluableReasonText(result.reasonCode, result.functionName);
 }
 
 /**

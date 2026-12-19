@@ -10,9 +10,9 @@
  *   already parenthesised binds at `Infinity`.
  * - A text fits a slot when its binding is at least the slot's need; otherwise it is
  *   parenthesised.
- * - Needs are written so equal precedence fits only where jsep's left associativity keeps
- *   the shape (the left side of a comparison), and never inside a group or a concatenation,
- *   where a same-kind chain would flatten into its parent.
+ * - Equal precedence never fits inside a group or a concatenation, where a same-kind chain
+ *   would flatten into its parent. A comparison never stands unparenthesised as another's
+ *   operand: SpEL's relational level takes one operator and rejects `a < b == c`.
  *
  * @see docs/rule-expression.md
  */
@@ -61,6 +61,13 @@ export function concatPrecedence(): number {
 export function comparePrecedence(operator: ComparisonOperator): number {
   return tokenPrecedence(COMPARISON_SYMBOL[operator]);
 }
+
+/** The tightest jsep precedence among SpEL's relational operators (`==`, `<`, `matches`). */
+const RELATIONAL_LEVEL = Math.max(
+  tokenPrecedence('=='),
+  tokenPrecedence('<'),
+  tokenPrecedence('matches'),
+);
 
 /** How tightly a parsed node binds as an operand. */
 function bindsOfParsed(node: SpannedExpression): number {
@@ -145,8 +152,7 @@ export function slotNeed(parent: SlotParent | null, index: number): number {
     case 'not':
       return Infinity;
     case 'compare':
-      if (!parent.operator) return Infinity;
-      return comparePrecedence(parent.operator) + (index === 0 ? 0 : 0.5);
+      return parent.operator ? RELATIONAL_LEVEL + 0.5 : Infinity;
     case 'concat':
       return concatPrecedence() + 0.5;
     case 'call':

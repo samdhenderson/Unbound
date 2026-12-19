@@ -75,7 +75,7 @@ export const REFUSAL_TEXT: Readonly<Record<RefusalReason, string>> = {
     'its result depends on the org’s timezone, which the panel cannot read.',
   'java-regex-target':
     'its target is a Java regular expression, which the panel does not run on tenant text.',
-  'returns-collection': 'it returns a list, and no comparison in a condition accepts a list.',
+  'returns-collection': 'it returns a list the panel does not compute yet.',
   'group-claims-only': 'Okta documents it for group claims only.',
   'oie-only': 'it exists only in Identity Engine expressions.',
   'not-in-oie-reference': 'Okta’s Identity Engine expression reference does not list it.',
@@ -179,7 +179,7 @@ function caseVariantsText(data: FindingOf<'case-variants'>['data']): string {
     exact === 0
       ? `no user holds “${shownLiteral}” exactly`
       : `${holders(exact)} “${shownLiteral}” exactly`;
-  return `This comparison is case-sensitive, so it misses values of user.${attribute} spelled in another case. ${scopeText(scope)}, ${exactText}, and these differ only in case: ${named.join(', ')}.`;
+  return `${scopeText(scope)}, ${exactText}, and these values of user.${attribute} differ only in case: ${named.join(', ')}. Okta does not document whether == ignores case; the preview reads it as exact.`;
 }
 
 /** The zero-matches sentence. */
@@ -193,6 +193,17 @@ function zeroMatchesText(data: FindingOf<'zero-matches'>['data']): string {
   return users === 0
     ? `${head} The preview’s search returns every user who could, and it returned none.`
     : `${head} The preview’s search returns every user who could, and none of those ${pluralize(users, 'user')} does.`;
+}
+
+/** The top-level-field sentence: Okta's documented spelling, where it has one. */
+function topLevelFieldText(attribute: string): string {
+  if (attribute === 'status') {
+    return 'A group rule cannot read user.status directly. Okta documents user.getInternalProperty("status") instead.';
+  }
+  if (attribute === 'id') {
+    return 'Okta documents user.getInternalProperty("id") for a user’s ID in a group rule. The preview does not evaluate user.id.';
+  }
+  return `user.${attribute} is an account field, not a profile attribute, and Okta documents no way for a group rule to read it. The preview does not evaluate it.`;
 }
 
 /** A group as a sentence names it: its name when known, else its id, said as an id. */
@@ -225,6 +236,20 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
       return `This panel reads conditions up to ${finding.data.parseCap.toLocaleString()} characters. This one is ${finding.data.length.toLocaleString()}, so the panel does not read it.`;
     case 'list-square-brackets':
       return 'Okta writes a list in braces, like {"a", "b"}. Square brackets are not list syntax in Okta’s expression language; there they read one item by position.';
+    case 'strict-equality':
+      return 'SpEL has no === or !==, so the preview gives no verdict for this rule.';
+    case 'semicolon':
+      return 'SpEL has no semicolon, so the preview gives no verdict for this rule.';
+    case 'stray-comma':
+      return 'SpEL has no comma outside a call or list, so the preview gives no verdict for this rule.';
+    case 'chained-comparison':
+      return 'Comparisons chained without parentheses (a < b == c). SpEL rejects them, so the preview gives no verdict for this rule.';
+    case 'mixed-connectives':
+      return 'AND and OR are mixed without parentheses. The preview groups AND first, as SpEL does.';
+    case 'matches-mode':
+      return 'Okta does not document whether matches tests the whole value or part of it. Where the two differ, the preview gives no verdict.';
+    case 'csv-attribute':
+      return `user.${finding.data.attribute} is text, not a list. Okta documents comma-separated text only when written in the call, so the preview gives no verdict where a match depends on it.`;
     case 'not-a-boolean':
       return NOT_A_BOOLEAN_TEXT[finding.data.shape];
     case 'refused-function': {
@@ -247,8 +272,10 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
       const { left, right } = finding.data;
       return `This comparison’s left side is ${TYPE_PHRASE[left]} and its right side is ${TYPE_PHRASE[right]}.`;
     }
+    case 'top-level-field':
+      return topLevelFieldText(finding.data.attribute);
     case 'unevaluable-here':
-      return `The preview cannot answer for this clause. ${unevaluableReasonText(finding.data.reasonCode)}`;
+      return `The preview cannot answer for this clause. ${unevaluableReasonText(finding.data.reasonCode, finding.data.functionName)}`;
     case 'unknown-attribute': {
       const { attribute, suggestion } = finding.data;
       const head = `user.${attribute} is not an attribute of the org’s default user profile.`;
@@ -309,6 +336,20 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
 }
 
 /**
+ * A finding's words where the row already shows its mark: the reason alone for
+ * `unevaluable-here`, whose **Not previewed** badge says the preview cannot answer.
+ *
+ * @param finding - A finding from `lint`.
+ * @param resolveGroupName - Names a group id.
+ * @returns The sentence for the mark's tooltip.
+ */
+export function rowMarkReason(finding: Finding, resolveGroupName?: GroupNameResolver): string {
+  return finding.code === 'unevaluable-here'
+    ? unevaluableReasonText(finding.data.reasonCode, finding.data.functionName)
+    : lintCopy(finding, resolveGroupName);
+}
+
+/**
  * The label on a finding's fix button.
  *
  * @param finding - A finding that carries a fix.
@@ -346,5 +387,18 @@ export function fixLabel(finding: Finding): string | null {
       return 'Ignore case';
     case 'use-braces':
       return 'Write the list in braces';
+    case 'use-internal-property':
+      return finding.code === 'top-level-field'
+        ? `Use user.getInternalProperty("${finding.data.attribute}")`
+        : 'Use user.getInternalProperty';
+    case 'use-spel-equality':
+      return finding.fix.patches[0]?.text === '!=' ? 'Use !=' : 'Use ==';
+    case 'drop-semicolon':
+      return 'Remove the ;';
+    case 'drop-comma':
+      return 'Remove the ,';
+    case 'parenthesise-and':
+    case 'parenthesise-comparison':
+      return 'Add parentheses';
   }
 }
