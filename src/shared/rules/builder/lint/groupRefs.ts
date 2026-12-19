@@ -9,9 +9,11 @@
  * - With the org's complete group list, the finding states how many groups the call matches
  *   today. It offers to pin the call to their ids: `isMemberOfGroup("id")` for one, and
  *   `isMemberOfAnyGroup("id1", "id2", …)` for several.
- * - Matching is case-sensitive, and a regex runs through the bounded engine
- *   (`shared/rules/safeRegex`), exactly as the evaluator matches them. The pinned call
- *   therefore answers the same as the original for every user today.
+ * - Each group is matched by the evaluator's own reading (`groupNameMatches`):
+ *   `isMemberOfGroupName` ignores ASCII case (ADR 0039), the other name functions count only where
+ *   case does not change the answer, and a regex runs through the bounded engine. The pinned
+ *   call therefore answers the same as the original for every user today.
+ * - `isMemberOfAnyGroupName` gets no finding here: Okta refuses it at save.
  *
  * @see docs/rule-builder.md
  */
@@ -25,7 +27,7 @@ import {
 import type { ClauseGroupMatch } from '../../clauseShape';
 import { quoteLiteral } from '../../literal';
 import { MAX_EXPRESSION_LENGTH, type SpannedExpression } from '../../ruleParser';
-import { compileSafeRegex, matchCompiled } from '../../safeRegex';
+import { groupNameMatches, REFUSED_FUNCTIONS } from '../../../ruleEvaluator';
 import type { RuleDoc } from '../document';
 import type { Finding, GroupNameMatch, LintContext } from './types';
 import { walkNodes } from './walk';
@@ -33,35 +35,27 @@ import { walkNodes } from './walk';
 /** A group as the lint reads it. */
 type Group = { readonly id: string; readonly name: string };
 
-/** The groups one argument matches, or `null` when the regex engine declined. */
+/** The groups one argument matches, or why the evaluator would decline one. */
 function groupsMatching(
-  match: Exclude<ClauseGroupMatch, 'id'>,
+  functionName: string,
   argument: string,
   groups: readonly Group[],
-): Group[] | null {
-  switch (match) {
-    case 'name':
-      return groups.filter((group) => group.name === argument);
-    case 'nameStartsWith':
-      return groups.filter((group) => group.name.startsWith(argument));
-    case 'nameContains':
-      return groups.filter((group) => group.name.includes(argument));
-    case 'nameRegex': {
-      const program = compileSafeRegex(argument);
-      if (program.kind === 'declined') return null;
-      const matched: Group[] = [];
-      for (const group of groups) {
-        const result = matchCompiled(program, group.name);
-        if (result.kind === 'declined') return null;
-        if (result.matched) matched.push(group);
-      }
-      return matched;
+): Group[] | 'regex-declined' | 'case-unsettled' {
+  const matched: Group[] = [];
+  for (const group of groups) {
+    const result = groupNameMatches(functionName, group.name, argument);
+    if (result === undefined) return 'regex-declined';
+    if ('declined' in result) {
+      return result.declined === 'group-name-case' ? 'case-unsettled' : 'regex-declined';
     }
+    if (result.matched) matched.push(group);
   }
+  return matched;
 }
 
 /** What one name-based call matches, and whether pinning it is exact. */
 function matchOf(
+  functionName: string,
   match: Exclude<ClauseGroupMatch, 'id'>,
   call: { arguments: readonly SpannedExpression[] },
   groups: readonly Group[] | undefined,
@@ -79,9 +73,9 @@ function matchOf(
   // An exact-name argument is pinned only when it names exactly one group.
   let everyNameSingle = true;
   for (const value of values) {
-    const matched = groupsMatching(match, value, groups);
-    if (matched === null) {
-      return { match: { counted: false, reason: 'regex-declined' }, pinnable: false };
+    const matched = groupsMatching(functionName, value, groups);
+    if (typeof matched === 'string') {
+      return { match: { counted: false, reason: matched }, pinnable: false };
     }
     if (match === 'name' && matched.length !== 1) everyNameSingle = false;
     for (const group of matched) ids.add(group.id);
@@ -122,7 +116,11 @@ export function lintGroupNameReferences(doc: RuleDoc, ctx: LintContext): Finding
     const name = call ? calleeNameOf(call) : undefined;
     const kind = name === undefined ? undefined : GROUP_MATCH_BY_FUNCTION.get(name);
     if (!call || name === undefined || kind === undefined || kind === 'id') return;
+    // Okta refuses it at save (ADR 0039, test 27): the refusal lint says so, and no pin
+    // answers as the evaluator does.
+    if (REFUSED_FUNCTIONS.has(name)) return;
     const { match, pinnable } = matchOf(
+      name,
       kind,
       { arguments: call.arguments as SpannedExpression[] },
       ctx.groups,

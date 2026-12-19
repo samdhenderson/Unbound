@@ -111,11 +111,15 @@ const VERIFIED: RuleConditionFacts = {
   },
 };
 
-/** As if a live org had confirmed a name search returns every group type. */
+/** As if a live org had confirmed a name search returns every group type and every case variant. */
 const NAMES_VERIFIED: RuleConditionFacts = {
   ...RULE_CONDITION_FACTS,
   groupSearchCoversEveryType: {
     ...RULE_CONDITION_FACTS.groupSearchCoversEveryType,
+    state: { status: 'verified', value: true, verifiedOn: '2026-10-05' },
+  },
+  groupSearchFoldsCase: {
+    ...RULE_CONDITION_FACTS.groupSearchFoldsCase,
     state: { status: 'verified', value: true, verifiedOn: '2026-10-05' },
   },
 };
@@ -468,7 +472,7 @@ describe('useRulePreview', () => {
     const OTHER = '00gFAKE0000000000003';
     const NAME_SEARCH = 'profile.name eq "Fake Ref"';
     const { requested } = install({
-      // A case-folding group search would also return "fake ref": a superset.
+      // A case-folding group search also returns "fake ref", which the name matches.
       groupSearches: {
         [NAME_SEARCH]: [
           [
@@ -495,9 +499,9 @@ describe('useRulePreview', () => {
     // No user search: the rosters' rows are the candidates.
     expect(requested.some((url) => url.startsWith('/api/v1/users'))).toBe(false);
     expect(result.stepDown.checked).toBe(3);
-    // User 1 is in "Fake Ref" and Engineering. User 5 is in Engineering but only
-    // in "fake ref", which the case-sensitive name does not match.
-    expect(result.stepDown.matches).toEqual({ state: 'known', n: 1 });
+    // User 1 is in "Fake Ref" and Engineering. User 5 is in Engineering and only in
+    // "fake ref", which isMemberOfGroupName matches ignoring case (ADR 0039, test 11).
+    expect(result.stepDown.matches).toEqual({ state: 'known', n: 2 });
     expect(result.stepDown.unevaluable).toEqual({ state: 'known', n: 0, reasons: [] });
   });
 

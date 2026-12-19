@@ -127,6 +127,12 @@ export const OKTA = {
   ),
 } as const;
 
+const LIVE_RECORD = 'docs/adr/0039-group-rules-observed-in-a-live-org.md';
+/** A shape the live check of 2026-12-19 ran. */
+export const LIVE_OBSERVED = `${LIVE_RECORD} §1`;
+/** A shape that check generalises to along the same mechanism, as the record lists. */
+export const LIVE_GENERALISED = `${LIVE_RECORD} §5`;
+
 /** The live observation of `!` over a missing value, standing alone. */
 export const NEGATED_NULL_OBSERVED = 'docs/adr/0004-absent-attribute-is-null.md §4';
 
@@ -134,15 +140,11 @@ export const NEGATED_NULL_OBSERVED = 'docs/adr/0004-absent-attribute-is-null.md 
 export const MISSING_TO_PREDICATE: readonly Reading[] = ['false', 'null', 'empty-text', 'stop'];
 /** A missing value given to a value-returning String function. */
 export const MISSING_TO_VALUE: readonly Reading[] = ['null', 'empty-text', 'stop'];
-/** A missing list, element or index target. */
-export const MISSING_LIST: readonly Reading[] = ['false', 'null', 'stop'];
 /** A missing value on one side of `>` or `>=`. */
 export const MISSING_ORDERED: readonly Reading[] = ['null-orders-lowest', 'stop'];
 /** A missing value as a truth value. */
 export const MISSING_TRUTH: readonly Reading[] = ['false', 'stop'];
-export const CASE: readonly Reading[] = ['case-sensitive', 'case-insensitive'];
 export const PATTERN: readonly Reading[] = ['full-match', 'find'];
-export const TYPES: readonly Reading[] = ['spel-equality', 'coercing-equality'];
 /** Syntax SpEL has and Okta's reference does not show. */
 export const SPEL_ONLY: readonly Reading[] = ['spel-grammar', 'refused-at-save'];
 /** A function, attribute or syntax Okta's reference does not list. */

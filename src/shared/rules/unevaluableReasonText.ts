@@ -27,14 +27,26 @@ export const UNEVALUABLE_REASON_TEXT: Record<RuleUnevaluableReason, string> = {
   'regex-too-complex': 'The regular expression or its text is past the size this panel runs.',
   'regex-match-mode': 'Matches only part of the text; Okta does not document whether that counts.',
   'csv-list':
-    'Reads comma-separated text as a list. Okta documents that only for text in the call, not an attribute, and not how items are trimmed or typed.',
+    'Reads comma-separated text as a list where a quote, an empty item, or splitting an attribute at its commas changes the answer.',
+  'group-name-case':
+    'Compares a group name where letter case, accents or spaces change the answer. Okta was seen ignoring ASCII letter case in isMemberOfGroupName, and nothing more.',
   'null-ordering':
-    'Orders a missing value. SpEL ranks it lowest; Okta does not document whether it stops instead.',
+    'Orders a missing value. Okta was seen ordering one below a number, which does not settle this comparison.',
   'separator-not-found':
-    'Looks for a separator the text does not hold. Okta answers text or null there, and the two disagree.',
+    'Calls String.substringBefore with a separator the text does not hold. Okta was seen not answering the whole text, which does not settle this comparison.',
+  'concat-null':
+    'Joins a missing value with +. Okta was seen not reading it as empty text, which does not settle this comparison.',
   'chained-comparison': 'Chains comparisons without parentheses (a < b == c), which SpEL rejects.',
-  'strict-equality': 'Uses === or !==, which SpEL does not have.',
-  semicolon: 'Contains a semicolon, which SpEL does not have.',
+  'strict-equality':
+    'Uses === or !==. Okta refuses === when the rule is saved, and SpEL has no !==.',
+  semicolon: 'Contains a semicolon. Okta refuses this rule when it is saved.',
+  'matches-operator': 'Uses matches. Okta refuses it in a group rule when the rule is saved.',
+  'refused-function': 'Calls a function Okta refuses in a group rule when the rule is saved.',
+  'internal-property-name':
+    'Calls user.getInternalProperty for a name other than "status" or "id". Okta refused "created" there when the rule was saved.',
+  'profile-path': 'Reads user.profile. Okta refuses this rule when it is saved; write user.<name>.',
+  'condition-not-boolean':
+    'Uses a value that is not true or false as a condition. Okta refused text there when the rule was saved.',
   'stray-comma': 'Has a comma outside any call or list, which SpEL does not allow.',
   'replace-target':
     'Calls String.replaceFirst with text that reads differently as a pattern and as plain text.',
@@ -47,16 +59,17 @@ export const UNEVALUABLE_REASON_TEXT: Record<RuleUnevaluableReason, string> = {
     'Reads an attribute holding an object or a nested list, which this panel does not read.',
   'empty-target': 'Calls String.replace with an empty target, which this panel does not evaluate.',
   'negation-operand-type':
-    'Negates text, a number or a list; Okta does not document what ! does with one.',
+    'Negates a number, a list or text such as "true", which Okta was not seen doing.',
   'field-not-fetched': 'Reads an account field this panel does not have for this user.',
   'top-level-field':
-    'Reads an account field as user.<name>. Okta documents no direct read of one in a group rule.',
+    'Reads an account field as user.<name>. Okta refused user.status and user.id written this way when the rule was saved; use user.getInternalProperty.',
   'internal-property':
-    'Calls user.getInternalProperty for a name other than a fixed "status" or "id", or for a status Okta does not list for it, such as DEPROVISIONED.',
+    'Calls user.getInternalProperty with a name that is not fixed text, or for a status Okta does not list for it, such as DEPROVISIONED.',
   'may-throw':
     'Reaches a part whose result Okta does not document: a missing value, text where a number is needed, or a missing list position.',
   'not-a-boolean': 'Uses text, a number or a list where true or false is needed.',
-  'index-out-of-range': 'Reads a list item at a negative position, which Okta does not document.',
+  'index-out-of-range':
+    'Reads a list item that is not there: at a negative position, past the end, or of a missing list. Okta does not document its value.',
   'index-not-integer': 'Reads a list item at a position that is not a whole number.',
   'walk-failed': 'The condition was too deeply nested to analyze.',
 };
@@ -77,7 +90,7 @@ const printableName = (name: string): boolean =>
  * than rendering `undefined` at an admin.
  *
  * @param reason - The reason code, or `undefined` when none was reported.
- * @param functionName - The function an `unknown-fn` names, from the result's typed field.
+ * @param functionName - The function an `unknown-fn` or `refused-function` names, from the result's typed field.
  *   **Untrusted:** render escaped. A long name, or one with other characters, is not printed.
  * @returns A complete sentence, always.
  */
@@ -88,6 +101,9 @@ export function unevaluableReasonText(
   if (reason === undefined) return 'This panel could not evaluate the condition.';
   if (reason === 'unknown-fn' && functionName !== undefined && printableName(functionName)) {
     return `Calls ${functionName}, which this panel does not evaluate.`;
+  }
+  if (reason === 'refused-function' && functionName !== undefined && printableName(functionName)) {
+    return `Calls ${functionName}. Okta refuses it in a group rule when the rule is saved.`;
   }
   return UNEVALUABLE_REASON_TEXT[reason] ?? 'This panel could not evaluate the condition.';
 }

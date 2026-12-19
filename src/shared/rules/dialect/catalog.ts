@@ -21,7 +21,11 @@
  * @see docs/rule-expression.md
  */
 
-import { GROUP_MEMBERSHIP_FUNCTIONS, SUPPORTED_FUNCTIONS } from '../../ruleEvaluator';
+import {
+  GROUP_MEMBERSHIP_FUNCTIONS,
+  REFUSED_FUNCTIONS,
+  SUPPORTED_FUNCTIONS,
+} from '../../ruleEvaluator';
 
 /** A concrete value type an operand or a function result can have. */
 export type ValueType = 'string' | 'number' | 'boolean' | 'array';
@@ -461,9 +465,11 @@ export function acceptsArgCount(params: readonly CatalogParam[], argCount: numbe
  *   surface declares `status`.
  * - `with-group-context`: a group-membership function, answered only when the user's
  *   complete group list is supplied.
- * - `never`: the evaluator reports any call to it unevaluable.
+ * - `never`: the evaluator reports any call to it unevaluable, including the functions Okta
+ *   refuses in a group rule at save (`REFUSED_FUNCTIONS`, ADR 0039).
  */
 export function evaluabilityOf(name: string): 'always' | 'with-group-context' | 'never' {
+  if (REFUSED_FUNCTIONS.has(name)) return 'never';
   if (SUPPORTED_FUNCTIONS.has(name)) return 'always';
   if (name === 'getInternalProperty') return 'always';
   if (GROUP_MEMBERSHIP_FUNCTIONS.has(name)) return 'with-group-context';

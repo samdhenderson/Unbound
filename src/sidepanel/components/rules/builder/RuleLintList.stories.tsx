@@ -175,7 +175,12 @@ const spelFindings: Finding[] = [
     span: spanOf('user.costCenter'),
     data: { function: 'Arrays.contains', attribute: 'costCenter' },
   },
-  { code: 'matches-mode', severity: 'info', span: spanOf('user.email matches "example"') },
+  {
+    code: 'refused-at-save',
+    severity: 'danger',
+    span: spanOf('user.email matches "example"'),
+    data: { reasonCode: 'matches-operator' },
+  },
 ];
 
 /** Rule chips are `EntityLink`s, which need a navigation host to be openable. */
@@ -367,22 +372,27 @@ export const FromPreviewData: Story = {
 };
 
 /**
- * Syntax SpEL lacks is a problem with its fix (Use ==, Add parentheses, Remove the ;). The
- * readings that change no verdict (AND mixed with OR, a matches pattern, text in an Arrays
- * slot) wait behind the notes.
+ * What Okta refuses at save is a problem, with its fix where it has one (Use ==, Remove the ;);
+ * so is `matches`, which Okta refuses in a group rule. The readings that change no verdict
+ * (AND mixed with OR, text in an Arrays slot) wait behind the notes.
  */
 export const SpelSyntaxAndReadings: Story = {
   args: { findings: spelFindings, source: SPEL_SOURCE },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(
-      canvas.getByText('SpEL has no === or !==, so the preview gives no verdict for this rule.'),
+      canvas.getByText(
+        'Okta refuses === when the rule is saved, and SpEL has no !== either. Write == or !=.',
+      ),
     ).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Use ==' }));
     await expect(args.onFix).toHaveBeenCalledWith(spelFindings[0]);
     await expect(canvas.getByRole('button', { name: 'Remove the ;' })).toBeInTheDocument();
     await expect(canvas.getAllByRole('button', { name: 'Add parentheses' })).toHaveLength(1);
-    await userEvent.click(canvas.getByRole('button', { name: '3 notes' }));
+    await expect(
+      canvas.getByText('Uses matches. Okta refuses it in a group rule when the rule is saved.'),
+    ).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: '2 notes' }));
     await expect(canvas.getAllByRole('button', { name: 'Add parentheses' })).toHaveLength(2);
     await expect(
       canvas.getByText(
@@ -390,8 +400,5 @@ export const SpelSyntaxAndReadings: Story = {
       ),
     ).toBeInTheDocument();
     await expect(canvas.getByText(/^user\.costCenter is text, not a list\./)).toBeInTheDocument();
-    await expect(
-      canvas.getByText(/^Okta does not document whether matches tests the whole value/),
-    ).toBeInTheDocument();
   },
 };

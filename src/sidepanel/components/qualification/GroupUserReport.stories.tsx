@@ -26,7 +26,7 @@ const blocks = rule({
 const undecided = rule({
   id: '0prFAKEUNDEC01',
   name: 'Senior staff into SecOps',
-  conditionExpression: 'user.employeeNumber > 5',
+  conditionExpression: '!(user.employeeNumber > 5)',
 });
 const excludes = rule({
   id: '0prFAKEEXCL01',

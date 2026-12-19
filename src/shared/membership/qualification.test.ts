@@ -17,7 +17,7 @@ const user = (profile: Partial<OktaUser['profile']> = {}): OktaUser => ({
     firstName: 'Sub',
     lastName: 'Ject',
     department: 'Engineering',
-    employeeNumber: '42', // a STRING, so `user.employeeNumber > 5` is unevaluable
+    employeeNumber: '42', // a STRING: `user.employeeNumber > 5` is false or a stop (ADR 0039, test 36), so its negation is unevaluable
     ...profile,
   },
 });
@@ -89,7 +89,7 @@ describe('assessRuleForUser — headline precedence', () => {
 
   it('is undetermined on an unevaluable clause, with the evaluator reason code', () => {
     const verdict = assessRuleForUser(
-      rule({ conditionExpression: 'user.employeeNumber > 5' }),
+      rule({ conditionExpression: '!(user.employeeNumber > 5)' }),
       subject(),
     );
     expect(verdict.headline).toBe('undetermined');
@@ -106,7 +106,7 @@ describe('assessRuleForUser — headline precedence', () => {
 
   it('never rounds unevaluable to does-not-match', () => {
     const verdict = assessRuleForUser(
-      rule({ conditionExpression: 'user.department == "Sales" || user.employeeNumber > 5' }),
+      rule({ conditionExpression: 'user.department == "Sales" || !(user.employeeNumber > 5)' }),
       subject(),
     );
     expect(verdict.headline).toBe('undetermined');
@@ -229,7 +229,7 @@ describe('assessGroupForUser', () => {
   });
 
   it('is undetermined when nothing grants and one rule could not be decided', () => {
-    const undecided = feeding({ conditionExpression: 'user.employeeNumber > 5' });
+    const undecided = feeding({ conditionExpression: '!(user.employeeNumber > 5)' });
     const blocks = feeding({
       id: '0prFAKEBLOCK',
       conditionExpression: 'user.department == "Sales"',

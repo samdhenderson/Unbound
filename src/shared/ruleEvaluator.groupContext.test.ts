@@ -38,8 +38,6 @@ describe('isMemberOf* with a group context', () => {
     ['isMemberOfGroupName("Finance")', 'no-match'],
     ['isMemberOfAnyGroup("00gFAKEgroup9999", "00gFAKEgroup0002")', 'match'],
     ['isMemberOfAnyGroup("00gFAKEgroup9998", "00gFAKEgroup9999")', 'no-match'],
-    ['isMemberOfAnyGroupName("Finance", "Engineering")', 'match'],
-    ['isMemberOfAnyGroupName("Finance", "Legal")', 'no-match'],
     ['isMemberOfGroupNameStartsWith("VPN")', 'match'],
     ['isMemberOfGroupNameStartsWith("SSH")', 'no-match'],
     ['isMemberOfGroupNameContains("Standard")', 'match'],
@@ -48,12 +46,30 @@ describe('isMemberOf* with a group context', () => {
     expect(tryEvaluateRuleExpression(expression, user, groups)).toBe(expected);
   });
 
-  it('matches group names case-sensitively, as Okta does', () => {
-    // Two groups differing only in case are two different groups; lower-casing
-    // here would report a membership the tenant does not have.
+  it('refuses isMemberOfAnyGroupName, as Okta does at save (ADR 0039, test 27)', () => {
+    expect(
+      tryEvaluateRuleExpressionDetailed(
+        'isMemberOfAnyGroupName("Finance", "Engineering")',
+        user,
+        groups,
+      ),
+    ).toEqual({
+      outcome: 'unevaluable',
+      reasonCode: 'refused-function',
+      functionName: 'isMemberOfAnyGroupName',
+    });
+  });
+
+  it('matches isMemberOfGroupName ignoring case, as a live org did (ADR 0039, test 11)', () => {
     expect(tryEvaluateRuleExpression('isMemberOfGroupName("engineering")', user, groups)).toBe(
-      'no-match',
+      'match',
     );
+  });
+
+  it('withholds the other name functions where case decides', () => {
+    expect(
+      tryEvaluateRuleExpressionDetailed('isMemberOfGroupNameStartsWith("vpn")', user, groups),
+    ).toEqual({ outcome: 'unevaluable', reasonCode: 'group-name-case' });
   });
 
   it('combines with profile clauses in one expression', () => {
@@ -79,7 +95,6 @@ describe('isMemberOf* without a group context', () => {
     'isMemberOfGroup("00gFAKEgroup0001")',
     'isMemberOfGroupName("Engineering")',
     'isMemberOfAnyGroup("00gFAKEgroup0001")',
-    'isMemberOfAnyGroupName("Engineering")',
     'isMemberOfGroupNameStartsWith("VPN")',
     'isMemberOfGroupNameContains("Standard")',
   ])('%s stays unevaluable, never no-match', (expression) => {

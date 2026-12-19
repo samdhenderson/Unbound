@@ -16,7 +16,7 @@
  *   `candidateSearch.groupNameQueryOf` builds returns every such group (more, when Okta folds
  *   case), so walking the rosters of every group it found, each named as Okta returned it,
  *   leaves out only groups the function cannot match. That holds only if the search covers
- *   every group type, so name-taking functions wait on `groupSearchCoversEveryType`.
+ *   every group type, so name-taking functions wait on `groupSearchCoversEveryType` and `groupSearchFoldsCase`.
  * - `isMemberOfGroupNameRegex`, a computed argument, or an argument no group search bounds
  *   gets no context at all, and its membership calls stay `group-membership-fn`.
  * - Pure: no I/O, no logging. User ids and group ids are tenant data.
@@ -67,7 +67,7 @@ export interface MembershipReferences {
  *
  * @param ast - A parsed condition. Read-only.
  * @param facts - The Okta behaviours; a name-taking function is contextable
- *   only once `groupSearchCoversEveryType` is verified true.
+ *   only once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified true.
  */
 export function membershipReferences(
   ast: jsep.Expression,

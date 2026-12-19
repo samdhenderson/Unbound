@@ -36,22 +36,30 @@ describe('an operand Okta may stop on is never rescued (item 1)', () => {
     ['ordering a string against a number', 'user.department > 5 || true'],
     ['ordering two booleans', 'user.flag > false || true'],
     ['an index past the list', 'user.roles[9] == "a" || true'],
-    ['Arrays.get past the list', 'Arrays.get(user.roles, 9) == "a" || true'],
-    ['a string as a truth value', 'user.department && true || true'],
     ['a string under && in a ternary test', '(user.department && true) ? true : true'],
     ['a number under && in a ternary test', '(user.n && true) ? true : true'],
-    ['a string literal under ||', '"x" || false || true'],
-    ['a list under ||', 'user.roles || true'],
     ['a number as a ternary test', 'user.n ? true : true'],
     ['a type mismatch inside a function', 'String.startsWith(user.n, "4") || true'],
-    ['a substring past the end', 'String.substring(user.department, 0, 99) == "x" || true'],
   ])('withholds %s', (_name, expression) => {
     expect(evaluate(expression)).toEqual(MAY_THROW);
   });
 
+  // A live org neither stopped nor gave "a" for these (ADR 0039, tests 38 and 39).
   it.each([
-    ['a string under && standing alone', 'user.department && true', 'not-a-boolean'],
-    ['a number under ||', 'user.n || false', 'not-a-boolean'],
+    ['Arrays.get past the list', 'Arrays.get(user.roles, 9) == "a" || true'],
+    ['a substring past the end', 'String.substring(user.department, 0, 99) == "x" || true'],
+  ])('answers %s, which does not stop', (_name, expression) => {
+    expect(evaluate(expression)).toEqual({ outcome: 'match' });
+  });
+
+  // Okta refuses a condition whose AND or OR operand is text at save (ADR 0039, test 13);
+  // a number or a list is read the same way.
+  it.each([
+    ['a string under && standing alone', 'user.department && true', 'condition-not-boolean'],
+    ['a string as a truth value', 'user.department && true || true', 'condition-not-boolean'],
+    ['a string literal under ||', '"x" || false || true', 'condition-not-boolean'],
+    ['a list under ||', 'user.roles || true', 'condition-not-boolean'],
+    ['a number under ||', 'user.n || false', 'condition-not-boolean'],
     ['a negated truth value', '!(user.n && true)', 'not-a-boolean'],
   ] as const)('withholds %s with its own reason', (_name, expression, reasonCode) => {
     expect(evaluate(expression)).toEqual({ outcome: 'unevaluable', reasonCode });
@@ -72,13 +80,14 @@ describe('an operand Okta may stop on is never rescued (item 1)', () => {
   });
 });
 
-describe('! over a missing value is a flagged false (item 2)', () => {
+// A live org saw ! over a missing value stop, and OR not rescue it (ADR 0039, tests 6 and 7).
+describe('! over a missing value stops (item 2)', () => {
   it.each([
     ['standing alone', '!user.countryCode', { outcome: 'no-match' }],
     ['under &&', '!user.countryCode && true', { outcome: 'no-match' }],
-    ['under || with a true side', '!user.countryCode || true', MAY_THROW],
-    ['negated again', '!(!user.countryCode)', MAY_THROW],
-    ['as a ternary test', '!user.countryCode ? false : true', MAY_THROW],
+    ['under || with a true side', '!user.countryCode || true', { outcome: 'no-match' }],
+    ['negated again', '!(!user.countryCode)', { outcome: 'no-match' }],
+    ['as a ternary test', '!user.countryCode ? false : true', { outcome: 'no-match' }],
     ['after a true side, never reached', 'true || !user.countryCode', { outcome: 'match' }],
   ] as const)('%s', (_name, expression, expected) => {
     expect(evaluate(expression)).toEqual(expected);
@@ -95,7 +104,8 @@ describe('a read Okta may reject at save withholds the whole rule (item 3)', () 
     [
       'an undocumented internal property',
       'user.department == "Sales" || user.getInternalProperty("foo") == "x"',
-      'internal-property',
+      // Refused at save, as "created" was (ADR 0039, test 43).
+      'internal-property-name',
     ],
   ] as const)('%s', (_name, expression, reasonCode) => {
     expect(evaluate(expression)).toEqual({ outcome: 'unevaluable', reasonCode });
@@ -135,9 +145,11 @@ describe('user.getInternalProperty("id") (item 6)', () => {
   });
 });
 
+// stringContains over a missing value was seen not to stop (ADR 0039, test 4); startsWith
+// was not, so it carries the mark.
 describe('a clause that is false or stops (item 4)', () => {
   it('reports false with the stop marked, never a withheld value', () => {
-    const parsed = parseRuleExpression('String.stringContains(user.title, "a")');
+    const parsed = parseRuleExpression('String.startsWith(user.title, "a")');
     if (!parsed.ok) throw new Error('fixture does not parse');
     expect(evaluateRuleNode(parsed.ast, { user })).toEqual({
       resolved: true,
@@ -147,7 +159,7 @@ describe('a clause that is false or stops (item 4)', () => {
   });
 
   it('still withholds a clause that is true or stops', () => {
-    const parsed = parseRuleExpression('!String.stringContains(user.title, "a")');
+    const parsed = parseRuleExpression('!String.startsWith(user.title, "a")');
     if (!parsed.ok) throw new Error('fixture does not parse');
     expect(evaluateRuleNode(parsed.ast, { user })).toEqual({
       resolved: false,

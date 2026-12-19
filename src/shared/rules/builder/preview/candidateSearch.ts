@@ -27,11 +27,14 @@
  *   emits each argument as a {@link GroupNameQuery}: the group search
  *   (`GET /api/v1/groups?search=`) whose results include every group the function can match.
  *   The read layer walks that search whole, then the rosters of every group it found. A group
- *   search that folds case returns extra groups, never fewer, so the roster union still holds
- *   every member of every matching group; the evaluator then decides each user against the
+ *   search that folds case returns every case variant, so the roster union holds every
+ *   member of every matching group; the evaluator then decides each user against the
  *   real names. The function matches across every group source, so this holds only if the
- *   search returns every group type. Until `groupSearchCoversEveryType` is verified the
- *   functions are refused (`group-search-scope-unverified`).
+ *   search returns every group type and, since `isMemberOfGroupName` matches across ASCII case (ADR 0039),
+ *   every case variant. Until `groupSearchCoversEveryType` and `groupSearchFoldsCase` are
+ *   verified the functions are refused (`group-search-scope-unverified`,
+ *   `group-search-case-unverified`). `isMemberOfAnyGroupName` still translates; Okta refuses it
+ *   at save, so the evaluator never matches it.
  * - Status is never narrowed. Every user search ends in `(status eq "ACTIVE" or … every
  *   status)`, so the candidate set does not depend on which statuses a bare `search` returns
  *   and the step-down can split the matches by status itself. A status clause the condition
@@ -65,7 +68,7 @@ export type CandidateWithheldReason =
   | 'negation'
   /** An attribute read under a transform (`String.toLowerCase(user.x)`, …). */
   | 'transformed-attribute'
-  /** `String.endsWith`: `ew` is System Log only. */
+  /** `String.endsWith`: Okta refuses it in a rule, and `ew` is System Log only. */
   | 'substring-test'
   /** A `stringContains` / `…NameContains` literal under three characters, which `co` refuses. */
   | 'short-substring'
@@ -85,6 +88,14 @@ export type CandidateWithheldReason =
   | 'group-search-scope-unverified'
   /** A name-based group function: a group search was verified to miss some group type. */
   | 'group-search-scope-partial'
+  /** A name-based group function: whether a group search returns every case variant of a name is not verified. */
+  | 'group-search-case-unverified'
+  /** A name-based group function: a group search was verified to match case exactly. */
+  | 'group-search-case-exact'
+  /** `<` or `<=`: a user without the attribute matches, and no search returns users without it. */
+  | 'null-orders-lowest'
+  /** `>` below zero or `>=` at or below it: met by a missing value read as 0, which test 5 allows. */
+  | 'null-as-zero'
   /** `isMemberOfGroupNameRegex`: no group search matches a regular expression. */
   | 'group-name-regex'
   /** A group function not called with non-empty string literals of the right arity. */
@@ -431,7 +442,10 @@ export function groupNameScopeRefusal(
 ): CandidateWithheldReason | undefined {
   const { state } = facts.groupSearchCoversEveryType;
   if (state.status === 'pending') return 'group-search-scope-unverified';
-  return state.value ? undefined : 'group-search-scope-partial';
+  if (!state.value) return 'group-search-scope-partial';
+  const folds = facts.groupSearchFoldsCase.state;
+  if (folds.status === 'pending') return 'group-search-case-unverified';
+  return folds.value ? undefined : 'group-search-case-exact';
 }
 
 /**
@@ -464,9 +478,15 @@ function comparison(
 
   const relational = RELATIONAL_SEARCH_OPERATORS.get(operator);
   if (!relational) return none('unsupported-clause');
-  // The evaluator orders numbers only; a relational test on any other type is
-  // unevaluable, so it never matches and needs no candidate.
+  // A missing value met `< 3` (ADR 0039, test 5), so `<` and `<=` can match users without
+  // the attribute, whom no search returns.
+  if (relational === 'lt' || relational === 'le') return none('null-orders-lowest');
+  // Okta's ordering of text in a search is not checked against the evaluator's.
   if (subject.type !== 'number' && subject.type !== 'integer') return none('literal-type');
+  // Test 5 also fits a missing value read as 0, which meets `> -2` or `>= 0` unseen by a search.
+  if (typeof value === 'number' && (relational === 'gt' ? value < 0 : value <= 0)) {
+    return none('null-as-zero');
+  }
   return atom(`profile.${subject.name} ${relational} ${searchLiteral(value)}`);
 }
 
@@ -735,7 +755,7 @@ function finish(fragment: Fragment): string {
  * | `user.attr == n` (number / integer attribute)      | `profile.attr eq n`               |
  * | `user.attr == true` (boolean attribute)            | `profile.attr eq true`            |
  * | `user.attr` alone (boolean attribute)              | `profile.attr eq true`            |
- * | `user.attr < n`, `<=`, `>`, `>=` (number attribute) | `profile.attr lt/le/gt/ge n`      |
+ * | `user.attr > n`, `>=` (number attribute)            | `profile.attr gt/ge n`            |
  * | `String.startsWith(user.attr, "s")` (string attr)  | `profile.attr sw "s"`             |
  * | `String.stringContains(user.attr, "abc")` (string attr, 3+ characters) | `profile.attr co "abc"` |
  * | `user.attr != null` (number, integer, boolean)     | `profile.attr pr`, once `userSearchPresentZeroFalse` is verified |
@@ -745,12 +765,13 @@ function finish(fragment: Fragment): string {
  * | `user.status`, `user.id` or another top-level name | no constraint (`top-level-field`) |
  * | `user.getInternalProperty("id") == "00u…"`         | no constraint (`unsupported-clause`): no recorded fact pins `id eq` |
  * | `isMemberOfGroup("00g…")`, `isMemberOfAnyGroup(…)` | the rosters of those groups       |
- * | `isMemberOfGroupName("n")`, `isMemberOfAnyGroupName(…)` | the rosters of every group `profile.name eq "n"` finds, once `groupSearchCoversEveryType` is verified |
+ * | `isMemberOfGroupName("n")`, `isMemberOfAnyGroupName(…)` | the rosters of every group `profile.name eq "n"` finds, once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified |
  * | `isMemberOfGroupNameStartsWith("n")`               | the rosters of every group `profile.name sw "n"` finds, likewise |
  * | `isMemberOfGroupNameContains("abc")` (3+ characters) | the rosters of every group `profile.name co "abc"` finds, likewise |
  *
  * A literal on the left is mirrored (`5 < user.x` is `user.x > 5`). Everything else is refused
- * with a {@link CandidateWithheldReason}: `String.endsWith` (`ew` is System Log only), a
+ * with a {@link CandidateWithheldReason}: `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it,
+ * `String.endsWith` (Okta refuses it in a rule; `ew` is System Log only), a
  * `stringContains` or `…NameContains` literal under three characters (Okta's `co` refuses it),
  * any attribute under a transform (`String.toLowerCase(user.x)`: whether `eq` folds case is
  * unverified, and other transforms have no search operator at all), the other `Arrays.*`

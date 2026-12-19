@@ -92,11 +92,11 @@ describe('conformance corpus: invariants', () => {
   it('holds these totals per basis', () => {
     expect(summarizeConformance(CONFORMANCE_ROWS)).toEqual({
       documented: 316,
-      observed: 4,
-      agreed: 112,
-      withheld: 140,
+      observed: 197,
+      agreed: 46,
+      withheld: 74,
       gap: 0,
-      suspect: 80,
+      suspect: 22,
     });
   });
 });

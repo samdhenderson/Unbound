@@ -1,30 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { csvListReadings, textRenderings } from './csvList';
+import { csvItems, textRenderings } from './csvList';
 
-describe('csvListReadings', () => {
-  it('reads text as written, trimmed, and each typed', () => {
-    expect(csvListReadings('10, 20,x')).toEqual([
-      ['10', ' 20', 'x'],
-      ['10', '20', 'x'],
-      [10, ' 20', 'x'],
-      [10, 20, 'x'],
-    ]);
+// ADR 0039 tests 21, 22 and 33: items are trimmed and stay text.
+describe('csvItems', () => {
+  it('splits at each comma and trims each item', () => {
+    expect(csvItems('10, 20,x')).toEqual(['10', '20', 'x']);
+    expect(csvItems('us, uk')).toEqual(['us', 'uk']);
   });
 
-  it('gives four equal lists when nothing is open', () => {
-    const readings = csvListReadings('us,uk');
-    expect(new Set(readings?.map((list) => JSON.stringify(list)))).toEqual(
-      new Set(['["us","uk"]']),
-    );
-  });
-
-  it('types true, false and null in any case', () => {
-    expect(csvListReadings('TRUE,false,Null')?.[3]).toEqual([true, false, null]);
+  it('keeps number, boolean and null text as text', () => {
+    expect(csvItems('TRUE,false,Null,1e3')).toEqual(['TRUE', 'false', 'Null', '1e3']);
   });
 
   it.each([['a,,b'], [''], ['a, '], ['"a,b",c']])('leaves %j open', (text) => {
-    expect(csvListReadings(text)).toBeUndefined();
+    expect(csvItems(text)).toBeUndefined();
   });
 });
 

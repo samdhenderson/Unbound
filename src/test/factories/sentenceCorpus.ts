@@ -142,7 +142,8 @@ function orderCanMatter(c: SentenceCase, group: SentenceGroup): boolean {
 /**
  * Assert the verdicts after a row moved within `group`. Where order cannot matter, every
  * fixture user is answered as before. Where it can, a user's verdict is unchanged or trades
- * `match` for `unevaluable` (or back), never anything else.
+ * `match` for `unevaluable` (a row that may stop) or for `no-match` (a row that stops: a stop
+ * is a no-match for that user, ADR 0039 tests 6 and 32), never anything else.
  *
  * @param c - The case.
  * @param text - The text after the move.
@@ -165,7 +166,7 @@ export function expectMovedVerdict(
   }
   after.forEach((outcome, i) => {
     if (outcome !== before[i]) {
-      expect(new Set([outcome, before[i]]), where).toEqual(new Set(['match', 'unevaluable']));
+      expect(new Set([outcome, before[i]]).has('match'), where).toBe(true);
     }
   });
   return after.some((outcome, i) => outcome !== before[i]);

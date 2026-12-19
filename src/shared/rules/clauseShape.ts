@@ -27,7 +27,7 @@ import {
   RULE_NEGATION_OPERATORS,
   type RuleExprValue,
 } from '../ruleEvaluator';
-import { settledCsvItems } from './csvList';
+import { csvItems } from './csvList';
 import { isBraceList, isElvisExpression, WORD_OPERATOR_SYMBOL } from './ruleParser';
 
 /**
@@ -468,11 +468,11 @@ function comparisonPredicateOf(binary: jsep.BinaryExpression): LeafPredicate | u
 
 /**
  * The values of a literal list in a list slot: a brace list of string and number literals, or
- * comma-separated text whose items every reading agrees on.
+ * comma-separated text, split at its commas and trimmed (ADR 0039).
  */
 function literalListOf(node: jsep.Expression): readonly (string | number)[] | undefined {
   const text = asLiteral(node)?.value;
-  if (typeof text === 'string') return settledCsvItems(text);
+  if (typeof text === 'string') return csvItems(text);
   if (!isBraceList(node) || node.elements.length === 0) return undefined;
   const values: (string | number)[] = [];
   for (const element of node.elements) {

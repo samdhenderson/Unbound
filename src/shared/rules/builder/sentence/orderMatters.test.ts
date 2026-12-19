@@ -86,6 +86,8 @@ describe('groupOrderMatters', () => {
 describe('rowTextMayStop', () => {
   it('reads a row that stops for a user without the attribute', () => {
     expect(rowTextMayStop('user.p')).toBe(true);
+    expect(rowTextMayStop('String.startsWith(user.level, "3")')).toBe(true);
+    // Test 37 B (missing > text) also fits a stop (ADR 0039, §3).
     expect(rowTextMayStop('user.level > 3')).toBe(true);
   });
 
@@ -145,6 +147,13 @@ describe('rowOrderMatters', () => {
       '(user.p && user.t == "Exec") || user.q == "x"',
       true,
     ],
+    [
+      'String.startsWith(user.t, "VP") || user.t == null',
+      'String.startsWith(user.t, "VP")',
+      'user.t == null || String.startsWith(user.t, "VP")',
+      true,
+    ],
+    // A missing value on the left of > may stop (ADR 0039, §3: test 37 B fits a stop).
     ['user.n > 5 || user.n == null', 'user.n > 5', 'user.n == null || user.n > 5', true],
     // Every other row reads only the stopping row's attribute and cannot match without it.
     [

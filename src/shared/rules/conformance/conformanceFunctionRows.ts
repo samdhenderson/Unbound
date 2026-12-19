@@ -4,21 +4,21 @@
  * form and the `matches` operator. See docs/rule-expression.md, "Conformance corpus".
  */
 import {
-  CASE,
-  MISSING_LIST,
+  LIVE_GENERALISED,
+  LIVE_OBSERVED,
   MISSING_TO_PREDICATE,
   MISSING_TO_VALUE,
   OKTA,
   PATTERN,
-  TYPES,
-  UNLISTED,
 } from './conformanceCitations';
 import {
   MATCH as M,
   NO_MATCH as N,
   agreed as A,
   documented as D,
+  observed,
   refused as R,
+  refusedFn,
   unknownFn as U,
   row,
   suspect as S,
@@ -28,9 +28,10 @@ import {
 
 /** A value-returning String function given a missing value, compared with `==`. */
 const MISSING_VALUE = A(...MISSING_TO_VALUE);
-const MISSING_LIST_AGREED = A(...MISSING_LIST);
-const NOT_LISTED_FN = S('undocumented-function', 'medium', ...UNLISTED);
-const SHORT_CIRCUIT = S('short-circuit', 'low', 'short-circuit', 'eager');
+/** A shape the live check ran (ADR 0039). */
+const SEEN = observed(LIVE_OBSERVED);
+/** A shape that check generalises to (ADR 0039). */
+const LIKE = observed(LIVE_GENERALISED);
 
 const strings: ConformanceRow[][] = [
   row(
@@ -45,12 +46,12 @@ const strings: ConformanceRow[][] = [
   row('String.stringContains(user.department, "Sales")', 69, {
     populated: [M, D(OKTA.helpStringContains)],
     contrasting: [N, D(OKTA.helpStringContains)],
-    sparse: [N, A(...MISSING_TO_PREDICATE)],
+    sparse: [N, LIKE],
   }),
   row('String.stringContains(user.department, "sales")', 70, {
-    populated: [N, S('case-sensitivity', 'medium', ...CASE)],
-    contrasting: [N, A(...CASE)],
-    sparse: [N, A(...MISSING_TO_PREDICATE)],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('String.stringContains(user.email, "@example.com")', 71, {
     populated: [M, D(OKTA.emailContains)],
@@ -66,7 +67,7 @@ const strings: ConformanceRow[][] = [
   row('!String.stringContains(user.department, "Sales")', 73, {
     populated: [N, D(OKTA.notOperator)],
     contrasting: [M, D(OKTA.notOperator)],
-    sparse: [R('may-throw'), W('null-in-function')],
+    sparse: [M, LIKE],
   }),
   row('String.startsWith(user.title, "VP")', 74, {
     populated: [M, D(OKTA.startsWith)],
@@ -79,9 +80,9 @@ const strings: ConformanceRow[][] = [
     sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('String.endsWith(user.email, "example.com")', 76, {
-    populated: [M, NOT_LISTED_FN],
-    contrasting: [N, NOT_LISTED_FN],
-    sparse: [M, NOT_LISTED_FN],
+    populated: [refusedFn('String.endsWith'), LIKE],
+    contrasting: [refusedFn('String.endsWith'), LIKE],
+    sparse: [refusedFn('String.endsWith'), LIKE],
   }),
   row('String.toLowerCase(user.department) == "sales"', 77, {
     populated: [M, D(OKTA.toLowerCase)],
@@ -99,24 +100,24 @@ const strings: ConformanceRow[][] = [
   row('String.len(user.department) > 3', 80, {
     populated: [M, D(OKTA.len)],
     contrasting: [M, D(OKTA.len)],
-    sparse: [N, MISSING_VALUE],
+    sparse: [N, LIKE],
   }),
-  // Read as empty text, a missing value has length 0 and the rule matches.
+  // A missing value has length 0.
   row('String.len(user.costCenter) == 0', 81, {
     populated: [M, D(OKTA.len)],
     contrasting: [N, D(OKTA.len)],
-    sparse: [R('may-throw'), W('null-in-function')],
+    sparse: [M, SEEN],
   }),
-  row('String.len(null) == 0', 82, { populated: [R('may-throw'), W('null-in-function')] }),
+  row('String.len(null) == 0', 82, { populated: [M, LIKE] }),
   row('String.substring(user.department, 0, 2) == "Sa"', 83, {
     populated: [M, D(OKTA.substring)],
     contrasting: [N, D(OKTA.substring)],
     sparse: [N, MISSING_VALUE],
   }),
   row('String.substring(user.department, 0, 50) == "Sa"', 84, {
-    populated: [N, A('clamped-range', 'stop')],
-    contrasting: [N, A('clamped-range', 'stop')],
-    sparse: [N, MISSING_VALUE],
+    populated: [N, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('String.substringBefore(user.email, "@") == "ada"', 85, {
     populated: [M, D(OKTA.substringBefore)],
@@ -129,17 +130,20 @@ const strings: ConformanceRow[][] = [
     sparse: [M, D(OKTA.substringAfter)],
   }),
   row('String.substringAfter(user.department, "@") == ""', 87, {
-    populated: [R('separator-not-found'), W('substring-not-found')],
-    contrasting: [R('separator-not-found'), W('substring-not-found')],
-    sparse: [R('may-throw'), W('null-in-function')],
+    populated: [M, LIKE],
+    contrasting: [M, LIKE],
+    sparse: [N, LIKE],
   }),
   row('String.substringBefore(user.department, "@") == "Sales"', 88, {
-    populated: [R('separator-not-found'), W('substring-not-found')],
-    contrasting: [N, A('value-when-not-found', 'null', 'stop')],
-    sparse: [N, MISSING_VALUE],
+    populated: [N, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
+  }),
+  row('String.substringBefore(user.department, "#") == ""', undefined, {
+    populated: [R('separator-not-found'), W('separator-not-found')],
   }),
   row('String.substringAfter(user.department, "#") == "x" OR true', undefined, {
-    populated: [M, S('substring-not-found', 'medium', 'value-when-not-found', 'stop')],
+    populated: [M, LIKE],
     sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('String.append(user.firstName, user.lastName) == "FL"', 89, {
@@ -164,9 +168,9 @@ const strings: ConformanceRow[][] = [
   }),
   // Read as a pattern, "." removes every character, so the dashed number no longer equals itself.
   row('String.replace(user.primaryPhone, ".", "") == "555-123-4567"', 93, {
-    populated: [N, A('literal-target', 'regex-target')],
-    contrasting: [M, S('replace-target', 'medium', 'literal-target', 'regex-target')],
-    sparse: [N, MISSING_VALUE],
+    populated: [N, LIKE],
+    contrasting: [M, LIKE],
+    sparse: [N, LIKE],
   }),
   row('String.replaceFirst(user.city, "San", "S") == "S Francisco"', 94, {
     populated: [M, A('literal-target', 'regex-target')],
@@ -205,7 +209,7 @@ const strings: ConformanceRow[][] = [
     sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('String.substring(user.department, 0, 99) == "x" OR true', undefined, {
-    populated: [R('may-throw'), W('substring-bounds')],
+    populated: [M, LIKE],
     sparse: [R('may-throw'), W('null-in-function')],
   }),
 ];
@@ -226,7 +230,7 @@ const missingInOr: ConformanceRow[][] = [
     populated: [M, D(OKTA.toLowerCase)],
     contrasting: [N, D(OKTA.toLowerCase)],
     sparse: [N, MISSING_VALUE],
-    partial: [M, SHORT_CIRCUIT],
+    partial: [M, LIKE],
   }),
   row(
     'String.toLowerCase(user.countryCode) == "us" AND user.department == "Engineering"',
@@ -246,24 +250,24 @@ const missingInOr: ConformanceRow[][] = [
   ),
   row('String.len(user.countryCode) > 3 ? true : true', undefined, {
     populated: [M, D(OKTA.len)],
-    sparse: [R('may-throw'), W('null-in-function')],
+    sparse: [M, LIKE],
   }),
   row('String.stringContains(user.title, "Intern")', undefined, {
     populated: [N, D(OKTA.stringContains)],
-    sparse: [N, A(...MISSING_TO_PREDICATE)],
+    sparse: [N, LIKE],
   }),
   row('!String.stringContains(user.title, "Intern")', undefined, {
     populated: [M, D(OKTA.notOperator)],
-    sparse: [R('may-throw'), W('null-in-function')],
+    sparse: [M, LIKE],
   }),
   row('!String.startsWith(user.title, "In")', undefined, {
     populated: [M, D(OKTA.startsWith)],
     sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('!String.endsWith(user.title, "rn")', undefined, {
-    populated: [M, NOT_LISTED_FN],
-    contrasting: [M, NOT_LISTED_FN],
-    sparse: [R('may-throw'), W('null-in-function')],
+    populated: [refusedFn('String.endsWith'), LIKE],
+    contrasting: [refusedFn('String.endsWith'), LIKE],
+    sparse: [refusedFn('String.endsWith'), LIKE],
   }),
   row('String.startsWith(user.title, "In") OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.startsWith)],
@@ -271,11 +275,11 @@ const missingInOr: ConformanceRow[][] = [
   }),
   row('String.stringContains(user.title, "Intern") AND user.department == "Sales"', undefined, {
     populated: [N, D(OKTA.stringContains)],
-    partial: [N, A(...MISSING_TO_PREDICATE)],
+    partial: [N, LIKE],
   }),
   row('user.favoriteColors[0] == "a" OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.arrayElement)],
-    partial: [R('may-throw'), W('null-in-function')],
+    partial: [N, LIKE],
   }),
   row('user.countryCode + "x" == "x" OR user.department == "Sales"', undefined, {
     partial: [R('may-throw'), W('null-in-function')],
@@ -305,7 +309,7 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.contains(user.favoriteColors, "blue")', 108, {
     populated: [M, D(OKTA.arraysContainsAllowed)],
     contrasting: [N, D(OKTA.arraysContainsAllowed)],
-    sparse: [N, MISSING_LIST_AGREED],
+    sparse: [N, LIKE],
   }),
   row('!Arrays.contains(user.favoriteColors, "blue")', 109, {
     populated: [N, D(OKTA.arraysContainsAllowed)],
@@ -315,22 +319,22 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.contains({"Sales","Marketing"}, user.department)', 111, {
     populated: [M, D(OKTA.arraysContains)],
     contrasting: [N, D(OKTA.arraysContains)],
-    sparse: [N, A(...MISSING_LIST)],
+    sparse: [N, LIKE],
   }),
   row('Arrays.contains(user.nums, 10)', 112, {
     populated: [M, D(OKTA.arraysContains)],
     contrasting: [N, D(OKTA.arraysContains)],
-    sparse: [N, MISSING_LIST_AGREED],
+    sparse: [N, LIKE],
   }),
   row('Arrays.contains(user.nums, "10")', 113, {
-    populated: [N, S('mixed-type-comparison', 'medium', ...TYPES)],
-    contrasting: [N, A(...TYPES)],
-    sparse: [N, MISSING_LIST_AGREED],
+    populated: [N, LIKE],
+    contrasting: [N, LIKE],
+    sparse: [N, LIKE],
   }),
   row('Arrays.contains(user.favoriteColors, "BLUE")', undefined, {
-    populated: [N, S('case-sensitivity', 'medium', ...CASE)],
-    contrasting: [N, A(...CASE)],
-    sparse: [N, MISSING_LIST_AGREED],
+    populated: [N, SEEN],
+    contrasting: [N, SEEN],
+    sparse: [N, SEEN],
   }),
   row('Arrays.contains(["Sales","Marketing"], user.department)', 114, {
     populated: [R('unsupported-node'), W('spel-syntax')],
@@ -374,30 +378,34 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.get(user.favoriteColors, 0) == "blue"', 122, {
     populated: [M, D(OKTA.arraysGet)],
     contrasting: [N, D(OKTA.arraysGet)],
-    sparse: [N, A('null', 'stop')],
+    sparse: [N, LIKE],
   }),
   row('user.favoriteColors[0] == "blue"', 123, {
     populated: [M, D(OKTA.arrayElement)],
     contrasting: [N, D(OKTA.arrayElement)],
-    sparse: [N, A('null', 'stop')],
+    sparse: [N, LIKE],
   }),
   row('{1, 2, 3}[0] == 1', 124, { populated: [M, D(OKTA.arrayElement)] }),
   row('user.favoriteColors[5] == "blue"', 125, {
     populated: [N, A('null', 'stop')],
     contrasting: [N, A('null', 'stop')],
-    sparse: [N, A('null', 'stop')],
+    sparse: [N, LIKE],
   }),
   row('user.favoriteColors[9] == "a" AND true', undefined, {
     populated: [N, A('null', 'stop')],
-    sparse: [N, A('null', 'stop')],
+    sparse: [N, LIKE],
   }),
   row('user.favoriteColors[9] == "a" OR true', undefined, {
     populated: [R('may-throw'), W('index-out-of-range')],
-    sparse: [R('may-throw'), W('null-in-function')],
+    sparse: [N, LIKE],
+  }),
+  row('Arrays.get(user.favoriteColors, 9) == null', undefined, {
+    populated: [R('index-out-of-range'), W('index-out-of-range')],
+    sparse: [R('index-out-of-range'), W('null-in-function')],
   }),
   row('Arrays.get(user.favoriteColors, 9) == "a" OR true', undefined, {
-    populated: [R('may-throw'), W('index-out-of-range')],
-    sparse: [R('may-throw'), W('null-in-function')],
+    populated: [M, LIKE],
+    sparse: [M, LIKE],
   }),
   row('Arrays.toCsvString(user.favoriteColors) == "blue,red"', 126, {
     populated: [M, D(OKTA.toCsvString)],
@@ -437,13 +445,13 @@ const arrays: ConformanceRow[][] = [
     {
       populated: [M, D(OKTA.arraysContainsAllowed)],
       contrasting: [N, D(OKTA.arraysContainsAllowed)],
-      sparse: [M, SHORT_CIRCUIT],
+      sparse: [M, LIKE],
     },
   ),
   row('Arrays.contains(user.favoriteColors, "blue") OR user.department == "Sales"', undefined, {
     populated: [M, D(OKTA.arraysContainsAllowed)],
     contrasting: [N, D(OKTA.arraysContainsAllowed)],
-    sparse: [N, MISSING_LIST_AGREED],
+    sparse: [N, LIKE],
   }),
 ];
 
@@ -462,41 +470,38 @@ const csv: ConformanceRow[][] = [
   row("Arrays.contains('Sales,Marketing', user.department)", undefined, {
     populated: [M, D(OKTA.csv)],
     contrasting: [N, D(OKTA.csv)],
-    sparse: [N, MISSING_LIST_AGREED],
+    sparse: [N, SEEN],
   }),
-  // Okta's note covers text written in the call; an attribute's text may not be converted.
+  // An attribute's text is a one-item list.
   row('Arrays.contains(user.department, "Sales")', 110, {
-    populated: [R('csv-list'), W('csv-in-arrays')],
-    contrasting: [N, A('csv-converted', 'stop')],
-    sparse: [N, MISSING_LIST_AGREED],
+    populated: [M, SEEN],
+    contrasting: [N, LIKE],
+    sparse: [N, SEEN],
   }),
   row("Arrays.size('a,b') == 2", undefined, {
     populated: [M, D(OKTA.csv)],
   }),
-  // A quote, or a number Java may parse its own way, leaves the list open.
+  // A quote leaves the list open; items stay text, so "1e3" is not a number.
   row("Arrays.contains('it''s,x', \"x\")", undefined, {
     populated: [R('csv-list'), W('csv-in-arrays')],
   }),
-  row('Arrays.contains(\'1e3,2\', "2")', undefined, {
-    populated: [R('csv-list'), W('csv-in-arrays')],
-  }),
-  // Whether the elements are trimmed and read as numbers decides this one.
-  row("Arrays.contains('10, 20, 30', 10)", 115, {
-    populated: [R('csv-list'), W('csv-in-arrays')],
-  }),
+  row('Arrays.contains(\'1e3,2\', "2")', undefined, { populated: [M, LIKE] }),
+  // The items are trimmed and stay text, so none equals the number 10.
+  row("Arrays.contains('10, 20, 30', 10)", 115, { populated: [N, SEEN] }),
 ];
 
-/** The deprecated `matches` operator, in three of Okta's rule samples. */
+/** The `matches` operator, in three of Okta's samples, which Okta refuses in a group rule. */
+const MATCHES_REFUSED = [R('matches-operator'), SEEN] as const;
 const matches: ConformanceRow[][] = [
   row('user.department matches "California-[a-zA-Z]+-Sales"', 105, {
-    populated: [N, A(...PATTERN)],
-    contrasting: [N, A(...PATTERN)],
-    sparse: [N, A('false', 'stop')],
+    populated: MATCHES_REFUSED,
+    contrasting: MATCHES_REFUSED,
+    sparse: MATCHES_REFUSED,
   }),
   row("user.title matches '(?i)engineer'", 106, {
-    populated: [R('regex-match-mode'), W('matches-semantics')],
-    contrasting: [M, A(...PATTERN)],
-    sparse: [N, A('false', 'stop')],
+    populated: MATCHES_REFUSED,
+    contrasting: MATCHES_REFUSED,
+    sparse: MATCHES_REFUSED,
   }),
   row('user.title MATCHES ".*VP.*"', 107, { populated: [R('unsupported-node'), W('spel-syntax')] }),
   // SpEL's relational level takes one operator, so its parser rejects the chain.
@@ -504,18 +509,18 @@ const matches: ConformanceRow[][] = [
     populated: [R('chained-comparison'), W('spel-syntax')],
   }),
   row('(user.department matches "S.*") == true', undefined, {
-    populated: [M, A(...PATTERN)],
-    contrasting: [N, A(...PATTERN)],
+    populated: MATCHES_REFUSED,
+    contrasting: MATCHES_REFUSED,
   }),
   row('user.department matches "Sales"', undefined, {
-    populated: [M, A(...PATTERN)],
-    contrasting: [N, A(...PATTERN)],
-    sparse: [N, A('false', 'stop')],
+    populated: MATCHES_REFUSED,
+    contrasting: MATCHES_REFUSED,
+    sparse: MATCHES_REFUSED,
   }),
   row('user.department == "Sales" AND user.title matches "VP.*"', undefined, {
-    populated: [M, A(...PATTERN)],
-    contrasting: [N, A(...PATTERN)],
-    sparse: [N, A('false', 'stop')],
+    populated: MATCHES_REFUSED,
+    contrasting: MATCHES_REFUSED,
+    sparse: MATCHES_REFUSED,
   }),
 ];
 
@@ -586,7 +591,7 @@ const outsideRules: ConformanceRow[][] = [
     "Arrays.size(user.getGroups({'group.profile.name': 'Sales', 'operator': 'EXACT'})) > 0",
     149,
     {
-      populated: [U('user.getGroups'), W('allowed-in-rules')],
+      populated: [N, LIKE],
     },
   ),
   row(
@@ -626,8 +631,8 @@ const groups: ConformanceRow[][] = [
     sparse: [N, D(OKTA.isMemberOfGroupName)],
   }),
   row('isMemberOfGroupName("sales team")', 140, {
-    populated: [N, S('case-sensitivity', 'medium', ...CASE)],
-    contrasting: [N, A(...CASE)],
+    populated: [M, SEEN],
+    contrasting: [N, SEEN],
     sparse: [N, D(OKTA.isMemberOfGroupName)],
   }),
   row('isMemberOfGroupNameStartsWith("Sales")', 141, {
@@ -670,9 +675,9 @@ const groups: ConformanceRow[][] = [
     sparse: [N, D(OKTA.nameRegex)],
   }),
   row('isMemberOfAnyGroupName("Sales Team", "X")', 147, {
-    populated: [M, NOT_LISTED_FN],
-    contrasting: [N, NOT_LISTED_FN],
-    sparse: [N, NOT_LISTED_FN],
+    populated: [refusedFn('isMemberOfAnyGroupName'), LIKE],
+    contrasting: [refusedFn('isMemberOfAnyGroupName'), LIKE],
+    sparse: [refusedFn('isMemberOfAnyGroupName'), LIKE],
   }),
   row('isMemberOfGroup("00gFAKE1") AND user.department == "Sales"', 148, {
     populated: [M, D(OKTA.helpCombinations)],
@@ -725,13 +730,13 @@ const account: ConformanceRow[][] = [
     contrasting: [N, D(OKTA.internalId)],
   }),
   row('user.getInternalProperty("created") == "x"', undefined, {
-    populated: [R('internal-property'), W('internal-property')],
+    populated: [R('internal-property-name'), LIKE],
   }),
   row('user.getInternalProperty("created") == "x" OR user.department == "Sales"', undefined, {
-    populated: [R('internal-property'), W('internal-property')],
+    populated: [R('internal-property-name'), LIKE],
   }),
   row('user.department == "Sales" OR user.getInternalProperty("foo") == "x"', undefined, {
-    populated: [R('internal-property'), W('internal-property')],
+    populated: [R('internal-property-name'), LIKE],
   }),
   row('user.getInternalProperty() == "ACTIVE"', undefined, {
     populated: [R('fn-arity'), W('internal-property')],

@@ -137,10 +137,11 @@ describe('user.getInternalProperty("status")', () => {
     ).toEqual({ outcome: 'unevaluable', reasonCode: 'field-not-fetched' });
   });
 
-  it('withholds an undocumented property with internal-property, not unknown-fn', () => {
+  // Okta refuses an undocumented name at save (ADR 0039, test 43).
+  it('withholds an undocumented property with internal-property-name, not unknown-fn', () => {
     expect(evaluate('user.getInternalProperty("created") == "x"')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'internal-property',
+      reasonCode: 'internal-property-name',
     });
   });
 
@@ -153,7 +154,7 @@ describe('user.getInternalProperty("status")', () => {
   it('withholds the whole rule for an undocumented property, wherever it sits', () => {
     expect(
       evaluate('user.getInternalProperty("created") == "x" || user.department == "Sales"'),
-    ).toEqual({ outcome: 'unevaluable', reasonCode: 'internal-property' });
+    ).toEqual({ outcome: 'unevaluable', reasonCode: 'internal-property-name' });
   });
 
   it.each([
