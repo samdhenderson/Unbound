@@ -131,3 +131,34 @@ export function lintArgTypes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
   }
   return findings;
 }
+
+/**
+ * `csv-attribute`: a text attribute (schema type string) in an `Arrays.*` list slot. Okta
+ * documents comma-separated values written in the call, not text read from an attribute, so
+ * the evaluator withholds a match through it (`csv-list`).
+ *
+ * @param ctx - The lint context; `schema` types the attribute.
+ * @returns One note per such argument.
+ */
+export function lintCsvAttributes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
+  if (!doc.parse.ok) return [];
+  const findings: Finding[] = [];
+  for (const call of callsOf(lintTreeOf(doc, ctx))) {
+    const params = paramsOf(call);
+    if (call.refused !== undefined || params === undefined || !call.name.startsWith('Arrays.')) {
+      continue;
+    }
+    call.args.forEach((argument, index) => {
+      if (paramAt(params, index)?.type !== 'array') return;
+      if (argument.kind !== 'attribute' || argument.type !== 'string') return;
+      if (argument.path === undefined) return;
+      findings.push({
+        code: 'csv-attribute',
+        severity: 'info',
+        span: argument.inner,
+        data: { function: call.callee, attribute: argument.path },
+      });
+    });
+  }
+  return findings;
+}

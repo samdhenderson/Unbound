@@ -19,6 +19,7 @@ import {
   agreed as A,
   documented as D,
   refused as R,
+  unknownFn as U,
   row,
   suspect as S,
   withheld as W,
@@ -178,7 +179,7 @@ const strings: ConformanceRow[][] = [
     sparse: [N, MISSING_VALUE],
   }),
   row('String.trim(user.department) == "Sales"', 96, {
-    populated: [R('unknown-fn'), W('undocumented-function')],
+    populated: [U('String.trim'), W('undocumented-function')],
   }),
   row('toLowerCase(user.department) == "sales"', 97, {
     populated: [M, D(OKTA.deprecatedToLowerCase)],
@@ -406,21 +407,21 @@ const arrays: ConformanceRow[][] = [
   row('Arrays.size(Arrays.add(user.nums, 40)) > 0', 127, {
     populated: [M, D(OKTA.arraysAdd)],
     contrasting: [M, D(OKTA.arraysAdd)],
-    sparse: [R('operand-type'), W('null-in-function')],
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('Arrays.contains(Arrays.flatten(user.nums, 40), 40)', 128, {
     populated: [M, D(OKTA.arraysFlatten)],
     contrasting: [M, D(OKTA.arraysFlatten)],
-    sparse: [R('operand-type'), W('null-in-function')],
+    sparse: [R('may-throw'), W('null-in-function')],
   }),
   row('user.favoriteColors == "blue"', 129, {
-    populated: [R('operand-type'), W('mixed-type-comparison')],
-    contrasting: [R('operand-type'), W('mixed-type-comparison')],
+    populated: [R('list-equality'), W('mixed-type-comparison')],
+    contrasting: [R('list-equality'), W('mixed-type-comparison')],
     sparse: [N, D(OKTA.nullBlankSample)],
   }),
   row('user.favoriteColors == {"blue","red"}', 130, {
-    populated: [R('operand-type'), W('mixed-type-comparison')],
-    sparse: [R('operand-type'), W('mixed-type-comparison')],
+    populated: [R('list-equality'), W('mixed-type-comparison')],
+    sparse: [R('list-equality'), W('mixed-type-comparison')],
   }),
   row('Arrays.contains(user.favoriteColors, "a") OR true', undefined, {
     populated: [M, D(OKTA.arraysContainsAllowed)],
@@ -552,26 +553,26 @@ const nullArgument: ConformanceRow[][] = [
 
 const outsideRules: ConformanceRow[][] = [
   row('Convert.toInt("2018") == user.yearJoined', 131, {
-    populated: [R('unknown-fn'), D(OKTA.convertRefused)],
+    populated: [U('Convert.toInt'), D(OKTA.convertRefused)],
   }),
   row('Convert.toNum(user.employeeNumber) > 100', 132, {
-    populated: [R('unknown-fn'), D(OKTA.rulesAllow)],
+    populated: [U('Convert.toNum'), D(OKTA.rulesAllow)],
   }),
   row('Iso3166Convert.toAlpha2(user.countryCode) == "US"', 133, {
-    populated: [R('unknown-fn'), D(OKTA.rulesAllow)],
+    populated: [U('Iso3166Convert.toAlpha2'), D(OKTA.rulesAllow)],
   }),
-  row('Time.now() > user.hireDate', 134, { populated: [R('unknown-fn'), D(OKTA.timeRefused)] }),
+  row('Time.now() > user.hireDate', 134, { populated: [U('Time.now'), D(OKTA.timeRefused)] }),
   row('Time.fromIso8601ToUnix(user.hireDate + "T00:00:00.000Z") > "1500000000"', 135, {
-    populated: [R('unknown-fn'), D(OKTA.timeRefused)],
+    populated: [U('Time.fromIso8601ToUnix'), D(OKTA.timeRefused)],
   }),
   row('Groups.contains("OKTA", "Sales", 10) != null', 152, {
-    populated: [R('unknown-fn'), D(OKTA.groupsClaimsOnly)],
+    populated: [U('Groups.contains'), D(OKTA.groupsClaimsOnly)],
   }),
-  row('hasDirectoryUser()', 165, { populated: [R('unknown-fn'), D(OKTA.helpAppAttributes)] }),
+  row('hasDirectoryUser()', 165, { populated: [U('hasDirectoryUser'), D(OKTA.helpAppAttributes)] }),
   row('hasDirectoryUser() ? findDirectoryUser().managerUpn == "x" : false', 166, {
-    populated: [R('unknown-fn'), D(OKTA.helpAppAttributes)],
+    populated: [U('hasDirectoryUser'), D(OKTA.helpAppAttributes)],
   }),
-  row('hasWorkdayUser()', 167, { populated: [R('unknown-fn'), D(OKTA.helpAppAttributes)] }),
+  row('hasWorkdayUser()', 167, { populated: [U('hasWorkdayUser'), D(OKTA.helpAppAttributes)] }),
   row('getManagerUser("active_directory").firstName == "F"', 168, {
     populated: [R('unsupported-node'), D(OKTA.helpAppAttributes)],
   }),
@@ -585,7 +586,7 @@ const outsideRules: ConformanceRow[][] = [
     "Arrays.size(user.getGroups({'group.profile.name': 'Sales', 'operator': 'EXACT'})) > 0",
     149,
     {
-      populated: [R('unknown-fn'), W('allowed-in-rules')],
+      populated: [U('user.getGroups'), W('allowed-in-rules')],
     },
   ),
   row(
@@ -596,10 +597,10 @@ const outsideRules: ConformanceRow[][] = [
     },
   ),
   row("user.isMemberOf({'group.id': {'00gFAKE1'}})", 151, {
-    populated: [R('unknown-fn'), W('undocumented-function')],
+    populated: [U('user.isMemberOf'), W('undocumented-function')],
   }),
   row('Arrays.size(getFilteredGroups({"00gFAKE1"}, "group.name", 40)) > 0', 153, {
-    populated: [R('unknown-fn'), W('allowed-in-rules')],
+    populated: [U('getFilteredGroups'), W('allowed-in-rules')],
   }),
 ];
 

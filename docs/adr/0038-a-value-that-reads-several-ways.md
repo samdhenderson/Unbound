@@ -77,7 +77,10 @@ CSV text with a quote, an empty item, or an item a Java number parse could read 
 `null` in any case where typing changes the answer. A `replaceFirst` target or replacement
 holding a regex metacharacter withholds (`replace-target`). A comparison chained without
 parentheses (`a == b == c`, `user.a matches "x" == true`) withholds the rule
-(`chained-comparison`): SpEL's grammar refuses it.
+(`chained-comparison`): SpEL's grammar refuses it. So do `===` and `!==`
+(`strict-equality`), a `;` outside a string (`semicolon`) and a leading or trailing `,`
+(`stray-comma`), which once answered as `==`, `!=` and nothing; they now withhold the whole
+rule.
 
 **Arrays in a group rule.** Okta's Classic page says both "The following functions aren't
 supported in these conditions: Conversion, Array, Time" (of conditional expressions) and "Group

@@ -193,6 +193,11 @@ export function refused(reasonCode: RuleUnevaluableReason): RuleMatchResult {
   return { outcome: 'unevaluable', reasonCode };
 }
 
+/** An `unknown-fn` result naming the function, as the evaluator carries it. */
+export function unknownFn(functionName: string): RuleMatchResult {
+  return { outcome: 'unevaluable', reasonCode: 'unknown-fn', functionName };
+}
+
 export function cite(page: OktaPage, quote: string): OktaCitation {
   return { page, quote };
 }

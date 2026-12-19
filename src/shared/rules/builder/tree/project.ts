@@ -198,9 +198,7 @@ function projectBinary(node: SpannedExpression, ctx: ProjectionContext): TreeNod
   if (binary.operator === CONCAT_TOKEN && ctx.surface.operators.includes('concat')) {
     return projectConcat(node, ctx);
   }
-  if (ctx.surface.dialect === 'oie' && JAVASCRIPT_ONLY.has(binary.operator)) {
-    return islandOf(node, 'not-spel');
-  }
+  if (JAVASCRIPT_ONLY.has(binary.operator)) return islandOf(node, 'not-spel');
   if (binary.operator === MATCHES_OPERATOR) return islandOf(node, 'matches-operator');
   const operator = COMPARISON_OPERATORS.get(binary.operator);
   if (!operator) return islandOf(node, 'arithmetic');

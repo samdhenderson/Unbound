@@ -79,6 +79,13 @@ const PROFILE_OF: Record<SourceId, string> = {
   accessRequest: 'the account management request',
 };
 
+/** The mark on a row whose place can change the verdict; the reason is its tooltip. */
+export const ORDER_MARK = {
+  mark: 'Order matters',
+  reason:
+    'Without a value here, this row is false or Okta stops. If it stops, later rows are not read.',
+} as const;
+
 /** Inline warnings under a condition row. */
 export const ROW_WARNING = {
   unknownAttribute: (attribute: string, source: SourceId) =>
@@ -113,7 +120,7 @@ export const KEPT_REASON_TEXT: Record<IslandReason, string> = {
     'Uses a SpEL projection or selection over a list, which Visual can’t show.',
   'safe-navigation':
     'Uses safe navigation, which yields no value instead of failing; Visual can’t show it.',
-  'not-spel': 'Is JavaScript syntax Okta expressions do not have, so Okta would reject it.',
+  'not-spel': 'Uses JavaScript syntax SpEL does not have.',
   'membership-criteria': 'Tests group membership with criteria Visual can’t show.',
 };
 

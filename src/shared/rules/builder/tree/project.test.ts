@@ -62,7 +62,8 @@ describe('projectTree — node kinds', () => {
     expect(kinds(projectAlone('"x" eq String.toLowerCase(user.a)'))).toEqual({
       compare: ['literal', { call: ['attribute'] }],
     });
-    expect(projectAlone('user.a === 1')).toMatchObject({ kind: 'compare', operator: 'eq' });
+    // `===` is JavaScript, not SpEL: kept as written on every surface.
+    expect(projectAlone('user.a === 1')).toMatchObject({ kind: 'island', reason: 'not-spel' });
     expect(projectAlone('user.firstName == user.lastName')).toMatchObject({
       left: { kind: 'attribute', path: 'firstName' },
       right: { kind: 'attribute', path: 'lastName' },

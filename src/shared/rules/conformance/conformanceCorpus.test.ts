@@ -94,9 +94,9 @@ describe('conformance corpus: invariants', () => {
       documented: 316,
       observed: 4,
       agreed: 112,
-      withheld: 128,
+      withheld: 140,
       gap: 0,
-      suspect: 86,
+      suspect: 80,
     });
   });
 });

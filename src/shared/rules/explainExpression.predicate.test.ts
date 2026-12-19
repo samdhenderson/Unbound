@@ -186,6 +186,38 @@ describe('explainRuleExpression — leaf predicates', () => {
     });
   });
 
+  it('describes a literal list holding the attribute as "one of"', () => {
+    expect(predicateOf('Arrays.contains({"Sales", "Engineering"}, user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(predicateOf('Arrays.contains("Sales,Engineering", user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(
+      predicateOf('!Arrays.contains({"sales", "eng"}, String.toLowerCase(user.department))'),
+    ).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [{ fn: 'toLowerCase' }] },
+      values: ['sales', 'eng'],
+      negated: true,
+    });
+  });
+
+  it.each([
+    ['Arrays.contains("Sales, Engineering", user.department)', 'a padded item'],
+    ['Arrays.contains("1,2", user.headcount)', 'items that read as numbers'],
+    ['Arrays.contains({"Sales", user.title}, user.department)', 'a non-literal item'],
+    ['Arrays.contains(["Sales"], user.department)', 'a square-bracket list'],
+  ])('describes no "one of" for %s (%s)', (expression) => {
+    expect(predicateOf(expression)).toBeUndefined();
+  });
+
   it('describes a bare attribute clause as a boolean question about it', () => {
     expect(predicateOf('user.isContractor')).toEqual({
       form: 'boolean-attribute',

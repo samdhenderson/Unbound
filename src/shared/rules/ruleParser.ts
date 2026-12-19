@@ -696,7 +696,87 @@ export function parseOktaExpression(expression: string): jsep.Expression {
   if (expression.length > MAX_EXPRESSION_LENGTH) {
     throw new RangeError('Rule expression exceeds the parse cap');
   }
-  return jsep(expression);
+  return noteSemicolons(jsep(expression), expression);
+}
+
+/**
+ * Every `;` outside a string literal. jsep reads `;` as a statement separator and drops a
+ * trailing one, but SpEL has no `;` at all. Strings run from a quote to the next quote of
+ * the same kind, as in {@link parseRuleSource}.
+ *
+ * @param source - The rule text. **Untrusted.**
+ * @returns The offsets of each `;`.
+ */
+export function semicolonOffsets(source: string): number[] {
+  const offsets: number[] = [];
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === '"' || char === "'") {
+      const close = source.indexOf(char, i + 1);
+      if (close === -1) break;
+      i = close;
+    } else if (char === ';') offsets.push(i);
+  }
+  return offsets;
+}
+
+/**
+ * Offsets of every `,` outside a string, a call's parentheses, a list's brackets or braces:
+ * the commas jsep reads as separating expressions.
+ *
+ * @param source - The condition text.
+ * @returns The offsets, in order.
+ */
+export function strayCommaOffsets(source: string): number[] {
+  const offsets: number[] = [];
+  let depth = 0;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === '"' || char === "'") {
+      const close = source.indexOf(char, i + 1);
+      if (close === -1) break;
+      i = close;
+    } else if (char === '(' || char === '[' || char === '{') depth++;
+    else if (char === ')' || char === ']' || char === '}') depth = Math.max(0, depth - 1);
+    else if (char === ',' && depth === 0) offsets.push(i);
+  }
+  return offsets;
+}
+
+/** Parse roots whose source held a `;` that jsep dropped. Never a sub-node. */
+const SEMICOLON_ROOTS = new WeakSet<jsep.Expression>();
+
+/** Parse roots whose source held a leading or trailing `,` that jsep dropped. */
+const STRAY_COMMA_ROOTS = new WeakSet<jsep.Expression>();
+
+/** Record that a fresh parse root came from text holding a `;`, or a `,` jsep dropped. */
+function noteSemicolons<T extends jsep.Expression>(root: T, source: string): T {
+  if (semicolonOffsets(source).length > 0) SEMICOLON_ROOTS.add(root);
+  // Two expressions a comma separates stay a Compound, which the grammar gate refuses as is.
+  if (root.type !== 'Compound' && strayCommaOffsets(source).length > 0) {
+    STRAY_COMMA_ROOTS.add(root);
+  }
+  return root;
+}
+
+/**
+ * Whether a node is the root of a parse whose text held a `,` outside any call or list that
+ * jsep dropped (`a == "x",`).
+ *
+ * @param node - Any node; only a parse root can answer `true`.
+ */
+export function heldStrayComma(node: jsep.Expression): boolean {
+  return STRAY_COMMA_ROOTS.has(node);
+}
+
+/**
+ * Whether a node is the root of a parse whose text held a `;` outside a string. The text is
+ * gone once parsed, so both entry points record it on the root they return.
+ *
+ * @param node - Any node; only a parse root can answer `true`.
+ */
+export function heldSemicolon(node: jsep.Expression): boolean {
+  return SEMICOLON_ROOTS.has(node);
 }
 
 /**
@@ -950,7 +1030,7 @@ export function parseRuleSource(text: string): RuleSourceParse {
     // reported as a parse failure rather than thrown into the editor.
     return { ok: false, reasonCode: 'parse-error', index: null };
   }
-  return { ok: true, ast: ast as SpannedExpression };
+  return { ok: true, ast: noteSemicolons(ast as SpannedExpression, trimmed) };
 }
 
 /**

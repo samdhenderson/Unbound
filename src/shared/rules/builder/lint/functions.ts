@@ -18,7 +18,7 @@
 import { asCallExpression, calleeNameOf } from '../../clauseShape';
 import { catalogNameOf, SURFACES, type CatalogName } from '../../dialect/catalog';
 import type { RefusalReason } from '../../dialect/groupRule';
-import { checkRuleNodeSupport } from '../../../ruleEvaluator';
+import { checkRuleNodeSupport, type RuleUnevaluableReason } from '../../../ruleEvaluator';
 import type { Span, SpannedExpression } from '../../ruleParser';
 import type { RuleDoc } from '../document';
 import type { TreeNode } from '../tree/types';
@@ -111,6 +111,14 @@ export function lintRefusedFunctions(doc: RuleDoc, ctx: LintContext = {}): Findi
   );
 }
 
+/** Reasons with a lint of their own, which names the token and offers the fix. */
+const OWN_LINT: ReadonlySet<RuleUnevaluableReason> = new Set([
+  'strict-equality',
+  'semicolon',
+  'stray-comma',
+  'chained-comparison',
+]);
+
 /**
  * `unevaluable-here`: a clause the panel's evaluator cannot answer, with the
  * evaluator's first reason code. Checked as if the user's complete group list
@@ -118,7 +126,8 @@ export function lintRefusedFunctions(doc: RuleDoc, ctx: LintContext = {}): Findi
  * `isMemberOf*` clause is reported only for a reason of its own. A clause that
  * holds a refused call is left to `refused-function`, and a clause whose first
  * reason is `fn-arity` and that holds an `arg-count` call is left to `arg-count`,
- * which names the call and the counts its signature accepts.
+ * which names the call and the counts its signature accepts. A `===`, a `;`, a stray `,` and a chained
+ * comparison are left to their own lints.
  *
  * @param doc - The document.
  * @param ctx - The lint context; only `schema` is read, to share the projection.
@@ -134,7 +143,7 @@ export function lintUnevaluable(doc: RuleDoc, ctx: LintContext = {}): Finding[] 
     const extent = extentOf(clause);
     if (refused.some((span) => within(span, extent))) continue;
     const support = checkRuleNodeSupport(clause, { hasGroupContext: true });
-    if (support.supported) continue;
+    if (support.supported || OWN_LINT.has(support.reasonCode)) continue;
     if (support.reasonCode === 'fn-arity' && miscounted.some((span) => within(span, extent))) {
       continue;
     }
@@ -142,7 +151,10 @@ export function lintUnevaluable(doc: RuleDoc, ctx: LintContext = {}): Finding[] 
       code: 'unevaluable-here',
       severity: 'info',
       span: clause.span,
-      data: { reasonCode: support.reasonCode },
+      data: {
+        reasonCode: support.reasonCode,
+        ...(support.functionName ? { functionName: support.functionName } : {}),
+      },
     });
   }
   return findings;

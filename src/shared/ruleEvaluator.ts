@@ -40,6 +40,8 @@ import {
   isBraceList,
   isElvisExpression,
   isParenthesised,
+  heldSemicolon,
+  heldStrayComma,
   type ElvisExpression,
   parseOktaExpression,
 } from './rules/ruleParser';
@@ -127,7 +129,14 @@ export type RuleExprValue = ExprValue;
  *   where the value readings (text, `null`) answer differently.
  * - `chained-comparison`: two comparisons chained without parentheses (`a < b == c`),
  *   which SpEL's grammar rejects; withholds the whole rule wherever it sits.
- * - `unknown-fn`: a call outside {@link SUPPORTED_FUNCTIONS}.
+ * - `strict-equality`: `===` or `!==`, which jsep reads and SpEL does not have; withholds
+ *   the whole rule wherever it sits.
+ * - `semicolon`: a `;` outside a string, which jsep drops and SpEL does not have; withholds
+ *   the whole rule.
+ * - `stray-comma`: a leading or trailing `,` outside any call or list, which jsep drops and
+ *   SpEL does not allow; withholds the whole rule.
+ * - `unknown-fn`: a call outside {@link SUPPORTED_FUNCTIONS}. The result names the
+ *   function in `functionName` when the callee has a dotted or bare name.
  * - `fn-arity`: an allow-listed function called with the wrong argument count,
  *   fewer than a variadic function's minimum (`String.join` with no string), or
  *   (for `String.stringSwitch`) trailing arguments that do not come in complete
@@ -137,9 +146,14 @@ export type RuleExprValue = ExprValue;
  *   `user["a"]["b"]`), a bare identifier, `this`, a regex literal, a
  *   `Compound`, a list written in square brackets (`[1, 2]`: Okta writes
  *   lists in braces), a list literal nested in a list literal, …).
- * - `operand-type`: allow-listed grammar, but an operand's runtime type is
- *   outside what the operator or function accepts (`user.department > 5`,
- *   `String.startsWith(user.employeeNumber, "4")`, an object-valued attribute).
+ * - `operand-type`: allow-listed grammar, but values of unlike types meet: an ordering
+ *   of text with a number (`user.department > 5`), or a function, `matches` or a group
+ *   function given a type it does not take (`String.startsWith(user.employeeNumber, "4")`).
+ * - `list-equality`: a list compared with `==` or `!=`. Okta answers a value there; the
+ *   panel does not compare lists, so the gap is ours.
+ * - `attribute-shape`: an attribute holding an object, or a list nested in a list, which
+ *   the operand model does not carry.
+ * - `empty-target`: `String.replace` with an empty target.
  * - `negation-operand-type`: `!` applied to a string, number or list
  *   (`!user.department`). SpEL converts or throws and Okta does not say which, so
  *   no verdict is given.
@@ -185,10 +199,16 @@ export type RuleUnevaluableReason =
   | 'null-ordering'
   | 'separator-not-found'
   | 'chained-comparison'
+  | 'strict-equality'
+  | 'semicolon'
+  | 'stray-comma'
   | 'unknown-fn'
   | 'fn-arity'
   | 'unsupported-node'
   | 'operand-type'
+  | 'list-equality'
+  | 'attribute-shape'
+  | 'empty-target'
   | 'negation-operand-type'
   | 'field-not-fetched'
   | 'top-level-field'
@@ -247,7 +267,7 @@ export interface RuleEvaluationOptions {
  * resolved values.
  */
 interface EvaluationWalkOptions extends RuleEvaluationOptions {
-  readonly onUnresolved?: (reason: RuleUnevaluableReason) => void;
+  readonly onUnresolved?: (reason: RuleUnevaluableReason, functionName?: string) => void;
   /** Set when the walk passes a part Okta may stop on; see {@link ThrowRisk}. */
   readonly risk?: ThrowRisk;
 }
@@ -274,7 +294,7 @@ function markMayThrow(options: EvaluationWalkOptions, reason?: RuleUnevaluableRe
 
 /** Internal grammar-walk options. Same observer contract as {@link EvaluationWalkOptions}. */
 interface GrammarWalkOptions {
-  readonly onUnsupported?: (reason: RuleUnevaluableReason) => void;
+  readonly onUnsupported?: (reason: RuleUnevaluableReason, functionName?: string) => void;
   /**
    * Whether a {@link RuleGroupContext} will be available at evaluation time.
    *
@@ -455,6 +475,9 @@ export const RULE_CONJUNCTIVE_OPERATORS: ReadonlySet<string> = new Set([...AND_O
  * surfaces use this to keep an OR group whole as a single requirement.
  */
 export const RULE_DISJUNCTIVE_OPERATORS: ReadonlySet<string> = new Set([...OR_OPERATORS]);
+
+/** JavaScript's strict equality, which jsep reads and SpEL does not have. The gate refuses it. */
+const STRICT_EQUALITY_OPERATORS: ReadonlySet<string> = new Set(['===', '!==']);
 
 /** Every binary operator this evaluator understands. Anything else is unevaluable. */
 const SUPPORTED_BINARY_OPERATORS: ReadonlySet<string> = new Set([
@@ -701,7 +724,7 @@ function evaluateReplace(args: readonly ExprValue[]): EvalResult | Declined {
   if (isUnresolved(source) || isUnresolved(target) || isUnresolved(replacement)) return UNRESOLVED;
   // An empty target would splice the replacement between every character, which
   // is not a substitution anyone writes a rule to mean.
-  if (target === '') return { declined: 'operand-type', ourGap: true };
+  if (target === '') return { declined: 'empty-target', ourGap: true };
   // `split`/`join` rather than `replaceAll`: the repo's TypeScript lib target
   // predates it, and both are literal — no pattern is compiled either way.
   return source.split(target).join(replacement);
@@ -1350,12 +1373,12 @@ function asOperand(raw: unknown, options: EvaluationWalkOptions): EvalResult {
         // this module does not model. Declining the whole array is right: a
         // partial one would answer `Arrays.size` and `Arrays.contains` about a
         // collection that is not the user's.
-        return giveUp('operand-type', options);
+        return giveUp('attribute-shape', options);
       }
     }
     return scalars;
   }
-  return giveUp('operand-type', options);
+  return giveUp('attribute-shape', options);
 }
 
 /**
@@ -1561,11 +1584,11 @@ function applyBinary(
   // ordering of a list may stop.
   if (Array.isArray(left) || Array.isArray(right)) {
     const equality = EQUALITY_OPERATORS.has(operator) || INEQUALITY_OPERATORS.has(operator);
-    return equality ? giveUpOnOurGap('operand-type', options) : giveUp('operand-type', options);
+    return equality ? giveUpOnOurGap('list-equality', options) : giveUp('operand-type', options);
   }
 
-  // Strict, type-sensitive equality — matching Okta's case-sensitive comparison
-  // and the behaviour this module has always had.
+  // Strict, type-sensitive equality. Okta does not document case for == (corpus key
+  // `case-sensitivity`); the preview reads it as exact.
   if (EQUALITY_OPERATORS.has(operator)) return left === right;
   if (INEQUALITY_OPERATORS.has(operator)) return left !== right;
   if (RELATIONAL_OPERATORS.has(operator)) {
@@ -1728,12 +1751,12 @@ function nullReadings(
       return isUnresolved(answer) ? answer : oneOf([answer, null], reason, options);
     }
     case 'Arrays.get':
-      return args[1] === null ? giveUp('operand-type', options) : null;
+      return args[1] === null ? giveUp(reason, options) : null;
     case 'Arrays.toCsvString':
       return oneOf([null, ''], reason, options);
     case 'Arrays.add':
     case 'Arrays.flatten':
-      return giveUp('operand-type', options);
+      return giveUp(reason, options);
     default: {
       const readings: (ExprValue | Readings)[] = [null, ...ignoredNullReadings(name, args)];
       const texts = NULL_RENDERING_FUNCTIONS.has(name) ? ['', 'null'] : [''];
@@ -1880,7 +1903,10 @@ function evaluateCall(node: jsep.CallExpression, options: EvaluationWalkOptions)
     if (name && GROUP_MEMBERSHIP_FUNCTIONS.has(name)) {
       return evaluateGroupMembershipCall(node, name, options);
     }
-    return giveUpLogged('unknown-fn', options);
+    log.debug('Rule expression not evaluable', { reason: 'unknown-fn' });
+    markMayThrow(options);
+    options.onUnresolved?.('unknown-fn', calleeName(node));
+    return UNRESOLVED;
   }
   if (!arityMatches(fn, node.arguments.length)) {
     return giveUpLogged('fn-arity', options);
@@ -2098,6 +2124,13 @@ interface WalkOutcome {
   /** The code a `true` withholds under when {@link mayThrow} is set. */
   readonly stopReason: RuleUnevaluableReason;
   readonly reasonCode: RuleUnevaluableReason | undefined;
+  /** The function {@link reasonCode} names, when it is `unknown-fn` and the callee has a name. */
+  readonly functionName?: string;
+}
+
+/** `{ functionName }` when there is one, else nothing, so a result never carries `undefined`. */
+function namedFunction(functionName: string | undefined): { functionName?: string } {
+  return functionName === undefined ? {} : { functionName };
 }
 
 /**
@@ -2108,16 +2141,25 @@ interface WalkOutcome {
 function walkAst(ast: jsep.Expression, options: RuleEvaluationOptions): WalkOutcome {
   const risk: ThrowRisk = { mayThrow: false };
   let reasonCode: RuleUnevaluableReason | undefined;
+  let functionName: string | undefined;
   const walkOptions: EvaluationWalkOptions = {
     ...options,
     risk,
-    onUnresolved: (reason) => {
-      reasonCode ??= reason;
+    onUnresolved: (reason, name) => {
+      if (reasonCode !== undefined) return;
+      reasonCode = reason;
+      functionName = name;
     },
   };
   try {
     const result = evaluateNode(ast, walkOptions);
-    return { result, mayThrow: risk.mayThrow, stopReason: risk.reason ?? 'may-throw', reasonCode };
+    return {
+      result,
+      mayThrow: risk.mayThrow,
+      stopReason: risk.reason ?? 'may-throw',
+      reasonCode,
+      ...namedFunction(functionName),
+    };
   } catch {
     // Defensive: a pathologically nested expression can exhaust the stack.
     log.debug('Rule expression not evaluable', { reason: 'walk-failed' });
@@ -2147,7 +2189,11 @@ function failsEveryReading(result: ExprValue | Readings): boolean {
 function verdictOf(walk: WalkOutcome): RuleMatchResult {
   const { result, mayThrow, stopReason, reasonCode } = walk;
   if (isUnresolved(result)) {
-    return { outcome: 'unevaluable', reasonCode: reasonCode ?? 'operand-type' };
+    return {
+      outcome: 'unevaluable',
+      reasonCode: reasonCode ?? 'operand-type',
+      ...namedFunction(walk.functionName),
+    };
   }
   if (failsEveryReading(result)) return { outcome: 'no-match' };
   if (isReadings(result)) return { outcome: 'unevaluable', reasonCode: result.reason };
@@ -2215,13 +2261,20 @@ export function tryEvaluateRuleExpression(
 }
 
 /** Reject a node, attributing a reason code (never node text) to the observer. */
-function reject(reason: RuleUnevaluableReason, options: GrammarWalkOptions): false {
-  options.onUnsupported?.(reason);
+function reject(
+  reason: RuleUnevaluableReason,
+  options: GrammarWalkOptions,
+  functionName?: string,
+): false {
+  options.onUnsupported?.(reason, functionName);
   return false;
 }
 
 /** Recursively check a parsed node against the allow-list. */
 function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}): boolean {
+  // Only a parse root carries this: the text held a `;`, which SpEL has no token for.
+  if (heldSemicolon(node)) return reject('semicolon', options);
+  if (heldStrayComma(node)) return reject('stray-comma', options);
   if (isLiteral(node)) {
     const { value } = node;
     const supported =
@@ -2268,7 +2321,9 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
     }
     const fn = name ? SUPPORTED_FUNCTIONS.get(name) : undefined;
     if (!fn) {
-      if (!name || !GROUP_MEMBERSHIP_FUNCTIONS.has(name)) return reject('unknown-fn', options);
+      if (!name || !GROUP_MEMBERSHIP_FUNCTIONS.has(name)) {
+        return reject('unknown-fn', options, calleeName(node));
+      }
       // Support for these tracks what the evaluation walk can actually do, so the
       // two never disagree: all seven, the regex variant included, are
       // supported exactly when a group list will be there to answer them. Whether
@@ -2297,10 +2352,11 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
     return isSupportedNode(node.argument, options);
   }
   if (isBinaryExpression(node)) {
+    if (STRICT_EQUALITY_OPERATORS.has(node.operator)) return reject('strict-equality', options);
     if (!SUPPORTED_BINARY_OPERATORS.has(node.operator)) {
       return reject('unsupported-operator', options);
     }
-    if (chainsComparisons(node)) return reject('chained-comparison', options);
+    if (isChainedComparison(node)) return reject('chained-comparison', options);
     return isSupportedNode(node.left, options) && isSupportedNode(node.right, options);
   }
   if (isBraceList(node)) {
@@ -2333,7 +2389,7 @@ function isSupportedNode(node: jsep.Expression, options: GrammarWalkOptions = {}
 }
 
 /** Whether an operator sits at SpEL's one relational level: `==`, `!=`, `<`, `>`, `<=`, `>=`, `matches`. */
-function isRelationalLevel(operator: string): boolean {
+export function isComparisonOperator(operator: string): boolean {
   return (
     EQUALITY_OPERATORS.has(operator) ||
     INEQUALITY_OPERATORS.has(operator) ||
@@ -2346,11 +2402,11 @@ function isRelationalLevel(operator: string): boolean {
  * Whether a comparison has another, unparenthesised, as an operand (`a < b == c`). SpEL's
  * relational level takes one operator, so its parser rejects the rule; jsep chains them.
  */
-function chainsComparisons(node: jsep.BinaryExpression): boolean {
-  if (!isRelationalLevel(node.operator)) return false;
+export function isChainedComparison(node: jsep.BinaryExpression): boolean {
+  if (!isComparisonOperator(node.operator)) return false;
   return [node.left, node.right].some(
     (side) =>
-      isBinaryExpression(side) && isRelationalLevel(side.operator) && !isParenthesised(side),
+      isBinaryExpression(side) && isComparisonOperator(side.operator) && !isParenthesised(side),
   );
 }
 
@@ -2417,7 +2473,12 @@ export function parseRuleExpression(expression: string): ParsedRuleExpression {
 /** Whether a node is on the allow-list, and if not, which rule rejected it. */
 export type RuleNodeSupport =
   | { readonly supported: true }
-  | { readonly supported: false; readonly reasonCode: RuleUnevaluableReason };
+  | {
+      readonly supported: false;
+      readonly reasonCode: RuleUnevaluableReason;
+      /** The function an `unknown-fn` names, when the callee has a name. */
+      readonly functionName?: string;
+    };
 
 /**
  * Grammar-gate one already-parsed node, surfacing the reason code the walk would
@@ -2438,15 +2499,22 @@ export function checkRuleNodeSupport(
   options: { readonly hasGroupContext?: boolean } = {},
 ): RuleNodeSupport {
   let reasonCode: RuleUnevaluableReason | undefined;
+  let functionName: string | undefined;
   const supported = canEvaluateAst(node, {
     hasGroupContext: options.hasGroupContext,
-    onUnsupported: (reason) => {
-      reasonCode ??= reason;
+    onUnsupported: (reason, name) => {
+      if (reasonCode !== undefined) return;
+      reasonCode = reason;
+      functionName = name;
     },
   });
   return supported
     ? { supported: true }
-    : { supported: false, reasonCode: reasonCode ?? 'walk-failed' };
+    : {
+        supported: false,
+        reasonCode: reasonCode ?? 'walk-failed',
+        ...namedFunction(functionName),
+      };
 }
 
 /**
@@ -2456,7 +2524,12 @@ export function checkRuleNodeSupport(
  */
 export type RuleNodeEvaluation =
   | { readonly resolved: true; readonly value: RuleExprValue; readonly orStops?: true }
-  | { readonly resolved: false; readonly reasonCode: RuleUnevaluableReason };
+  | {
+      readonly resolved: false;
+      readonly reasonCode: RuleUnevaluableReason;
+      /** The function an `unknown-fn` names, when the callee has a name. */
+      readonly functionName?: string;
+    };
 
 /**
  * Evaluate one already-parsed node against a user, surfacing {@link UNRESOLVED}
@@ -2478,7 +2551,11 @@ export function evaluateRuleNode(
 ): RuleNodeEvaluation {
   const walk = walkAst(node, options);
   if (isUnresolved(walk.result)) {
-    return { resolved: false, reasonCode: walk.reasonCode ?? 'operand-type' };
+    return {
+      resolved: false,
+      reasonCode: walk.reasonCode ?? 'operand-type',
+      ...namedFunction(walk.functionName),
+    };
   }
   if (isReadings(walk.result)) {
     return failsEveryReading(walk.result)
@@ -2493,6 +2570,28 @@ export function evaluateRuleNode(
   return { resolved: true, value: walk.result };
 }
 
+/** A user with every profile attribute unset, for {@link ruleNodeMayStop}. */
+const UNSET_PROBE: OktaUser = { id: '00uPROBE', status: 'ACTIVE', profile: {} } as OktaUser;
+
+/**
+ * Whether one node, read for a user whose every profile attribute is unset, passes a part
+ * Okta may stop on (ADR 0037): it reads "false, or the rule stops". Group functions are
+ * answered against an empty group list, and the account status reads `ACTIVE`, so only an
+ * unset attribute can mark it. Under `||` and `&&` such a node's position decides whether
+ * the walk reaches it, so moving it can change a verdict between `match` and withheld.
+ *
+ * @param node - A parsed node. Treated as read-only.
+ * @returns `true` when the walk marks a stop; `false` for a node the gate refuses.
+ */
+export function ruleNodeMayStop(node: jsep.Expression): boolean {
+  if (!checkRuleNodeSupport(node, { hasGroupContext: true }).supported) return false;
+  const walk = walkAst(node, { user: UNSET_PROBE, groups: [] });
+  // A bare `null` standing as a condition reads false or stops too, once `&&` or `||` reads it.
+  const { result } = walk;
+  const missing = result === null || (isReadings(result) && result.values.includes(null));
+  return walk.mayThrow || missing;
+}
+
 /**
  * {@link RuleMatchOutcome} plus the reason behind an `unevaluable` answer.
  *
@@ -2503,7 +2602,12 @@ export function evaluateRuleNode(
 export type RuleMatchResult =
   | { readonly outcome: 'match' }
   | { readonly outcome: 'no-match' }
-  | { readonly outcome: 'unevaluable'; readonly reasonCode: RuleUnevaluableReason };
+  | {
+      readonly outcome: 'unevaluable';
+      readonly reasonCode: RuleUnevaluableReason;
+      /** The function an `unknown-fn` names, when the callee has a name. */
+      readonly functionName?: string;
+    };
 
 /**
  * Evaluate an already-parsed rule condition, with the reason for an
@@ -2525,7 +2629,13 @@ export function evaluateParsedRule(
   // The gate must be told what the walk will have: with a group list in hand the
   // `isMemberOf*` calls it would otherwise reject are answerable.
   const support = checkRuleNodeSupport(ast, { hasGroupContext: options.groups !== undefined });
-  if (!support.supported) return { outcome: 'unevaluable', reasonCode: support.reasonCode };
+  if (!support.supported) {
+    return {
+      outcome: 'unevaluable',
+      reasonCode: support.reasonCode,
+      ...namedFunction(support.functionName),
+    };
+  }
 
   return verdictOf(walkAst(ast, options));
 }

@@ -153,6 +153,8 @@ export interface LeafClauseNode {
   readonly status: ClauseStatus;
   /** Present exactly when `status` is `not-evaluated`: why the evaluator gave up. */
   readonly reasonCode?: RuleUnevaluableReason;
+  /** The function an `unknown-fn` names, when the callee has a name. **Untrusted.** */
+  readonly functionName?: string;
   /**
    * Present only on a `fail`: the clause is false, or Okta stops on it, and neither
    * matches. Read from the evaluator's `orStops`, never from text.
@@ -609,12 +611,24 @@ function computeClauseCore(node: jsep.Expression, ctx: ExplainContext): ClauseCo
 
   const support = checkRuleNodeSupport(node, { hasGroupContext: groups !== undefined });
   if (!support.supported) {
-    return { ...base, status: 'not-evaluated', reasonCode: support.reasonCode };
+    const { reasonCode, functionName } = support;
+    return {
+      ...base,
+      status: 'not-evaluated',
+      reasonCode,
+      ...(functionName ? { functionName } : {}),
+    };
   }
 
   const evaluation = evaluateRuleNode(node, { user: ctx.user, groups });
   if (!evaluation.resolved) {
-    return { ...base, status: 'not-evaluated', reasonCode: evaluation.reasonCode };
+    const { reasonCode, functionName } = evaluation;
+    return {
+      ...base,
+      status: 'not-evaluated',
+      reasonCode,
+      ...(functionName ? { functionName } : {}),
+    };
   }
   // A missing value standing as the clause reads false or stops: it fails either way.
   if (evaluation.value === null) return { ...base, status: 'fail', orStops: true };
@@ -890,7 +904,9 @@ function summarise(
  * tree still has a root: a leaf with empty text carrying the reason code. The
  * expression's own text is not echoed into it.
  */
-function unparsedExplanation(reasonCode: RuleUnevaluableReason): RuleExplanation {
+function unparsedExplanation(
+  reasonCode: Extract<RuleUnevaluableReason, 'empty' | 'too-long' | 'parse-error' | 'walk-failed'>,
+): RuleExplanation {
   return {
     tree: {
       node: 'leaf',

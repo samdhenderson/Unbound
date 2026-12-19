@@ -34,7 +34,8 @@ const SPEL_SYNTAX = S('spel-syntax', 'low', ...SPEL_ONLY);
 const MISSING_ORDERED_OR_REFUSED = A(...MISSING_ORDERED, 'refused-at-save');
 /** A missing value as the whole condition, which Okta may also refuse as not a Boolean. */
 const MISSING_TRUTH_OR_REFUSED = A(...MISSING_TRUTH, 'refused-at-save');
-const NOT_IN_SPEL = S('spel-syntax', 'high', ...UNLISTED);
+/** JavaScript syntax jsep reads and SpEL has no token for: Okta may refuse it or read it otherwise. */
+const NOT_SPEL = W('spel-syntax');
 
 const comparisons: ConformanceRow[][] = [
   row('user.department == "Sales"', 6, {
@@ -326,9 +327,16 @@ const connectives: ConformanceRow[][] = [
     sparse: [N, MISSING_ORDERED_OR_REFUSED],
   }),
   row('user.department === "Sales"', 37, {
-    populated: [M, NOT_IN_SPEL],
-    contrasting: [N, NOT_IN_SPEL],
-    sparse: [N, NOT_IN_SPEL],
+    populated: [R('strict-equality'), NOT_SPEL],
+    contrasting: [R('strict-equality'), NOT_SPEL],
+    sparse: [R('strict-equality'), NOT_SPEL],
+  }),
+  row('user.department !== "Sales"', undefined, {
+    populated: [R('strict-equality'), NOT_SPEL],
+    sparse: [R('strict-equality'), NOT_SPEL],
+  }),
+  row('true OR user.department === "Sales"', undefined, {
+    populated: [R('strict-equality'), NOT_SPEL],
   }),
   row('user.department = "Sales"', 38, { populated: [R('parse-error'), D(OKTA.helpAssignment)] }),
   row('user.department == "Sales" AND user.city == "San Francisco"', 39, {
@@ -404,9 +412,16 @@ const lexical: ConformanceRow[][] = [
     populated: [R('unsupported-node'), W('spel-syntax')],
   }),
   row('user.department == "Sales";', 51, {
-    populated: [M, NOT_IN_SPEL],
-    contrasting: [N, NOT_IN_SPEL],
-    sparse: [N, NOT_IN_SPEL],
+    populated: [R('semicolon'), NOT_SPEL],
+    contrasting: [R('semicolon'), NOT_SPEL],
+    sparse: [R('semicolon'), NOT_SPEL],
+  }),
+  row('false AND user.department == "Sales";', undefined, {
+    populated: [R('semicolon'), NOT_SPEL],
+  }),
+  row('user.department == "Sales",', undefined, {
+    populated: [R('stray-comma'), NOT_SPEL],
+    sparse: [R('stray-comma'), NOT_SPEL],
   }),
   row('user.department == "Sales")', 52, { populated: [R('parse-error'), D(OKTA.helpSyntax)] }),
   row('user.department == "Sales', 53, { populated: [R('parse-error'), D(OKTA.helpSyntax)] }),

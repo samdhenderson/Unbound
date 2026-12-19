@@ -71,7 +71,7 @@ The evaluator keeps what the org holds apart from what we can see:
 | A top-level field read as `user.<name>`             | `unevaluable`, `top-level-field`   |
 | The account status or id missing from the response  | `unevaluable`, `field-not-fetched` |
 | A field we deliberately do not carry, read anywhere | `unevaluable`, `field-not-fetched` |
-| Present but not a scalar                            | `unevaluable`, `operand-type`      |
+| Present but not a scalar                            | `unevaluable`, `attribute-shape`   |
 
 An absent profile attribute is `null` because that is how Okta says "no value": its wire format
 (what goes over the network) omits a null attribute, and Okta EL (the language inside group rule
@@ -114,8 +114,9 @@ A part Okta may stop on is guessed neither way. Okta does not document what its 
 with a missing value, nor an ordering of unlike types, an index past a list, or text used as true
 or false. The evaluator reads each as "false, or the whole rule stops", keeps the verdict every
 reading gives (a marked `false` is `no-match`), and withholds `may-throw` where a `true` depends
-on it. A clause that is a marked `false` shows as failed, with a line saying either way it does
-not match ([ADR-0037](adr/0037-an-operand-okta-may-stop-on-withholds.md)).
+on it. A clause that is a marked `false` gets its own chip, **False or stops**, not **Fail**: a
+warning tone and a hand, with "no match either way" as its reason
+([ADR-0037](adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 
 ## Evidence is structural, never lexical
 

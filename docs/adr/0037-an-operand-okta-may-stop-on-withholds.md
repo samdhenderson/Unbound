@@ -75,7 +75,8 @@ no recorded fact pins a user search's `id eq`, so the id adds no search.
 
 Clause order under `||` and `&&` can change the app's verdict, because the walk follows SpEL's
 short-circuit order: `X || true` withholds where `true || X` matches. If Okta stops on `X`, its
-own answers differ the same way.
+own answers differ the same way. Visual marks a row whose move can change the verdict
+**Order matters** ([rule-expression.md](../rule-expression.md#readings)).
 
 Profile mappings share the evaluator, so a mapping that reads these fields is withheld too.
 

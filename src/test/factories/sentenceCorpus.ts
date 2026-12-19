@@ -6,7 +6,9 @@
  * @remarks
  * - Every patch must sit inside the region the intent edits, and the result must parse.
  * - For a meaning-preserving intent, the evaluator must answer every fixture user as it did for
- *   the original.
+ *   the original. A row moved within its group is meaning-preserving unless the group holds a
+ *   row that can stop Okta and its order can change the verdict (`orderMatters`); there a
+ *   verdict may only trade a match for no answer, or back.
  * - A test file using it mocks the logger itself: the evaluator logs a reason code per
  *   unevaluable answer.
  */
@@ -16,6 +18,10 @@ import { createDoc, type RuleDoc } from '../../shared/rules/builder/document';
 import { applyPatches } from '../../shared/rules/builder/patch';
 import { allPlaced, type SentenceEditResult } from '../../shared/rules/builder/sentence/editKit';
 import { projectSentence } from '../../shared/rules/builder/sentence/project';
+import {
+  groupOrderMatters,
+  rowTextMayStop,
+} from '../../shared/rules/builder/sentence/orderMatters';
 import type { Sentence, SentenceGroup } from '../../shared/rules/builder/sentence/types';
 import { nodeAt } from '../../shared/rules/builder/tree/navigate';
 import { projectTree } from '../../shared/rules/builder/tree/project';
@@ -119,4 +125,48 @@ export function expectSameVerdict(c: SentenceCase, text: string, name: string): 
   expect(outcomesOfText(text, subjects), `${name}: ${c.source}\n -> ${text}`).toEqual(
     outcomesOfText(c.source, subjects),
   );
+}
+
+/**
+ * Whether a group's order can change a verdict: some row of it can stop Okta, and
+ * {@link groupOrderMatters} says where it sits can turn a match into no answer.
+ */
+function orderCanMatter(c: SentenceCase, group: SentenceGroup): boolean {
+  if (!groupOrderMatters(c.sentence, group)) return false;
+  return group.children.some((child) => {
+    const node = nodeAt(c.tree, child.path);
+    return node !== undefined && rowTextMayStop(c.source.slice(node.inner[0], node.inner[1]));
+  });
+}
+
+/**
+ * Assert the verdicts after a row moved within `group`. Where order cannot matter, every
+ * fixture user is answered as before. Where it can, a user's verdict is unchanged or trades
+ * `match` for `unevaluable` (or back), never anything else.
+ *
+ * @param c - The case.
+ * @param text - The text after the move.
+ * @param name - The intent, for the failure message.
+ * @param group - The group the row moved in, as read from the case.
+ * @returns Whether some user's verdict changed.
+ */
+export function expectMovedVerdict(
+  c: SentenceCase,
+  text: string,
+  name: string,
+  group: SentenceGroup,
+): boolean {
+  const where = `${name}: ${c.source}\n -> ${text}`;
+  const before = outcomesOfText(c.source, subjects);
+  const after = outcomesOfText(text, subjects);
+  if (!orderCanMatter(c, group)) {
+    expect(after, where).toEqual(before);
+    return false;
+  }
+  after.forEach((outcome, i) => {
+    if (outcome !== before[i]) {
+      expect(new Set([outcome, before[i]]), where).toEqual(new Set(['match', 'unevaluable']));
+    }
+  });
+  return after.some((outcome, i) => outcome !== before[i]);
 }

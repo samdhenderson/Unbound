@@ -130,6 +130,12 @@ function membershipVerb(form: LeafPredicate['form'], negated: boolean): string {
   }
 }
 
+/** The verb of a `one-of` predicate: a list of one reads as plain equality. */
+function oneOfVerb(count: number, negated: boolean): string {
+  if (count === 1) return negated ? 'is not' : 'is';
+  return negated ? 'is not one of' : 'is one of';
+}
+
 /** The sentence for one predicate. */
 const PhraseBody: React.FC<{ predicate: LeafPredicate }> = ({ predicate }) => {
   switch (predicate.form) {
@@ -156,6 +162,19 @@ const PhraseBody: React.FC<{ predicate: LeafPredicate }> = ({ predicate }) => {
           <SubjectText subject={predicate.subject} />{' '}
           {membershipVerb(predicate.form, predicate.negated)}{' '}
           <OperandText value={predicate.operand} />
+        </>
+      );
+    case 'one-of':
+      return (
+        <>
+          <SubjectText subject={predicate.subject} />{' '}
+          {oneOfVerb(predicate.values.length, predicate.negated)}{' '}
+          {predicate.values.map((value, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && ', '}
+              <OperandText value={value} />
+            </React.Fragment>
+          ))}
         </>
       );
     case 'empty':

@@ -149,7 +149,6 @@ const TRANSLATED: readonly string[] = [
   'user.department == "Engineering"',
   '"Engineering" == user.department',
   'user.department eq "Engineering"',
-  'user.department === "Sales"',
   `user.department == 'R&D "Labs"'`,
   'user.city == "Zürich"',
   'user.headcount > 10',

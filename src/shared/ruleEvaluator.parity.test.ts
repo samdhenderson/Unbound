@@ -224,9 +224,10 @@ const OUTCOME_CASES: readonly OutcomeCase[] = [
 
   // --- symbolic operators ---------------------------------------------------
   { name: '== satisfied', expression: 'user.title == "Developer"', expected: 'match' },
-  { name: '=== satisfied', expression: 'user.title === "Developer"', expected: 'match' },
+  // `===` and `!==` are JavaScript's; SpEL has no such token, so the rule is withheld.
+  { name: '=== withheld', expression: 'user.title === "Developer"', expected: 'unevaluable' },
   { name: '!= satisfied', expression: 'user.title != "Manager"', expected: 'match' },
-  { name: '!== unsatisfied', expression: 'user.title !== "Developer"', expected: 'no-match' },
+  { name: '!== withheld', expression: 'user.title !== "Developer"', expected: 'unevaluable' },
   { name: '< on numbers', expression: 'user.headcount < 100', expected: 'match' },
   { name: '> on numbers', expression: 'user.headcount > 100', expected: 'no-match' },
   { name: '<= on numbers (boundary)', expression: 'user.headcount <= 42', expected: 'match' },
@@ -1058,9 +1059,9 @@ const GATE_CASES: readonly GateCase[] = [
     expression: 'user.department == "Engineering"',
     expected: true,
   },
-  { name: 'accepts ===', expression: 'user.department === "Engineering"', expected: true },
+  { name: 'refuses ===', expression: 'user.department === "Engineering"', expected: false },
   { name: 'accepts !=', expression: 'user.department != "Sales"', expected: true },
-  { name: 'accepts !==', expression: 'user.department !== "Sales"', expected: true },
+  { name: 'refuses !==', expression: 'user.department !== "Sales"', expected: false },
   {
     name: 'accepts the eq word form',
     expression: 'user.department eq "Engineering"',

@@ -7,7 +7,9 @@
  * - The expressions are read from the suites that already pin them rather than copied: every
  *   single-quoted string in the evaluator's parity table and the explainer's tests that reads
  *   like a rule, plus the demo org's rules and a handful of builder-specific shapes (word
- *   connectives, parentheses, deep nesting, status scope, text joined with `+`).
+ *   connectives, parentheses, deep nesting, status scope, text joined with `+`, rows that can
+ *   stop Okta for a user without the attribute, so a move within an any group can change a
+ *   verdict).
  * - Some of what the scan picks up does not parse. That is wanted, because projection must cope
  *   with it.
  * - Users are the parity table's attribute mix plus a slice of the demo org. Fakes only.
@@ -54,6 +56,12 @@ const BUILDER_SHAPES = [
   'user["cost center"] == "CC-9" && user.floor < 0',
   'user.firstName == user.lastName',
   'user.missing == null || user.isContractor == false',
+  'user.isContractor || user.firstName == "No"',
+  '!user.isContractor || user.department == "Sales"',
+  '!user.isContractor || user.firstName == "No"',
+  '(!user.isContractor && user.department == "Sales") || user.userType == "Exec"',
+  'String.startsWith(user.title, "Dev") || user.lastName == "Body" || user.city == "Berlin"',
+  '(user.headcount > 10 && user.firstName == "No") || user.lastName == "Body"',
   'user.firstName + " " + user.lastName == "Ada Lovelace"',
   'String.toLowerCase(user.firstName + user.lastName) == "adalovelace" && user.city != "Berlin"',
   '(user.firstName + "-") + user.lastName == "Ada-Lovelace" || user.department + "" == "Engineering"',

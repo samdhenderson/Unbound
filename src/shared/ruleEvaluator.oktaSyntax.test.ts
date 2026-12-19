@@ -85,7 +85,7 @@ describe('brace list literals', () => {
   it('declines comparing a list with ==, as for a list attribute', () => {
     expect(evaluate('{"a"} == {"a"}')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'operand-type',
+      reasonCode: 'list-equality',
     });
   });
 

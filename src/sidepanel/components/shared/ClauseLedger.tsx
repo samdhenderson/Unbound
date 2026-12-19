@@ -26,9 +26,12 @@ import RawExpressionWell from './RawExpressionWell';
 import { UNDETERMINED_WORD } from './verdictWords';
 import { useClauseLedger } from './useClauseLedger';
 import type { GroupNameResolver } from './RuleExpressionText';
-import type { RuleExplanationSummary } from '../../../shared/rules/explainExpression';
-import { UNEVALUABLE_REASON_TEXT } from '../../../shared/rules/unevaluableReasonText';
-import type { RuleGroupContext } from '../../../shared/ruleEvaluator';
+import type {
+  ClauseTreeNode,
+  RuleExplanationSummary,
+} from '../../../shared/rules/explainExpression';
+import { unevaluableReasonText } from '../../../shared/rules/unevaluableReasonText';
+import type { RuleGroupContext, RuleUnevaluableReason } from '../../../shared/ruleEvaluator';
 import type { OktaUser } from '../../../shared/types';
 
 /** Props for {@link ClauseLedger}. */
@@ -82,6 +85,13 @@ const resultPresentation = {
 const WIDEST_RESULT = Object.values(resultPresentation).reduce((a, b) =>
   b.label.length > a.label.length ? b : a,
 );
+
+/** Whether some leaf of the tree states this reason itself. */
+function leafCarries(node: ClauseTreeNode, reason: RuleUnevaluableReason): boolean {
+  return node.node === 'leaf'
+    ? node.reasonCode === reason
+    : node.children.some((child) => leafCarries(child, reason));
+}
 
 /** The label on the root's line when the root has no connective to name. */
 const SINGLE_ROOT_LABEL = 'Condition';
@@ -170,11 +180,20 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
   });
 
   const { tree } = explanation;
+  const { result } = explanation.summary;
+  // A whole-rule reason (a `;`, a `===`) that no clause states is said under the summary.
+  const wholeRuleReason =
+    result.outcome === 'unevaluable' &&
+    !(tree.node === 'leaf' && tree.expressionText === '') &&
+    !leafCarries(tree, result.reasonCode)
+      ? unevaluableReasonText(result.reasonCode, result.functionName)
+      : undefined;
   const rootLabel = tree.node === 'connective' ? CONNECTIVE_LABEL[tree.kind] : SINGLE_ROOT_LABEL;
 
   return (
     <div className="space-y-2">
       <LedgerSummary summary={explanation.summary} badges={badges} />
+      {wholeRuleReason && <p className="text-xs break-words text-neutral-600">{wholeRuleReason}</p>}
 
       {/* One line, in both views, so the switch keeps its place and its focus. */}
       {!compact && (
@@ -195,7 +214,9 @@ const ClauseLedger: React.FC<ClauseLedgerProps> = ({
         // <code> block beside the chip says nothing, so name the state instead.
         <div className="space-y-1 text-xs text-neutral-600">
           <p>This condition could not be read clause by clause.</p>
-          {tree.reasonCode !== undefined && <p>{UNEVALUABLE_REASON_TEXT[tree.reasonCode]}</p>}
+          {tree.reasonCode !== undefined && (
+            <p>{unevaluableReasonText(tree.reasonCode, tree.functionName)}</p>
+          )}
         </div>
       ) : tree.node === 'connective' ? (
         <ClauseLedgerBranch

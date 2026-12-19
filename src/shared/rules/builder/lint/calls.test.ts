@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OktaUserProfileSchema } from '../../../schemas/okta';
 import { createDoc } from '../document';
-import { lintArgCounts, lintArgTypes } from './calls';
+import { lintArgCounts, lintArgTypes, lintCsvAttributes } from './calls';
 import { lintUnevaluable } from './functions';
 import { lint } from './index';
 
@@ -135,5 +135,42 @@ describe('lintArgTypes', () => {
       expect(lintArgTypes(createDoc(source), { schema })).toEqual([]);
     }
     expect(lintArgTypes(createDoc('String.startsWith(user.level, "4")'), {})).toEqual([]);
+  });
+});
+
+describe('lintCsvAttributes', () => {
+  it('notes a text attribute in an Arrays.* list slot, naming both', () => {
+    const findings = lintCsvAttributes(createDoc('Arrays.contains(user.department, "Sales")'), {
+      schema,
+    });
+    expect(findings).toMatchObject([
+      {
+        code: 'csv-attribute',
+        severity: 'info',
+        data: { function: 'Arrays.contains', attribute: 'department' },
+      },
+    ]);
+  });
+
+  it('is silent for a list attribute, a literal list, or without a schema', () => {
+    expect(
+      lintCsvAttributes(createDoc('Arrays.contains(user.roles, "admin")'), { schema }),
+    ).toEqual([]);
+    expect(
+      lintCsvAttributes(createDoc('Arrays.contains({"a", "b"}, user.department)'), { schema }),
+    ).toEqual([]);
+    expect(lintCsvAttributes(createDoc('Arrays.contains(user.department, "Sales")'))).toEqual([]);
+  });
+});
+
+describe('lintUnevaluable leaves syntax SpEL lacks to its own lint', () => {
+  it('reports no unevaluable-here for ===, ; or a chained comparison', () => {
+    for (const source of [
+      'user.department === "Sales"',
+      'user.department == "Sales";',
+      'user.level > 3 == true',
+    ]) {
+      expect(lintUnevaluable(createDoc(source), { schema })).toEqual([]);
+    }
   });
 });

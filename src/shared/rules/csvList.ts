@@ -51,6 +51,21 @@ export function csvListReadings(text: string): readonly (readonly CsvItem[])[] |
 }
 
 /**
+ * The items of comma-separated text every reading agrees on: no item is padded with spaces or
+ * reads as a number, boolean or null, so all four {@link csvListReadings} lists are this one.
+ *
+ * @param text - The text in the list slot. **Untrusted.**
+ * @returns The items, or `undefined` when the readings differ or leave the list open.
+ */
+export function settledCsvItems(text: string): readonly string[] | undefined {
+  if (!csvListReadings(text)) return undefined;
+  const items = text.split(',');
+  return items.every((item) => item === item.trim() && typeof typed(item) === 'string')
+    ? items
+    : undefined;
+}
+
+/**
  * The texts a number or boolean joined to text with `+` reads as: SpEL's `String.valueOf`,
  * where a whole number may be an `Integer` (`5`) or a `Double` (`5.0`).
  *

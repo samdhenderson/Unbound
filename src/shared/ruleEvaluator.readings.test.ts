@@ -157,7 +157,10 @@ describe('the deprecated unprefixed aliases', () => {
   });
 
   it('reads no other bare name', () => {
-    expect(evaluate('len(user.department) == 5')).toEqual(withheld('unknown-fn'));
+    expect(evaluate('len(user.department) == 5')).toEqual({
+      ...withheld('unknown-fn'),
+      functionName: 'len',
+    });
   });
 });
 

@@ -99,7 +99,9 @@ const LintRow: React.FC<LintRowProps> = ({
           className={`mt-0.5 shrink-0 ${SEVERITY_TONE[finding.severity]}`}
         />
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-neutral-900">{lintCopy(finding, resolveGroupName)}</p>
+          <p className="text-sm break-words text-neutral-900">
+            {lintCopy(finding, resolveGroupName)}
+          </p>
           {(location || label || ruleIds.length > 0) && (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               {location && (

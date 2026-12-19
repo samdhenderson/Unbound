@@ -1118,11 +1118,12 @@ describe('tryEvaluateRuleExpressionDetailed', () => {
     {
       expression: 'Arrays.contains(Arrays.remove(user.roles, "a"), "b")',
       reasonCode: 'unknown-fn',
+      functionName: 'Arrays.remove',
     },
     { expression: 'Arrays.flatten(user.roles)', reasonCode: 'not-a-boolean' },
     { expression: 'Arrays.contains(user.employeeNumber, "Eng")', reasonCode: 'operand-type' },
-    { expression: 'user.roles == null', reasonCode: 'operand-type' },
-    { expression: 'user.roles == "admin,dev"', reasonCode: 'operand-type' },
+    { expression: 'user.roles == null', reasonCode: 'list-equality' },
+    { expression: 'user.roles == "admin,dev"', reasonCode: 'list-equality' },
     { expression: 'String.startsWith(user.firstName)', reasonCode: 'fn-arity' },
     { expression: 'app.clientId == "x"', reasonCode: 'unsupported-node' },
     // A non-literal computed key stays unsupported — only a string-literal key
@@ -1133,12 +1134,16 @@ describe('tryEvaluateRuleExpressionDetailed', () => {
     { expression: 'String.startsWith(user.employeeNumber, "4")', reasonCode: 'operand-type' },
     { expression: 'user.department', reasonCode: 'not-a-boolean' },
     { expression: '"Engineering"', reasonCode: 'not-a-boolean' },
-  ])('attributes $reasonCode to $expression', ({ expression, reasonCode }) => {
-    expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
-      outcome: 'unevaluable',
-      reasonCode,
-    });
-  });
+  ] as { expression: string; reasonCode: string; functionName?: string }[])(
+    'attributes $reasonCode to $expression',
+    ({ expression, reasonCode, functionName }) => {
+      expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
+        outcome: 'unevaluable',
+        reasonCode,
+        ...(functionName ? { functionName } : {}),
+      });
+    },
+  );
 });
 
 // ===========================================================================

@@ -1,6 +1,6 @@
 # Rule builder
 
-The rule builder is the Rules-tab rung (one screen inside a tab) where an admin writes a group-rule condition, as text or
+The rule builder is the Rules-tab rung where an admin writes a group-rule condition, as text or
 as expression blocks, along with the rule's name and target groups. It lints Okta's quirks as they type, previews who the condition places, and saves through
 deactivate, update, reactivate.
 **Status: shipped, behind sixteen facts that wait on a live-org check**
@@ -72,19 +72,22 @@ The expression catalog, the typed tree and the sentence lens under visual mode a
 `lint(doc, ctx)` (`src/shared/rules/builder/lint/`) returns findings with a code, a severity, a
 span and an optional fix (text patches), worded by `lintCopy`. The context is what the panel
 already holds (`useRuleLintContext`): the schema, the loaded rules, and the snapshot's groups
-(from the background's saved copy of the org) **only when its walk completed** (a walk reads every page
-of the list), because pinning a name-based reference to ids is exact only
+**only when its walk completed**, because pinning a name-based reference to ids is exact only
 over every group. A field the context lacks makes its lints silent, never clean. Envelope
 findings (`name-*`, `targets-*`) show on their own cards, and the rest under the condition
 (`RuleLintList`). Placement is the code's (`LINT_PLACEMENT`): a **problem** is
 listed and counted in **N issues**, a **note** (advice) waits behind **N notes**, and `empty`,
 `parse-error` and `too-long` are unlisted, said once elsewhere.
 
-Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
+Syntax SpEL lacks (`===`, `!==`, `;`, a stray `,`, a chained comparison) is a problem, fixed
+to SpEL where one reading is certain. Notes: `&&` mixed with `||` unparenthesised
+(`mixed-connectives`), a `matches` pattern a full match and a find read apart
+(`matches-mode`), and a text attribute in an `Arrays` slot (`csv-attribute`). Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
 hands its `population` (a finished preview's candidates, tied to the text that read them, or a
 held group scope) into the lint context through `onPopulationChange`, and nothing is read to
 fill it (`lint/population.ts`). `case-variants` is a bare `user.x == "Literal"` whose value is
-held in other cases, with exact counts and their scope, and its fix is the Aa edit.
+held in other cases, with exact counts and their scope (Okta documents no case rule for
+`==`), and its fix is the Aa edit.
 `zero-matches` is stated only from a finished group walk, or from complete candidates for a
 clause reached from the root through `or` alone.
 
@@ -169,13 +172,12 @@ run in flight, a finished preview for the current text, a held group scope, then
 `RulePreviewBody` renders it as one `PreviewOutcome`. `defaultStatusScope` is verified, so the rows below **matches** are not
 withheld as `status-scope-unverified`.
 
-- **Layout.** Two cards. **Who this catches** has fixed slots, so a state fills them and the
+- **Layout.** Two cards. **Who this catches** has fixed slots, so the
   card keeps its shape: the read button on the header, the scope pills (**Org-wide**, **Within
   a group**), the group band, the answer (one number of would-be members), one row per target
   group, and **Breakdown**, folded, with the arithmetic on its line. **On the target groups**
   follows. `previewPresentation` decides the pills and the button for each state.
-- **The read button** is **Preview** before a read, **Re-read** after (the same read again,
-  through the same scheduler path), **Retry** after a failure, each with its cost as its second
+- **The read button** is **Preview** before a read, **Re-read** after, **Retry** after a failure, each with its cost as its second
   line and the full sentence as its description; **Cancel** while reading. A state that cannot
   read keeps the button, stood down with `unavailableReason`, its reason on hover and focus.
   The button holds one width and height in every state. A scope pill that cannot be chosen
@@ -184,8 +186,7 @@ withheld as `status-scope-unverified`.
 - **One signal per fact.** A failure shows in the answer's slot as a danger mark with its typed
   reason, and **Retry** is in the header only. A stopped walk is one badge in the band.
 - **Withheld in place.** A value that cannot be stated is a short word in its slot (`Not
-stated`, `Not predicted`), its reason on the shared `ReasonMark`: a focusable mark with the
-  reason in a tooltip and as its description. A withheld answer drops the unit. A target row
+stated`, `Not predicted`), its reason on the shared `ReasonMark`. A withheld answer drops the unit. A target row
   reads `+N` joins and `−N` leaves in two fixed columns, and the whole row expands to the
   people, each with **Why**. A truncated list says "3 of 45". Under the slot, a thin bar and
   its count ("1 / 3") track a read; the words go to one live region.
@@ -196,10 +197,10 @@ stated`, `Not predicted`), its reason on the shared `ReasonMark`: a focusable ma
 - **Impact and the test user.** The one-hop impact comes from the org snapshot, and its app
   row is labelled **Group Push apps**: the only apps the snapshot walks assignments for. The
   **Other feeding rules** label carries the one-hop limit as its reason, and the snapshot's age
-  in the card header says when it was taken. **Read all apps** reads every app assigned each
-  target group, its cost in the button in the card header. The test
+  shows in the card header. **Read all apps** reads every app assigned each
+  target group, its cost on the button. The test
   user is any user the admin picks, the one open in the Okta tab by default. Picking reads
-  nothing; **Check** reads them and carries its cost inside the button. The answer is the rule
+  nothing; **Check** reads them, its cost in the button. The answer is the rule
   page's own `RuleUserReport` over the draft, without the rule's status and with the user's
   status scope (`PinnedUserCheck`, `usePinnedUserCheck`).
 

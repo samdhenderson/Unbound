@@ -2,15 +2,23 @@
  * @module shared/rules/builder/lint/syntax.test
  * @description Pins the syntax lints: an empty source, a parse error with the
  * caret jsep stopped at and the string-aware `=` → `==` fix (offered only when
- * the result parses), the panel's parse cap, and every never-a-boolean shape —
- * a bare attribute only with a schema.
+ * the result parses), the panel's parse cap, every never-a-boolean shape (a bare
+ * attribute only with a schema), and `===`/`!==` and `;` with their fixes.
  */
 
 import { describe, expect, it } from 'vitest';
 import type { OktaUserProfileSchema } from '../../../schemas/okta';
 import { MAX_EXPRESSION_LENGTH } from '../../ruleParser';
 import { createDoc, editDoc } from '../document';
-import { lintNotBoolean, lintParse, lintSquareBrackets, loneEqualsOffsets } from './syntax';
+import {
+  lintNotBoolean,
+  lintParse,
+  lintSemicolon,
+  lintSquareBrackets,
+  lintStrayComma,
+  lintStrictEquality,
+  loneEqualsOffsets,
+} from './syntax';
 import type { Finding } from './types';
 
 const schema: OktaUserProfileSchema = {
@@ -219,5 +227,64 @@ describe('lintSquareBrackets', () => {
     ]) {
       expect(lintSquareBrackets(createDoc(source))).toEqual([]);
     }
+  });
+});
+
+describe('lintStrictEquality', () => {
+  it('reports each === and !== at its token, and the fix writes == and !=', () => {
+    const source = 'user.department === "Sales" || user.level !== 4';
+    const findings = lintStrictEquality(createDoc(source));
+    expect(findings.map((f) => f.span)).toEqual([
+      [16, 19],
+      [42, 45],
+    ]);
+    expect(findings.every((f) => f.code === 'strict-equality' && f.severity === 'danger')).toBe(
+      true,
+    );
+    expect(applied(source, findings[0])).toBe('user.department == "Sales" || user.level !== 4');
+    expect(applied(source, findings[1])).toBe('user.department === "Sales" || user.level != 4');
+  });
+
+  it('reports nothing for == or for === inside a string', () => {
+    expect(lintStrictEquality(createDoc('user.department == "a === b"'))).toEqual([]);
+  });
+});
+
+describe('lintSemicolon', () => {
+  it('reports the first ; and the fix removes every one', () => {
+    const source = 'user.department == "Sales";';
+    const [finding] = lintSemicolon(createDoc(source));
+    expect(finding).toMatchObject({ code: 'semicolon', severity: 'danger', span: [26, 27] });
+    expect(applied(source, finding)).toBe('user.department == "Sales"');
+  });
+
+  it('reports nothing for a ; inside a string', () => {
+    expect(lintSemicolon(createDoc('user.department == "a;b"'))).toEqual([]);
+  });
+
+  it('takes the space before a trailing ; with it', () => {
+    const source = 'user.department == "Sales" ;  ';
+    const [finding] = lintSemicolon(createDoc(source));
+    expect(applied(source, finding)).toBe('user.department == "Sales"');
+  });
+
+  it('offers no fix when dropping the ; leaves a run of expressions', () => {
+    const [finding] = lintSemicolon(createDoc('user.department == "Sales"; user.level == 4'));
+    expect(finding).toMatchObject({ code: 'semicolon' });
+    expect(finding.fix).toBeUndefined();
+  });
+});
+
+describe('lintStrayComma', () => {
+  it('reports a trailing , jsep drops, and the fix removes it', () => {
+    const source = 'user.department == "Sales",';
+    const [finding] = lintStrayComma(createDoc(source));
+    expect(finding).toMatchObject({ code: 'stray-comma', severity: 'danger', span: [26, 27] });
+    expect(applied(source, finding)).toBe('user.department == "Sales"');
+  });
+
+  it('reports nothing for commas inside a call or a list, or between two expressions', () => {
+    expect(lintStrayComma(createDoc('Arrays.contains({"a", "b"}, user.x)'))).toEqual([]);
+    expect(lintStrayComma(createDoc('user.a == "x", user.b == "y"'))).toEqual([]);
   });
 });

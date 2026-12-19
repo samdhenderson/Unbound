@@ -137,8 +137,8 @@ One editor serves every surface; the argument is
   - `user.created.withinDays(n)` and its siblings are the `Within.*` tests.
   - `{a, b}.contains(L)` reads as **is one of** only when `L` is one value.
   - `<`, `>`, `<=`, `>=` with a text side are `string-ordering` islands, because they compare as
-    literal strings. The JavaScript-only syntax jsep reads but SpEL (the Spring Expression Language) lacks (`===`, `!==`, a `[…]`
-    list) is a `not-spel` island, text after the expression (a trailing `;`) is unparseable, and
+    literal strings. The JavaScript-only syntax jsep reads but SpEL (the Spring Expression Language) lacks (`===` and `!==`, on
+    every surface, and a `[…]` list) is a `not-spel` island, text after the expression (a trailing `;`) is unparseable, and
     `?.` is a `safe-navigation` island, so a draft never offers Copy for something Okta rejects.
   - The printer parenthesises every mix of `&&` and `||`, since Okta documents no precedence, and
     the `item` step (`[i]`) is never offered, since the reference does not document indexing.
@@ -193,7 +193,8 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
   its reason (by `IslandReason`, `KEPT_REASON_TEXT`) on the mark, and **Edit in Text**. A
   comparison that treats an unset attribute specially carries a badge (`UNSET_MARK`), its
   sentence on the mark. A `case-variants` finding is a strip of the spellings held, its counted
-  sentence on the mark, and **Ignore case**. There is no footer under the editor.
+  sentence on the mark, and **Ignore case**. A row whose place can change the verdict carries
+  **Order matters** ([Readings](#readings)). There is no footer under the editor.
 - **Words.** `sentenceCopy`, `sentenceLabels` and `expression/expressionCopy` are keyed by code.
 
 ## Readings
@@ -214,8 +215,9 @@ reading ends `false` or `null` is `no-match`, since a stop misses too.
   ([`csvList.ts`](../src/shared/rules/csvList.ts)). Text from an attribute may also stop, so a
   match over it withholds. Where readings part, or the text holds a quote, an empty item or a
   number Java could parse another way (`1e3`, `0x1F`, `5d`), the rule withholds (`csv-list`).
-  The `arg-type-mismatch` lint accepts text in an `Arrays` slot, and Visual keeps
-  `Arrays.contains` over literal CSV text as written.
+  The `arg-type-mismatch` lint accepts text in an `Arrays` slot; `csv-attribute` notes an
+  attribute there. Visual keeps `Arrays.contains` over literal CSV text as a function row, and
+  plain words read it as **is one of** where every reading agrees (`settledCsvItems`).
 - **Arrays in a group rule.** Okta's Classic page lists Array among the functions conditional
   expressions don't support, and also says "Group rule conditions only allow `String`, `Arrays`,
   and `user` expressions", with an `Arrays.contains` sample. The panel follows the group-rule
@@ -225,8 +227,21 @@ reading ends `false` or `null` is `no-match`, since a stop misses too.
   as a full match and as a find, with `$` placed as Java places it; where they part, it withholds
   (`regex-match-mode`). A `(?i)` or counted-repetition pattern in `isMemberOfGroupNameRegex`
   answers under the same test.
-- **Chained comparisons** without parentheses (`a == b == c`) withhold the rule
-  (`chained-comparison`); SpEL refuses them. Visual parenthesises a comparison it nests.
+- **Syntax SpEL lacks** withholds the whole rule, wherever it sits: `===` and `!==`
+  (`strict-equality`), a `;` outside a string (`semicolon`), a leading or trailing `,` outside
+  any call or list (`stray-comma`; jsep drops both), and comparisons chained without
+  parentheses (`a == b == c`, `chained-comparison`). SpEL's word operators
+  (`and`, `eq`, `gt`, …) still answer. Each has a lint, and a fix where the SpEL form is certain.
+  Visual parenthesises a comparison it nests.
+- **Precedence.** Okta documents none. The evaluator reads `&&` tighter than `||`, as SpEL does;
+  the `mixed-connectives` note's fix writes those parentheses.
+- **Order.** SpEL reads `&&` and `||` left to right and stops at the first answer, so a part
+  that stops Okta hides what follows. Moving a row can trade a match for no answer, never
+  anything else. Visual marks **Order matters** (`sentence/orderMatters`) on a row, or the `!`
+  around it, that stops for a user with none of the attributes it reads (`ruleNodeMayStop`), in
+  a group whose order can reach a match, unless it reads only `login` or `email` or every other
+  row reads only its attributes and cannot match without them. It does not mark rows inside a
+  ternary's value, or stops from a wrong-typed value that is set.
 - **`String.replaceFirst`** answers where the target holds no regex metacharacter and the
   replacement no `$` or `\` (else `replace-target`). A not-found separator in `substringAfter`
   or `substringBefore` reads as text or `null` (`separator-not-found`).

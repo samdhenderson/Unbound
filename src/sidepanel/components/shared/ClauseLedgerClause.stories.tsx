@@ -81,7 +81,7 @@ export const Fail: Story = {
   },
 };
 
-/** A clause that is false, or that Okta stops on: it fails either way, and says why. */
+/** False, or Okta stops: its own chip, not Fail, with the reason on it. */
 export const FailsEitherWay: Story = {
   args: {
     leaf: {
@@ -95,7 +95,11 @@ export const FailsEitherWay: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('False, or Okta stops here. No match either way.')).toBeVisible();
+    const chip = canvas.getByRole('button', { name: 'False or stops' });
+    await expect(chip).toHaveAccessibleDescription(
+      'False, or Okta stops here; Okta does not document which. No match either way.',
+    );
+    await expect(canvas.queryByText('Fail')).toBeNull();
   },
 };
 

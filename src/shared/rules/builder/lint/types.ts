@@ -190,6 +190,25 @@ export interface FindingData {
    * only reads an item by position, so this is not Okta list syntax.
    */
   readonly 'list-square-brackets': null;
+  /** `===` or `!==`, which SpEL does not have. The evaluator withholds the rule. */
+  readonly 'strict-equality': null;
+  /** A `;` outside a string, which SpEL does not have. The evaluator withholds the rule. */
+  readonly semicolon: null;
+  /** A leading or trailing `,` outside any call or list. The evaluator withholds the rule. */
+  readonly 'stray-comma': null;
+  /** An `and` written unparenthesised inside an `or`; the panel reads it as binding tighter. */
+  readonly 'mixed-connectives': null;
+  /** Comparisons chained without parentheses (`a < b == c`). The evaluator withholds the rule. */
+  readonly 'chained-comparison': null;
+  /** A `matches` pattern whose verdict depends on full match against find. */
+  readonly 'matches-mode': null;
+  /** A text attribute in an `Arrays.*` list slot, which the evaluator withholds as `csv-list`. */
+  readonly 'csv-attribute': {
+    /** The callee as written. */
+    readonly function: string;
+    /** The attribute key. Tenant text. */
+    readonly attribute: string;
+  };
   /** The whole condition, or a connective operand, can never be a boolean. */
   readonly 'not-a-boolean': { readonly shape: NonBooleanShape };
   /**
@@ -236,7 +255,11 @@ export interface FindingData {
    */
   readonly 'top-level-field': { readonly attribute: string };
   /** A clause the panel's evaluator cannot answer. */
-  readonly 'unevaluable-here': { readonly reasonCode: RuleUnevaluableReason };
+  readonly 'unevaluable-here': {
+    readonly reasonCode: RuleUnevaluableReason;
+    /** The function an `unknown-fn` names, when the callee has a name. Tenant text. */
+    readonly functionName?: string;
+  };
   /** A `user.*` read naming no property of the default user schema. */
   readonly 'unknown-attribute': {
     readonly attribute: string;
@@ -281,8 +304,8 @@ export interface FindingData {
   /** The rule targets more groups than Okta allows. */
   readonly 'targets-over-limit': { readonly count: number; readonly limit: number };
   /**
-   * A case-sensitive `==` against a string, where held users hold the value in
-   * another case. Every count is exact over {@link PopulationScope}.
+   * An `==` against a string, where held users hold the value in another case. The
+   * preview reads `==` as exact; Okta does not document it (`case-sensitivity`). Every count is exact over {@link PopulationScope}.
    */
   readonly 'case-variants': {
     readonly attribute: string;
@@ -333,7 +356,17 @@ export type FixCode =
   /** Rewrite a square-bracket list's `[` `]` as `{` `}`, Okta's list literal. */
   | 'use-braces'
   /** Rewrite `user.status` as `user.getInternalProperty("status")` (or `id`). */
-  | 'use-internal-property';
+  | 'use-internal-property'
+  /** `===` → `==`, `!==` → `!=`. */
+  | 'use-spel-equality'
+  /** Delete every `;` outside a string. */
+  | 'drop-semicolon'
+  /** Delete every `,` outside a string, call or list. */
+  | 'drop-comma'
+  /** Wrap an `and` inside an `or` in parentheses. */
+  | 'parenthesise-and'
+  /** Wrap the inner comparison of a chain in parentheses. */
+  | 'parenthesise-comparison';
 
 /** A fix: a code to name it, and the patches that apply it as one edit. */
 export interface LintFix {
