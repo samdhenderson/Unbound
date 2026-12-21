@@ -40,6 +40,7 @@ import { useGroupSourceNames } from '../../hooks/useGroupSourceNames';
 import { groupParityRows, appParityRows } from './comparison/comparisonAnalytics';
 import type { UserComparisonState } from '../../hooks/useUserComparison';
 import type { OktaUser } from '../../../shared/types';
+import { groupNamedBy } from '../../../shared/rules/explainExpression';
 
 /** Props for {@link UserComparisonView}. */
 export interface UserComparisonViewProps {
@@ -196,11 +197,16 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // Granting a prerequisite group needs a real OktaGroup, and the
                     // only ones held in full are the compared user's own. Anything
                     // else is named without an action rather than fetched.
-                    const match = groupBuckets.onlyCompared.find((m) =>
-                      reference.match === 'id'
-                        ? m.group.id === reference.value
-                        : m.group.profile.name === reference.value,
+                    // Names are matched as the evaluator matches them; one it cannot
+                    // settle gets no action.
+                    const named = groupNamedBy(
+                      reference,
+                      groupBuckets.onlyCompared.map((m) => ({
+                        id: m.group.id,
+                        name: m.group.profile.name,
+                      })),
                     );
+                    const match = groupBuckets.onlyCompared.find((m) => m.group.id === named?.id);
                     if (!match) return null;
                     return (
                       <Button

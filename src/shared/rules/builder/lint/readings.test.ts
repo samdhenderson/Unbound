@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createDoc, editDoc } from '../document';
-import { lintChainedComparison, lintMatchesMode, lintMixedConnectives } from './readings';
+import { lintChainedComparison, lintMixedConnectives } from './readings';
 import type { Finding } from './types';
 
 function applied(source: string, finding: Finding): string {
@@ -56,26 +56,5 @@ describe('lintChainedComparison', () => {
 
   it('reports nothing for a parenthesised comparison', () => {
     expect(lintChainedComparison(createDoc('(user.level > 3) == true'))).toEqual([]);
-  });
-});
-
-describe('lintMatchesMode', () => {
-  it('notes a pattern that is neither anchored nor open at both ends', () => {
-    expect(lintMatchesMode(createDoc('user.email matches "example"'))).toMatchObject([
-      { code: 'matches-mode', severity: 'info' },
-    ]);
-    expect(lintMatchesMode(createDoc('user.email matches "^example"'))).toHaveLength(1);
-  });
-
-  it('notes a top-level | the anchors do not cover, and an escaped dot at the end', () => {
-    expect(lintMatchesMode(createDoc('user.email matches "^a|b$"'))).toHaveLength(1);
-    expect(lintMatchesMode(createDoc('user.email matches "^abc\\.*"'))).toHaveLength(1);
-    expect(lintMatchesMode(createDoc('user.email matches "^(a|b)$"'))).toEqual([]);
-  });
-
-  it('is silent where both modes agree', () => {
-    for (const pattern of ['^ex.*$', '.*example.*', '(?i)^Example$', '.*@example\\\\.com$']) {
-      expect(lintMatchesMode(createDoc(`user.email matches "${pattern}"`))).toEqual([]);
-    }
   });
 });

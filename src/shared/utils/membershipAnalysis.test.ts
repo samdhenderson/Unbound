@@ -480,7 +480,7 @@ describe("analyzeMemberships — with the user's complete group list", () => {
     expect(m.attribution).toBe('inferred');
   });
 
-  it('matches isMemberOfGroupName by name, case-sensitively', () => {
+  it('matches isMemberOfGroupName by name, ignoring case (ADR 0039, test 11)', () => {
     const context = groupContextOfGroups(memberOf);
     expect(
       analyzeMemberships(memberOf, [membershipRule('isMemberOfGroupName("Contractors")')], user, {
@@ -490,8 +490,8 @@ describe("analyzeMemberships — with the user's complete group list", () => {
     expect(
       analyzeMemberships(memberOf, [membershipRule('isMemberOfGroupName("contractors")')], user, {
         groups: context,
-      })[0].membershipType,
-    ).toBe('DIRECT');
+      })[0].attribution,
+    ).toBe('exact');
   });
 
   it('treats a group-based exclusion as an exclusion, not as a credited rule', () => {

@@ -219,10 +219,14 @@ describe('caseFoldedSearchNotice', () => {
 
 describe('undocumentedFunctionNote', () => {
   it('names the absence while pending, for each undocumented function', () => {
-    expect(undocumentedFunctionNote('String.endsWith', RULE_CONDITION_FACTS)).toBe(
+    const PENDING_FACTS: RuleConditionFacts = {
+      ...withFact('stringEndsWithAccepted', pending),
+      anyGroupNameAccepted: { ...RULE_CONDITION_FACTS.anyGroupNameAccepted, state: pending },
+    };
+    expect(undocumentedFunctionNote('String.endsWith', PENDING_FACTS)).toBe(
       'Not offered: Okta’s expression reference does not list String.endsWith, and whether a group rule accepts it has not been verified. This condition is kept as written.',
     );
-    expect(undocumentedFunctionNote('isMemberOfAnyGroupName', RULE_CONDITION_FACTS)).toBe(
+    expect(undocumentedFunctionNote('isMemberOfAnyGroupName', PENDING_FACTS)).toBe(
       'Not offered: Okta’s expression reference does not list isMemberOfAnyGroupName, and whether a group rule accepts it has not been verified. This condition is kept as written.',
     );
   });
@@ -231,6 +235,15 @@ describe('undocumentedFunctionNote', () => {
     const facts = withFact('stringEndsWithAccepted', verified(true));
     expect(undocumentedFunctionNote('String.endsWith', facts)).toBeNull();
     expect(undocumentedFunctionNote('isMemberOfAnyGroupName', facts)).not.toBeNull();
+  });
+
+  it('states Okta’s refusal for both, as a live org showed (ADR 0039, tests 26 and 27)', () => {
+    expect(undocumentedFunctionNote('String.endsWith')).toBe(
+      'Okta refuses String.endsWith in a group rule condition.',
+    );
+    expect(undocumentedFunctionNote('isMemberOfAnyGroupName')).toBe(
+      'Okta refuses isMemberOfAnyGroupName in a group rule condition.',
+    );
   });
 
   it('states Okta’s refusal once verified false', () => {

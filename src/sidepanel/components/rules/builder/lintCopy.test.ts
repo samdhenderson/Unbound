@@ -89,7 +89,6 @@ const SAMPLES: Record<LintCode, readonly Finding[]> = {
       fix: { code: 'parenthesise-and', patches: [patch] },
     },
   ],
-  'matches-mode': [{ code: 'matches-mode', severity: 'info', span: [0, 9] }],
   'csv-attribute': [
     {
       code: 'csv-attribute',
@@ -171,6 +170,20 @@ const SAMPLES: Record<LintCode, readonly Finding[]> = {
       severity: 'warning',
       span: [0, 1],
       data: { operator: 'eq', left: 'number', right: 'string' },
+    },
+  ],
+  'refused-at-save': [
+    {
+      code: 'refused-at-save',
+      severity: 'danger',
+      span: [0, 9],
+      data: { reasonCode: 'matches-operator' },
+    },
+    {
+      code: 'refused-at-save',
+      severity: 'danger',
+      span: [0, 9],
+      data: { reasonCode: 'refused-function', functionName: 'String.endsWith' },
     },
   ],
   'unevaluable-here': [
@@ -442,23 +455,23 @@ describe('lintCopy', () => {
     expect(lintCopy(candidates)).toContain('In the 50 users the preview checked');
   });
 
-  it('does not say Okta compares case-sensitively; it says what the preview does', () => {
+  it('states that a rule’s == matches case exactly, as a live org showed (ADR 0039, test 8)', () => {
     const [group] = SAMPLES['case-variants'];
     const text = lintCopy(group);
-    expect(text).not.toMatch(/case-sensitive/i);
-    expect(text).toContain('Okta does not document whether == ignores case');
-    expect(text).toContain('the preview reads it as exact');
+    expect(text).toContain('In a group rule, == matches case exactly, so they do not match.');
   });
 
-  it('names the syntax SpEL does not have, and labels each fix', () => {
+  it('names the syntax Okta refuses at save, and labels each fix (ADR 0039, tests 48 and 49)', () => {
     const [strict, strictNot] = SAMPLES['strict-equality'];
     const [semi] = SAMPLES.semicolon;
     const [chained, unfixable] = SAMPLES['chained-comparison'];
     const [mixed] = SAMPLES['mixed-connectives'];
-    expect(lintCopy(strict)).toContain('SpEL has no === or !==');
+    expect(lintCopy(strict)).toBe(
+      'Okta refuses === when the rule is saved, and SpEL has no !== either. Write == or !=.',
+    );
     expect(fixLabel(strict)).toBe('Use ==');
     expect(fixLabel(strictNot)).toBe('Use !=');
-    expect(lintCopy(semi)).toContain('SpEL has no semicolon');
+    expect(lintCopy(semi)).toBe('Okta refuses a semicolon when the rule is saved.');
     expect(fixLabel(semi)).toBe('Remove the ;');
     const [comma] = SAMPLES['stray-comma'];
     expect(lintCopy(comma)).toContain('SpEL has no comma outside a call or list');

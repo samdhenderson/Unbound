@@ -26,7 +26,7 @@ import { lintGroupNameReferences } from './groupRefs';
 import { lintCompareTypes, lintOutsideSources, lintTopLevelFields } from './operands';
 import { lintCascadeDownstream, lintCascadeUpstream, lintDuplicateCondition } from './orgRules';
 import { lintCaseVariants, lintZeroMatches } from './population';
-import { lintChainedComparison, lintMatchesMode, lintMixedConnectives } from './readings';
+import { lintChainedComparison, lintMixedConnectives } from './readings';
 import {
   lintNotBoolean,
   lintParse,
@@ -83,7 +83,6 @@ export function lint(doc: RuleDoc, ctx: LintContext): Finding[] {
     ...lintListEquality(doc, ctx),
     ...lintLiteralTypes(doc, ctx),
     ...lintCompareTypes(doc, ctx),
-    ...lintMatchesMode(doc),
     ...lintGroupNameReferences(doc, ctx),
     ...lintCaseVariants(doc, ctx),
     ...lintZeroMatches(doc, ctx),

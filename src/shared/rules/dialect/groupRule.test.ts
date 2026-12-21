@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
   EVALUATED_INTERNAL_PROPERTIES,
   GROUP_MEMBERSHIP_FUNCTIONS,
+  REFUSED_FUNCTIONS,
   SUPPORTED_FUNCTIONS,
 } from '../../ruleEvaluator';
 import { MAX_EXPRESSION_LENGTH } from '../ruleParser';
@@ -38,8 +39,10 @@ function claimsRefusalList(): string[] {
 
 describe('GROUP_RULE_DIALECT functions', () => {
   it('models only functions the evaluator supports as transforms and tests', () => {
+    // Okta refuses these at save (ADR 0039, tests 26 and 27). They keep their rows so a
+    // condition already written with one reads as written; the evaluator withholds it.
     const modelled = [...namesWithRole('transform'), ...namesWithRole('test')];
-    expect(modelled.filter((name) => !isEvaluable(name))).toEqual([]);
+    expect(modelled.filter((name) => !isEvaluable(name))).toEqual([...REFUSED_FUNCTIONS]);
   });
 
   it('lists every "other" function as evaluator-supported', () => {

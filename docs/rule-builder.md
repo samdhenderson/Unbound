@@ -79,15 +79,14 @@ findings (`name-*`, `targets-*`) show on their own cards, and the rest under the
 listed and counted in **N issues**, a **note** (advice) waits behind **N notes**, and `empty`,
 `parse-error` and `too-long` are unlisted, said once elsewhere.
 
-Syntax SpEL lacks (`===`, `!==`, `;`, a stray `,`, a chained comparison) is a problem, fixed
-to SpEL where one reading is certain. Notes: `&&` mixed with `||` unparenthesised
-(`mixed-connectives`), a `matches` pattern a full match and a find read apart
-(`matches-mode`), and a text attribute in an `Arrays` slot (`csv-attribute`). Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
+What Okta refuses at save (`===`, `!==`, `;`, `matches`, `refused-at-save`) is a problem, as are
+a stray `,` and a chained comparison, fixed where one reading is certain. Notes: unparenthesised
+`&&` in `||` (`mixed-connectives`) and a text attribute in an `Arrays` slot (`csv-attribute`). Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
 hands its `population` (a finished preview's candidates, tied to the text that read them, or a
 held group scope) into the lint context through `onPopulationChange`, and nothing is read to
 fill it (`lint/population.ts`). `case-variants` is a bare `user.x == "Literal"` whose value is
-held in other cases, with exact counts and their scope (Okta documents no case rule for
-`==`), and its fix is the Aa edit.
+held in other cases, with exact counts and their scope (a rule's `==` matches case exactly),
+and its fix is the Aa edit.
 `zero-matches` is stated only from a finished group walk, or from complete candidates for a
 clause reached from the root through `or` alone.
 
@@ -111,22 +110,22 @@ soundness: every user the evaluator would call a match is a candidate. A clause 
 argued sound adds no constraint, or refuses the whole translation with a
 `CandidateWithheldReason` code.
 
-| Condition                                                | Candidates                                                                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `a AND b`                                                | the conjuncts that translate, ANDed; every roster kept as an option                                          |
-| `a OR b`                                                 | every disjunct translated: searches ORed, rosters merged, a search and a roster as a **union**               |
-| `user.x == v`, `user.x` alone (boolean)                  | `profile.x eq v`                                                                                             |
-| `<`, `<=`, `>`, `>=` on a number                         | `profile.x lt/le/gt/ge n`                                                                                    |
-| `String.startsWith(user.x, "s")`                         | `profile.x sw "s"`                                                                                           |
-| `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                         |
-| `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                         |
-| `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                       |
-| `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                              |
-| `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                |
-| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified                                     |
-| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` is verified |
+| Condition                                                | Candidates                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `a AND b`                                                | the conjuncts that translate, ANDed; every roster kept as an option                                                                      |
+| `a OR b`                                                 | every disjunct translated: searches ORed, rosters merged, a search and a roster as a **union**                                           |
+| `user.x == v`, `user.x` alone (boolean)                  | `profile.x eq v`                                                                                                                         |
+| `>`, `>=` on a number                                    | `profile.x gt/ge n`                                                                                                                      |
+| `String.startsWith(user.x, "s")`                         | `profile.x sw "s"`                                                                                                                       |
+| `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                                                     |
+| `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                                                     |
+| `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                                                   |
+| `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                                                          |
+| `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                                            |
+| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified                                                                 |
+| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified |
 
-Refused: negation, `String.endsWith`, a `co` literal under three characters, an attribute under
+Refused: negation, `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it (`null-as-zero`), `String.endsWith`, a `co` literal under three characters, an attribute under
 a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and a top-level field such as
 `user.status`. Every user search also names every status, so a bare search's
 default status set never narrows the population.
@@ -270,8 +269,10 @@ Nothing else writes a condition.
 
 The facts live in [`src/shared/rules/ruleConditionFacts.ts`](../src/shared/rules/ruleConditionFacts.ts),
 one entry per fact: the question, the feature it gates (`gates`), the copy for each state, and
-`howToVerify`, the exact steps. **Sixteen of the seventeen facts are pending, and
-`defaultStatusScope` is verified.** Only a live-org check by the maintainer moves a fact to
+`howToVerify`, the exact steps. **Fifteen of the eighteen facts are pending.** Verified:
+`defaultStatusScope`, and `stringEndsWithAccepted` and `anyGroupNameAccepted` (false,
+[ADR-0039](./adr/0039-group-rules-observed-in-a-live-org.md)): the sentence editor reads those
+functions and never offers them. Only a live-org check by the maintainer moves a fact to
 verified: run the steps against a test org with fake placeholders (`00gFAKE…`,
 `user@example.com`), delete the probe rules afterwards, then set the entry's `state` to
 `{ status: 'verified', value, verifiedOn }`. Copy everywhere (the panel and the guide) branches on
@@ -288,10 +289,9 @@ The pending facts, by what each withholds while pending (each entry's `gates` st
   `conditionEditRemovesNonMatching` (also the undo's membership line), `adminGroupTargetRejected`,
   `expressionLengthLimit` and `getInternalPropertyStatus`.
 - **Candidate search:** `userSearchEqCaseSensitivity`, `userSearchEqMatchesArrayElement`,
-  `userSearchPresentEmptyString`, `userSearchPresentZeroFalse` and `groupSearchCoversEveryType`.
+  `userSearchPresentEmptyString`, `userSearchPresentZeroFalse`, `groupSearchCoversEveryType` and
+  `groupSearchFoldsCase`.
   Those conditions preview only within a chosen group.
-- **Sentence editor:** `stringEndsWithAccepted` and `anyGroupNameAccepted`. A condition already
-  written with the function is read and shown, and not offered while the fact is pending.
 - **Custom-expression editor:** `signInDeviceProfileAccepted`, `oieListReceiverAccepted`,
   `signInNullOutcome` and `signInExpressionLengthLimit`.
 

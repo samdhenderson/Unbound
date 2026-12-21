@@ -1,7 +1,8 @@
 /**
  * Tests for values that read more than one way: a function over a missing value, CSV text in
  * an `Arrays` slot, `+` with a number, `matches`, `String.replaceFirst` and the deprecated
- * aliases. A verdict stands only when every reading gives it (ADR 0038).
+ * aliases. A verdict stands only when every reading gives it (ADR 0038), or a live org showed
+ * it (ADR 0039).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -54,15 +55,23 @@ describe('CSV text in an Arrays slot', () => {
     expect(evaluate(expression)).toEqual(expected);
   });
 
+  // A live org trimmed each item and kept it text (ADR 0039, tests 21, 22 and 33).
   it.each([
-    // Spaces: split as written, " Sales" is no item; trimmed, it is.
-    ["Arrays.contains('Support, Sales', user.department)"],
-    // Typing: the text "10" or the number 10.
-    ["Arrays.contains('10, 20, 30', 10)"],
-    ["Arrays.contains('true,x', true)"],
-    // Okta prints this one as {10, 20, 30, 40}, which does not say text or number.
+    ["Arrays.contains('Support, Sales', user.department)", MATCH],
+    ["Arrays.contains('10, 20, 30', 10)", NO_MATCH],
+    ["Arrays.contains('true,x', true)", NO_MATCH],
+  ] as const)('answers %s: items are trimmed text', (expression, expected) => {
+    expect(evaluate(expression)).toEqual(expected);
+  });
+
+  it.each([
+    // Okta prints this one as {10, 20, 30, 40}, which does not say text or number, and only
+    // Arrays.contains was run live (ADR 0039).
     ["Arrays.contains(Arrays.flatten('10, 20, 30, 40'), 40)"],
-  ])('withholds %s, where the readings part', (expression) => {
+    ["Arrays.contains(Arrays.add('10, 20', 30), 10)"],
+    ["Arrays.toCsvString('1.0, 2') == '1.0,2'"],
+    ["Arrays.get('10, 20', 0) == 10"],
+  ])('withholds %s, where typing the items decides', (expression) => {
     expect(evaluate(expression)).toEqual(withheld('csv-list'));
   });
 
@@ -83,17 +92,19 @@ describe('a function over a missing value', () => {
   });
 
   it('withholds where the empty-text reading would match', () => {
-    expect(evaluate('String.len(user.nickName) == 0')).toEqual(withheld('may-throw'));
+    // String.len of a missing value was seen to be 0 (ADR 0039, tests 2 and 3).
+    expect(evaluate('String.len(user.nickName) == 0')).toEqual(MATCH);
     expect(evaluate('String.toLowerCase(user.nickName) == ""')).toEqual(withheld('may-throw'));
   });
 });
 
 describe('ordering with a missing value', () => {
-  it('misses above it, and withholds below it, where SpEL makes null the lowest', () => {
+  // A live org ordered a missing value lowest without stopping (ADR 0039, tests 5 and 37).
+  it('misses above it and matches below it, as null is the lowest', () => {
     expect(evaluate('user.nickName > "a"')).toEqual(NO_MATCH);
     expect(evaluate('3 < user.missingNumber')).toEqual(NO_MATCH);
-    expect(evaluate('user.missingNumber < 3')).toEqual(withheld('null-ordering'));
-    expect(evaluate('user.missingNumber <= 3')).toEqual(withheld('null-ordering'));
+    expect(evaluate('user.missingNumber < 3')).toEqual(MATCH);
+    expect(evaluate('user.missingNumber <= 3')).toEqual(MATCH);
   });
 });
 
@@ -111,21 +122,16 @@ describe('text joined with +', () => {
   });
 });
 
+// Okta refuses `matches` in a group rule at save (ADR 0039, tests 17 and 18).
 describe('matches', () => {
   it.each([
-    ['user.title matches "Senior.*"', MATCH],
-    ['user.title matches "Junior.*"', NO_MATCH],
-    ['user.nickName matches "a.*"', NO_MATCH],
-  ] as const)('answers %s', (expression, expected) => {
-    expect(evaluate(expression)).toEqual(expected);
-  });
-
-  it('withholds where a full match and a find part', () => {
-    expect(evaluate('user.title matches "Engineer"')).toEqual(withheld('regex-match-mode'));
-  });
-
-  it('withholds a pattern outside the safe subset', () => {
-    expect(evaluate('user.title matches "(?=S).*"')).toEqual(withheld('regex-unsupported-syntax'));
+    ['user.title matches "Senior.*"'],
+    ['user.title matches "Junior.*"'],
+    ['user.nickName matches "a.*"'],
+    ['user.title matches "Engineer"'],
+    ['user.title matches "(?=S).*"'],
+  ])('withholds %s as refused at save', (expression) => {
+    expect(evaluate(expression)).toEqual(withheld('matches-operator'));
   });
 });
 
@@ -194,14 +200,29 @@ describe('a missing value in a slot that is not the subject', () => {
 });
 
 describe('CSV text from an attribute', () => {
-  it('withholds a match, since Okta may not convert it and stop, and keeps a miss', () => {
-    expect(evaluate('Arrays.contains(user.department, "Sales")')).toEqual(withheld('csv-list'));
+  // A live org read an attribute's text as a one-item list in Arrays.contains (ADR 0039,
+  // test 22b). No other function was run with one.
+  it('reads it as a one-item list, and withholds where a comma in it decides', () => {
+    expect(evaluate('Arrays.contains(user.department, "Sales")')).toEqual(MATCH);
     expect(evaluate('Arrays.contains(user.department, "x")')).toEqual(NO_MATCH);
-    expect(evaluate('Arrays.size(user.department) == 1')).toEqual(withheld('csv-list'));
+    expect(
+      evaluate('Arrays.contains(user.department, "a")', { ...base, department: 'a,b' }),
+    ).toEqual(withheld('csv-list'));
   });
 
+  it('withholds a quote, which leaves the split open', () => {
+    expect(evaluate("Arrays.contains('it''s,x', \"x\")")).toEqual(withheld('csv-list'));
+  });
+
+  it.each([['Arrays.size(user.department) == 1'], ['Arrays.get(user.department, 0) == "Sales"']])(
+    'withholds %s: only Arrays.contains was seen reading it as a list',
+    (expression) => {
+      expect(evaluate(expression)).toEqual(withheld('csv-list'));
+    },
+  );
+
+  // Items stay text (ADR 0039, tests 22 and 33), so no number parse is involved.
   it.each([
-    ["Arrays.contains('it''s,x', \"x\")"],
     ['Arrays.contains(\'1e3,2\', "2")'],
     ['Arrays.contains(\'10d,2\', "2")'],
     ['Arrays.contains(\'0x1A,2\', "2")'],
@@ -209,17 +230,20 @@ describe('CSV text from an attribute', () => {
     ['Arrays.contains(\'+5,2\', "2")'],
     ['Arrays.contains(\'NaN,2\', "2")'],
     ['Arrays.contains(\'-0,2\', "2")'],
-  ])('withholds %s, which a quote or a Java number parse leaves open', (expression) => {
-    expect(evaluate(expression)).toEqual(withheld('csv-list'));
+  ])('answers %s, whose items stay text', (expression) => {
+    expect(evaluate(expression)).toEqual(MATCH);
   });
 });
 
 describe('`$` before a final line terminator', () => {
-  it('withholds where a full match and a find part over a trailing newline', () => {
+  // `matches` is refused at save (ADR 0039, tests 17 and 18), whatever the pattern.
+  it('withholds matches over a trailing newline as refused at save', () => {
     expect(evaluate('user.note matches "abc$"', { ...base, note: 'abc\n' })).toEqual(
-      withheld('regex-match-mode'),
+      withheld('matches-operator'),
     );
-    expect(evaluate('user.note matches "abc$\\s"', { ...base, note: 'abc\n' })).toEqual(MATCH);
+    expect(evaluate('user.note matches "abc$\\s"', { ...base, note: 'abc\n' })).toEqual(
+      withheld('matches-operator'),
+    );
   });
 });
 
@@ -237,19 +261,24 @@ describe('comparisons chained without parentheses', () => {
     expect(evaluate('true || user.level < 5 == true')).toEqual(withheld('chained-comparison'));
   });
 
-  it('answers the parenthesised forms', () => {
-    expect(evaluate('(user.department matches "S.*") == true')).toEqual(MATCH);
+  it('answers the parenthesised forms, and refuses matches inside one', () => {
     expect(evaluate('(user.level < 5) == true')).toEqual(MATCH);
-    expect(evaluate('user.department == (user.department matches "S.*")')).toEqual(NO_MATCH);
+    // ADR 0039, tests 17 and 18.
+    expect(evaluate('(user.department matches "S.*") == true')).toEqual(
+      withheld('matches-operator'),
+    );
+    expect(evaluate('user.department == (user.department matches "S.*")')).toEqual(
+      withheld('matches-operator'),
+    );
   });
 });
 
 describe('reason codes that state what is the case', () => {
-  it('names a null ordering and a missing separator', () => {
-    expect(evaluate('user.missingNumber < 3')).toEqual(withheld('null-ordering'));
-    expect(evaluate('String.substringAfter(user.login, "#") == ""')).toEqual(
-      withheld('separator-not-found'),
-    );
+  // Both were withheld under their own codes until a live org answered them (ADR 0039,
+  // tests 5 and 40).
+  it('answers a null ordering and a missing separator', () => {
+    expect(evaluate('user.missingNumber < 3')).toEqual(MATCH);
+    expect(evaluate('String.substringAfter(user.login, "#") == ""')).toEqual(MATCH);
   });
 });
 

@@ -1,11 +1,23 @@
 /**
  * @module shared/rules/csvList
- * @description The lists comma-separated text reads as in an `Arrays.*` list slot, one per
- * reading Okta's reference leaves open. See docs/rule-expression.md, "Readings".
+ * @description The lists comma-separated text reads as in an `Arrays.*` list slot, and the texts
+ * a number joined to text reads as. See docs/rule-expression.md, "Readings".
  */
 
-/** One list item as a reading types it. */
-export type CsvItem = string | number | boolean | null;
+/**
+ * The items comma-separated text reads as in an `Arrays.*` list slot: split at each comma,
+ * each item trimmed and kept as text. A live org showed `'us, uk'` holding `"uk"` and
+ * `'10, 20, 30'` not holding the number `10` (ADR 0039).
+ *
+ * @param text - The text in the list slot. **Untrusted.**
+ * @returns The items, or `undefined` when a quote or an empty item leaves the list open: no
+ *   observation covers either.
+ */
+export function csvItems(text: string): readonly string[] | undefined {
+  if (text.includes('"') || text.includes("'")) return undefined;
+  const items = text.split(',').map((item) => item.trim());
+  return items.some((item) => item === '') ? undefined : items;
+}
 
 /** Decimal text every number parse reads the same way: no leading zero, at most 15 digits. */
 const NUMBER_TEXT = /^-?(0|[1-9]\d{0,14})(\.\d{1,15})?$/;
@@ -24,7 +36,7 @@ function unsettledNumber(item: string): boolean {
 }
 
 /** An item read as a number, boolean or null where its text is one. */
-function typed(item: string): CsvItem {
+function typed(item: string): string | number | boolean | null {
   if (NUMBER_TEXT.test(item)) return Number(item);
   const lower = item.toLowerCase();
   if (lower === 'true') return true;
@@ -34,35 +46,21 @@ function typed(item: string): CsvItem {
 }
 
 /**
- * The lists `text` reads as. Okta documents that comma-separated values are "converted into
- * arrays", not whether an item is trimmed or typed, so each list is one way of reading that:
- * split as written, trimmed, and either of those with number, boolean and null text typed.
+ * The lists comma-separated text reads as in an `Arrays.*` slot other than
+ * `Arrays.contains`: its trimmed items as text, and the same items with number, boolean and
+ * null text typed. Okta's reference prints `Arrays.flatten('10, 20, 30, 40')` as a list of
+ * numbers, and a live org kept the items text only in `Arrays.contains` (ADR 0039).
  *
  * @param text - The text in the list slot. **Untrusted.**
- * @returns The lists, possibly identical, or `undefined` when a quote, an empty item or a number
- *   in a form Java may parse (`1e3`, `10d`, `0x1A`, `007`, `NaN`) leaves the list open.
+ * @returns The two lists, possibly identical, or `undefined` when a quote, an empty item or a
+ *   number in a form Java may parse another way (`1e3`, `10d`, `0x1A`, `007`) leaves it open.
  */
-export function csvListReadings(text: string): readonly (readonly CsvItem[])[] | undefined {
-  if (text.includes('"') || text.includes("'")) return undefined;
-  const raw = text.split(',');
-  const trimmed = raw.map((item) => item.trim());
-  if (trimmed.some((item) => item === '' || unsettledNumber(item))) return undefined;
-  return [raw, trimmed, raw.map(typed), trimmed.map(typed)];
-}
-
-/**
- * The items of comma-separated text every reading agrees on: no item is padded with spaces or
- * reads as a number, boolean or null, so all four {@link csvListReadings} lists are this one.
- *
- * @param text - The text in the list slot. **Untrusted.**
- * @returns The items, or `undefined` when the readings differ or leave the list open.
- */
-export function settledCsvItems(text: string): readonly string[] | undefined {
-  if (!csvListReadings(text)) return undefined;
-  const items = text.split(',');
-  return items.every((item) => item === item.trim() && typeof typed(item) === 'string')
-    ? items
-    : undefined;
+export function csvListReadings(
+  text: string,
+): readonly (readonly (string | number | boolean | null)[])[] | undefined {
+  const items = csvItems(text);
+  if (!items || items.some(unsettledNumber)) return undefined;
+  return [items, items.map(typed)];
 }
 
 /**

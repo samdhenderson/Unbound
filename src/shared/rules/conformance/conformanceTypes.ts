@@ -91,37 +91,25 @@ export type Reading =
  */
 export const OPEN_QUESTIONS = {
   'null-in-function':
-    'What a String, Arrays or group function, an index or `+` does with a missing value.',
-  'null-ordering': 'What `<`, `<=`, `>` and `>=` do with a missing value on one side.',
-  'null-negation':
-    'Whether `!` over a missing value reads false or stops, beyond the observed standalone case.',
-  'non-boolean-truth': 'What text, a number, a list or null does as a truth value or under `!`.',
-  'case-sensitivity':
-    'Whether `==`, the String predicates, `Arrays.contains` and the group-name functions ignore letter case.',
+    'What a String, Arrays or group function, an index or `+` does with a missing value, beyond what ADR 0039 saw.',
+  'non-boolean-truth': 'What text, a number or a list does as a ternary test or under `!`.',
   'regex-full-match':
     'Whether `isMemberOfGroupNameRegex` needs a full match, and what a leading `/` means.',
-  'matches-semantics':
-    'Whether the deprecated `matches` operator matches the whole value or a part, and which flags it reads.',
-  'csv-in-arrays':
-    'How comma-separated text in an `Arrays.*` list slot is split, trimmed and typed.',
-  'top-level-read': 'What Okta does with `user.id` and the other top-level reads in a rule.',
+  'csv-in-arrays': 'How comma-separated text holding a quote is split in an `Arrays.*` list slot.',
+  'top-level-read': 'What Okta does with a top-level field this panel does not fetch.',
   'internal-property':
-    'What `user.getInternalProperty` does with another name, a non-literal or the wrong argument count.',
-  'unknown-attribute': 'What Okta does with an attribute its schema does not have.',
-  'undocumented-function':
-    'Whether Okta accepts a function its reference does not list (facts `stringEndsWithAccepted`, `anyGroupNameAccepted`).',
+    'What `user.getInternalProperty` does with a non-literal or the wrong argument count.',
+  'unknown-attribute':
+    'What a rule reads for an attribute that left the schema after the rule was saved.',
+  'undocumented-function': 'Whether Okta accepts a function its reference does not list.',
   'allowed-in-rules': 'Whether a documented function may be used in a group-rule condition.',
   'mixed-type-comparison': 'How values of unlike types compare, or are passed to a function.',
-  'string-ordering': 'Whether and how `<`, `>`, `<=` and `>=` order text.',
   precedence: 'How `AND`, `OR` and `?:` bind when not parenthesised.',
-  'short-circuit': 'Whether `AND` and `OR` skip their right side once the left decides.',
   'spel-syntax': 'Whether Okta accepts SpEL syntax its reference does not show.',
   'index-out-of-range': 'What an index past the end of a list answers.',
-  'substring-bounds': 'What `String.substring` does past the end of the text.',
-  'substring-not-found':
-    'What `substringAfter` and `substringBefore` answer when the separator is absent.',
-  'replace-target': 'Whether `String.replace` reads its target as a pattern.',
-  'constant-condition': 'Whether a condition that reads nothing (`true`) is accepted.',
+  'null-ordering': 'How a missing value orders beyond what ADR 0039 saw.',
+  'separator-not-found':
+    'What `String.substringBefore` returns when its separator is absent: not the whole text (ADR 0039, test 41 A).',
 } as const;
 
 /** A key of {@link OPEN_QUESTIONS}. */
@@ -191,6 +179,11 @@ export const NO_MATCH: RuleMatchResult = { outcome: 'no-match' };
 /** An `unevaluable` result with its reason code. */
 export function refused(reasonCode: RuleUnevaluableReason): RuleMatchResult {
   return { outcome: 'unevaluable', reasonCode };
+}
+
+/** A `refused-function` result naming the function, as the evaluator carries it. */
+export function refusedFn(functionName: string): RuleMatchResult {
+  return { outcome: 'unevaluable', reasonCode: 'refused-function', functionName };
 }
 
 /** An `unknown-fn` result naming the function, as the evaluator carries it. */

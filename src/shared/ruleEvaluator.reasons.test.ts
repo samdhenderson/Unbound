@@ -76,7 +76,8 @@ describe('reason codes that say what is the case', () => {
     ['user.manager == "x"', 'attribute-shape'],
     ['Arrays.contains(user.nested, "x")', 'attribute-shape'],
     ['String.replace(user.department, "", "x") == "x"', 'empty-target'],
-    ['user.department > 5', 'operand-type'],
+    // Text against a number now misses (ADR 0039, test 36); a list against one declines.
+    ['user.roles > 5', 'operand-type'],
   ] as const)('%s withholds as %s', (expression, reasonCode) => {
     const profile = { ...base, manager: { id: 'x' }, nested: [['a']] };
     expect(evaluate(expression, profile)).toEqual(withheld(reasonCode));
@@ -122,10 +123,10 @@ describe('ruleNodeMayStop: false, or Okta stops, when an attribute is unset', ()
   it.each([
     'user.isContractor',
     '!user.isContractor',
+    // Test 37 B (missing > text) also fits a stop (ADR 0039, §3).
     'user.level > 3',
     'String.startsWith(user.title, "VP")',
     'Arrays.contains(user.roles, "admin")',
-    'user.title matches "VP.*"',
   ])('%s may stop', (text) => {
     expect(mayStop(text)).toBe(true);
   });
@@ -138,6 +139,8 @@ describe('ruleNodeMayStop: false, or Okta stops, when an attribute is unset', ()
     'isMemberOfGroup("00gFAKE0000000000001")',
     'user.getInternalProperty("status") == "ACTIVE"',
     'true',
+    // Refused at save, so it never runs (ADR 0039, tests 17 and 18).
+    'user.title matches "VP.*"',
   ])('%s never stops on an unset attribute', (text) => {
     expect(mayStop(text)).toBe(false);
   });

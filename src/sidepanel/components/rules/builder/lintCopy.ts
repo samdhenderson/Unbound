@@ -93,6 +93,8 @@ const UNCOUNTED_TEXT: Readonly<
   'no-group-list': 'the panel does not hold the org’s complete group list',
   'non-literal-argument': 'an argument is not a fixed string',
   'regex-declined': 'the pattern, or a group name, is outside what the panel’s regex engine runs',
+  'case-unsettled':
+    'a group’s name differs from it only in letter case, accents or spaces, which the panel cannot settle',
 };
 
 /**
@@ -179,7 +181,7 @@ function caseVariantsText(data: FindingOf<'case-variants'>['data']): string {
     exact === 0
       ? `no user holds “${shownLiteral}” exactly`
       : `${holders(exact)} “${shownLiteral}” exactly`;
-  return `${scopeText(scope)}, ${exactText}, and these values of user.${attribute} differ only in case: ${named.join(', ')}. Okta does not document whether == ignores case; the preview reads it as exact.`;
+  return `${scopeText(scope)}, ${exactText}, and these values of user.${attribute} differ only in case: ${named.join(', ')}. In a group rule, == matches case exactly, so they do not match.`;
 }
 
 /** The zero-matches sentence. */
@@ -198,12 +200,12 @@ function zeroMatchesText(data: FindingOf<'zero-matches'>['data']): string {
 /** The top-level-field sentence: Okta's documented spelling, where it has one. */
 function topLevelFieldText(attribute: string): string {
   if (attribute === 'status') {
-    return 'A group rule cannot read user.status directly. Okta documents user.getInternalProperty("status") instead.';
+    return 'Okta refuses user.status when the rule is saved. Write user.getInternalProperty("status").';
   }
   if (attribute === 'id') {
-    return 'Okta documents user.getInternalProperty("id") for a user’s ID in a group rule. The preview does not evaluate user.id.';
+    return 'Okta refuses user.id when the rule is saved. Okta documents user.getInternalProperty("id") for a user’s ID.';
   }
-  return `user.${attribute} is an account field, not a profile attribute, and Okta documents no way for a group rule to read it. The preview does not evaluate it.`;
+  return `user.${attribute} is an account field, not a profile attribute. Okta refused user.status and user.id written this way when the rule was saved.`;
 }
 
 /** A group as a sentence names it: its name when known, else its id, said as an id. */
@@ -237,17 +239,15 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
     case 'list-square-brackets':
       return 'Okta writes a list in braces, like {"a", "b"}. Square brackets are not list syntax in Okta’s expression language; there they read one item by position.';
     case 'strict-equality':
-      return 'SpEL has no === or !==, so the preview gives no verdict for this rule.';
+      return 'Okta refuses === when the rule is saved, and SpEL has no !== either. Write == or !=.';
     case 'semicolon':
-      return 'SpEL has no semicolon, so the preview gives no verdict for this rule.';
+      return 'Okta refuses a semicolon when the rule is saved.';
     case 'stray-comma':
       return 'SpEL has no comma outside a call or list, so the preview gives no verdict for this rule.';
     case 'chained-comparison':
       return 'Comparisons chained without parentheses (a < b == c). SpEL rejects them, so the preview gives no verdict for this rule.';
     case 'mixed-connectives':
       return 'AND and OR are mixed without parentheses. The preview groups AND first, as SpEL does.';
-    case 'matches-mode':
-      return 'Okta does not document whether matches tests the whole value or part of it. Where the two differ, the preview gives no verdict.';
     case 'csv-attribute':
       return `user.${finding.data.attribute} is text, not a list. Okta documents comma-separated text only when written in the call, so the preview gives no verdict where a match depends on it.`;
     case 'not-a-boolean':
@@ -274,6 +274,8 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
     }
     case 'top-level-field':
       return topLevelFieldText(finding.data.attribute);
+    case 'refused-at-save':
+      return unevaluableReasonText(finding.data.reasonCode, finding.data.functionName);
     case 'unevaluable-here':
       return `The preview cannot answer for this clause. ${unevaluableReasonText(finding.data.reasonCode, finding.data.functionName)}`;
     case 'unknown-attribute': {

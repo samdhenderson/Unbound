@@ -6,6 +6,9 @@ Narrowed by [0037](0037-an-operand-okta-may-stop-on-withholds.md): a group rule 
 `user.status` or another top-level field (§2), and §3's `false` and §4's throw are each one
 reading of "false, or the rule stops".
 
+Confirmed and widened by [0039](0039-group-rules-observed-in-a-live-org.md): a live org stopped on
+`!` over a missing value wherever it sat (§4's throw), and matched `missing < 3`.
+
 ## Context
 
 0001 §4 held that a `user.<attribute>` naming a key the profile does not carry is
