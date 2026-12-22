@@ -122,10 +122,9 @@ describe('explainRuleExpression — leaf predicates', () => {
     );
     expect(found.tree).toMatchObject({ node: 'leaf', status: 'pass' });
 
-    // Separator absent: the evaluator resolves nothing, and describing the clause
-    // does not change that.
+    // Separator absent: empty text and null both miss "x", so the clause fails.
     const absent = explainRuleExpression('String.substringAfter(user.login, "#") == "x"', user);
-    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'not-evaluated' });
+    expect(absent.tree).toMatchObject({ node: 'leaf', status: 'fail' });
     expect((absent.tree as LeafClauseNode).predicate).toMatchObject({
       subject: { transforms: [{ fn: 'substringAfter', separator: '#' }] },
     });
@@ -185,6 +184,47 @@ describe('explainRuleExpression — leaf predicates', () => {
       subject: { path: 'user.department', transforms: [] },
       negated: false,
     });
+  });
+
+  it('describes a literal list holding the attribute as "one of"', () => {
+    expect(predicateOf('Arrays.contains({"Sales", "Engineering"}, user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(predicateOf('Arrays.contains("Sales,Engineering", user.department)')).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [] },
+      values: ['Sales', 'Engineering'],
+      negated: false,
+    });
+    expect(
+      predicateOf('!Arrays.contains({"sales", "eng"}, String.toLowerCase(user.department))'),
+    ).toEqual({
+      form: 'one-of',
+      subject: { path: 'user.department', transforms: [{ fn: 'toLowerCase' }] },
+      values: ['sales', 'eng'],
+      negated: true,
+    });
+  });
+
+  it.each([
+    // A live org trimmed each item and kept it text (ADR 0039, tests 21, 22, 33).
+    ['Arrays.contains("Sales, Engineering", user.department)', ['Sales', 'Engineering']],
+    ['Arrays.contains("1,2", user.headcount)', ['1', '2']],
+  ])(
+    'describes comma-separated text as "one of" its trimmed text items: %s',
+    (expression, values) => {
+      expect(predicateOf(expression)).toMatchObject({ form: 'one-of', values });
+    },
+  );
+
+  it.each([
+    ['Arrays.contains({"Sales", user.title}, user.department)', 'a non-literal item'],
+    ['Arrays.contains(["Sales"], user.department)', 'a square-bracket list'],
+  ])('describes no "one of" for %s (%s)', (expression) => {
+    expect(predicateOf(expression)).toBeUndefined();
   });
 
   it('describes a bare attribute clause as a boolean question about it', () => {
@@ -261,11 +301,12 @@ describe('explainRuleExpression — leaf predicates', () => {
   });
 
   it('describes a clause the evaluator could not resolve, because the rule still asks it', () => {
-    const { tree } = explainRuleExpression('user.department > 5', user);
+    // Text `> 5` is false or a stop (ADR 0039, test 36); negated, it is true or a stop.
+    const { tree } = explainRuleExpression('!(user.department > 5)', user);
     const leaf = tree as LeafClauseNode;
 
     expect(leaf.status).toBe('not-evaluated');
-    expect(leaf.predicate).toMatchObject({ form: 'compare', operator: 'gt', operand: 5 });
+    expect(leaf.predicate).toMatchObject({ form: 'compare', operator: 'lte', operand: 5 });
   });
 
   it('describes every leaf under a connective, not just the root', () => {

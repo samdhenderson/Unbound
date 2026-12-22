@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import {
   explainRuleExpression,
   DEFAULT_MAX_CLAUSES,
+  groupNamedBy,
   type ClauseStatus,
   type ClauseTreeNode,
   type ConnectiveNode,
@@ -188,6 +189,34 @@ describe('clauses that need group context', () => {
   });
 });
 
+describe('isMemberOfGroupName references', () => {
+  const groups = [{ id: '00gFAKEgroup0003', name: 'admin-east' }];
+
+  it('is satisfied by a name differing only in ASCII letter case (ADR 0039, test 11)', () => {
+    const { tree } = explainRuleExpression('isMemberOfGroupName("ADMIN-EAST")', user, { groups });
+
+    expect(leafAt(tree, 0).status).toBe('pass');
+    expect(leafAt(tree, 0).groupReferences).toEqual([
+      { match: 'name', value: 'ADMIN-EAST', satisfied: true, matchedGroupName: 'admin-east' },
+    ]);
+  });
+
+  it('finds the group a name reference points at through the same matcher', () => {
+    expect(groupNamedBy({ match: 'name', value: 'ADMIN-EAST' }, groups)).toEqual(groups[0]);
+    expect(groupNamedBy({ match: 'name', value: 'admin east' }, groups)).toBeUndefined();
+    expect(groupNamedBy({ match: 'name', value: 'admin-west' }, groups)).toBeUndefined();
+  });
+
+  it('carries no verdict on a name only whitespace or accents tell apart', () => {
+    const { tree } = explainRuleExpression('isMemberOfGroupName("adminéast")', user, {
+      groups: [{ id: '00gFAKEgroup0004', name: 'admin east' }],
+    });
+
+    expect(leafAt(tree, 0).status).not.toBe('pass');
+    expect(leafAt(tree, 0).status).not.toBe('fail');
+  });
+});
+
 describe('isMemberOfGroupNameRegex references', () => {
   /** The user's complete membership set, as the group-context option requires. */
   const groups = [
@@ -257,11 +286,8 @@ describe('clauses the grammar gate rejects', () => {
     },
     {
       name: 'a function outside the allow-list',
-      // `String.replaceFirst` takes a regular expression in the language Okta's
-      // EL is built on, so the evaluator refuses it rather than approximating it
-      // as a literal replace.
-      expression: 'String.replaceFirst(user.email, "a", "b") == "ada"',
-      expressionText: 'String.replaceFirst(user.email, "a", "b") == "ada"',
+      expression: 'String.reverse(user.email) == "ada"',
+      expressionText: 'String.reverse(user.email) == "ada"',
       reasonCode: 'unknown-fn',
     },
     {
@@ -320,8 +346,8 @@ describe('clauses the grammar gate rejects', () => {
   });
 
   it('reports an operand-type mismatch as not-evaluated', () => {
-    // Grammatical and fully allow-listed; `>` refuses a string against a number.
-    const { tree } = explainRuleExpression('user.department > 5', user);
+    // Grammatical and fully allow-listed; `>` refuses a list against a number.
+    const { tree } = explainRuleExpression('user.roles > 5', user);
 
     expect(leafAt(tree, 0).status).toBe('not-evaluated');
     expect(leafAt(tree, 0).reasonCode).toBe('operand-type');
@@ -631,12 +657,15 @@ describe('an unresolvable clause is never a failure', () => {
     'user[user.department] == "Engineering"',
     'user.department - "x" == "Engineeringx"',
     'user.department + 1 == "Engineering1"',
-    'String.replaceFirst(user.email, "a", "b") == "ada"',
+    'String.reverse(user.email) == "ada"',
+    // A target with a regex metacharacter reads two ways.
+    'String.replaceFirst(user.email, ".", "b") == "bda"',
     'Arrays.flatten(user.roles)',
-    'Arrays.contains(user.department, "Eng")',
+    'Arrays.contains(user.headcount, "Eng")',
     'user.roles == "admin,dev"',
     'String.startsWith(user.headcount, "4")',
-    'user.department > 5',
+    // Text `> 5` is false or a stop (ADR 0039, test 36); negated, true or a stop.
+    '!(user.department > 5)',
     'user.department',
     '"Engineering"',
     'String.toUpperCase(user.department)',
@@ -779,8 +808,8 @@ describe('conditional expressions are a single clause', () => {
       'user.isContractor ? user.department == "Sales" : false',
       user,
     );
-    // `>` is allow-listed but gives up unless both operands are numbers or both strings.
-    const withheld = explainRuleExpression('user.isContractor ? user.department > 5 : false', user);
+    // `>` is allow-listed but gives up on a list.
+    const withheld = explainRuleExpression('user.isContractor ? user.roles > 5 : false', user);
 
     expect(leafOf(pass.tree).status).toBe('pass');
     expect(leafOf(fail.tree).status).toBe('fail');
@@ -851,5 +880,24 @@ describe('userAttributeNamesRead', () => {
     // The whole reason this walks the AST rather than the text: a string literal
     // that happens to spell a read is not one.
     expect(userAttributeNamesRead('user.title == "user.department"')).toEqual(new Set(['title']));
+  });
+});
+
+describe('explainRuleExpression — a clause that is false or a stop', () => {
+  it('fails the clause, marked, in agreement with the no-match verdict', () => {
+    const { tree, summary } = explainRuleExpression(
+      'String.startsWith(user.missing, "a") && user.department == "Engineering"',
+      user,
+    );
+    expect(summary.result).toEqual({ outcome: 'no-match' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'fail', orStops: true });
+    expect(leafAt(tree, 0).reasonCode).toBeUndefined();
+    expect(summary.failedClauses).toBe(1);
+  });
+
+  it('withholds a clause that is true or a stop, as the verdict does', () => {
+    const { tree, summary } = explainRuleExpression('!String.startsWith(user.missing, "a")', user);
+    expect(summary.result).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
+    expect(leafAt(tree, 0)).toMatchObject({ status: 'not-evaluated', reasonCode: 'may-throw' });
   });
 });

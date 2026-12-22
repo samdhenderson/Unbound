@@ -22,6 +22,8 @@
  *   `md` as a list row's primary line, which the row contract sets at
  *   `text-sm font-semibold text-neutral-900`. Entity names are end-user-controllable Okta data,
  *   rendered as escaped React text and truncating rather than overflowing their row.
+ * - A linked chip draws 22px tall but takes the pointer over 24px: a pseudo-element extends its
+ *   hit area a pixel above and below, so the target meets WCAG 2.5.8 without changing its look.
  *
  * @see docs/component-primitives.md
  */
@@ -204,6 +206,7 @@ const EntityLink: React.FC<EntityLinkProps> = ({
       data-testid={testId}
       className={`
         ${sharedClasses} ${sizeClasses[size]}
+        relative before:absolute before:inset-x-0 before:-inset-y-px
         rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5
         ${chipTextClasses[size]} hover:bg-primary-highlight
         transition-colors duration-(--dur-instant)

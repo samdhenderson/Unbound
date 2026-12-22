@@ -84,6 +84,7 @@ export interface RuleConditionFacts {
   readonly userSearchPresentEmptyString: RuleConditionFact<SearchPresentEmptyString>;
   readonly userSearchPresentZeroFalse: RuleConditionFact<boolean>;
   readonly groupSearchCoversEveryType: RuleConditionFact<boolean>;
+  readonly groupSearchFoldsCase: RuleConditionFact<boolean>;
   readonly stringEndsWithAccepted: RuleConditionFact<boolean>;
   readonly anyGroupNameAccepted: RuleConditionFact<boolean>;
   readonly signInDeviceProfileAccepted: RuleConditionFact<boolean>;
@@ -161,13 +162,13 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   getInternalPropertyStatus: {
     question:
-      'Does Okta accept `user.getInternalProperty("status")` in a group rule condition, and which status strings does it return? The rule evaluator does not support getInternalProperty today, so any condition using it reads unevaluable.',
+      'Does Okta accept `user.getInternalProperty("status")` in a group rule condition, and which status strings does it return? Okta’s expression reference documents both: it says to use the call for group rules and lists STAGED, PROVISIONED, ACTIVE, RECOVERY, PASSWORD_EXPIRED, LOCKED_OUT and SUSPENDED (not DEPROVISIONED). The rule evaluator reads the call from the account status on that documentation alone; this fact records the live check. A live org accepted the call and matched ACTIVE users with "ACTIVE" (ADR 0039, test 24); the other status strings were not checked, so the fact stays pending.',
     gates:
-      'The status-scope picker (omitted while pending), evaluator support for the call (S0.7), and the getInternalProperty misuse lint.',
+      'The status-scope picker (omitted while pending) and the getInternalProperty misuse lint. The evaluator does not wait on it.',
     howToVerify: [
       'POST /api/v1/groups/rules (inactive) with expression `user.getInternalProperty("status") == "ACTIVE"` targeting a test group 00gFAKE…. Record 200, or the 400 errorCode and errorCauses.',
       'If accepted, create one such rule per status string against the users from defaultStatusScope, activate each, and record which users each rule adds. A status string no user matches under any rule is not in the value.',
-      'Also POST a rule with `user.status == "ACTIVE"` and record whether Okta accepts it and whether it reads the account status: the evaluator resolves user.status to the top-level status field today.',
+      'A rule with `user.status == "ACTIVE"` is refused at save (ADR 0039, test 23); the evaluator withholds it (`top-level-field`).',
     ],
     state: PENDING,
   },
@@ -219,7 +220,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'Create two users with profile.department "FakeCaseDept" and "fakecasedept".',
       'GET /api/v1/users?search=profile.department eq "FakeCaseDept" and record which of the two come back. Both → case-insensitive; only the first → case-sensitive.',
       'Repeat with sw "FakeCase" and record whether it agrees with eq.',
-      'Also test the evaluator\'s assumption with a rule `user.department == "FakeCaseDept"`: if it adds both users, a rule\'s == ignores case and the evaluator is wrong — file that as an issue.',
+      "A rule's == was seen to match case exactly (ADR 0039, test 8); this fact is about the user search only.",
     ],
     state: PENDING,
   },
@@ -274,6 +275,19 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
     ],
     state: PENDING,
   },
+  groupSearchFoldsCase: {
+    question:
+      'Does GET /api/v1/groups?search=profile.name eq "n" (and sw, co) return groups whose names differ from "n" only in letter case? A live org showed isMemberOfGroupName matches across ASCII letter case (ADR 0039, test 11), so the name-based preview needs every case variant.',
+    gates:
+      'Candidate rosters and the group context for isMemberOfGroupName, isMemberOfGroupNameStartsWith and isMemberOfGroupNameContains. While pending those conditions preview only within a chosen group.',
+    howToVerify: [
+      'In a test org create groups "FAKE Case Group" and "fake case group".',
+      'GET /api/v1/groups?search=profile.name eq "FAKE Case Group" and record which come back. Both → continue; only the first → verified false, and stop.',
+      'Repeat with sw "FAKE Case" and co "Case Gr". Both groups returned by each → verified true; otherwise verified false.',
+      'Delete both groups.',
+    ],
+    state: PENDING,
+  },
   stringEndsWithAccepted: {
     question:
       'Does Okta accept `String.endsWith(user.x, "suffix")` in a group rule condition, and does a rule using it add exactly the users whose value ends with the suffix? Okta’s expression reference lists String.startsWith and String.stringContains but not String.endsWith; the evaluator implements it, which is not evidence Okta does. One fact per function, not one for every undocumented function: each is accepted or refused on its own, and a fact holds one answer.',
@@ -285,7 +299,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'If accepted, POST …/lifecycle/activate and wait until GET /api/v1/groups/00gFAKE…/users lists the rule’s members. A listed and B not listed → verified true; anything else → verified false.',
       'Deactivate and delete the rule and the group.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: false, verifiedOn: '2026-12-19' },
   },
   anyGroupNameAccepted: {
     question:
@@ -298,7 +312,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'If accepted, POST …/lifecycle/activate and wait until GET /api/v1/groups/00gFAKE…/users lists the rule’s members. A and B listed and C not listed → verified true; anything else → verified false.',
       'Deactivate and delete the rule and the three groups.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: false, verifiedOn: '2026-12-19' },
   },
   signInDeviceProfileAccepted: {
     question:
@@ -477,7 +491,7 @@ export function statusScopeLine(facts: RuleConditionFacts = RULE_CONDITION_FACTS
 export function internalPropertyNote(facts: RuleConditionFacts = RULE_CONDITION_FACTS): string {
   const { state } = facts.getInternalPropertyStatus;
   if (state.status === 'pending') {
-    return 'Not checked: this panel does not evaluate user.getInternalProperty().';
+    return 'This panel reads user.getInternalProperty("status") from the account’s status, as Okta’s reference documents. The status strings Okta returns have not been checked in a live org.';
   }
   return state.value.accepted
     ? `user.getInternalProperty("status") returns one of ${state.value.values.join(', ')}.`

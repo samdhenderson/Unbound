@@ -15,8 +15,9 @@
  *   so the caller's body can be the `tabpanel` labelled by the selected tab.
  * - A tab may carry an `icon` and a `count` badge, whose zero can be suppressed for a count
  *   reporting a finding rather than a size (`countDisplay`).
- * - A tab that cannot be shown right now says why (`unavailableReason`) and stays in the tab
- *   order, so the reason is reachable by keyboard. Selecting it does nothing.
+ * - A tab that cannot be shown right now says why (`unavailableReason`): it stays in the tab
+ *   order, its reason is its description and shows in the `Tooltip` on hover, focus and tap.
+ *   Selecting it does nothing. The `underline` ring is inset, so the scrolling list never clips it.
  *
  * @see docs/components.md
  */
@@ -268,7 +269,7 @@ const Tabs: React.FC<TabsProps> = ({
                     ? 'cursor-not-allowed text-neutral-500'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`
-            : `${TAB_BASE} ${RING_FOCUS} gap-1.5 whitespace-nowrap px-3 py-2.5 font-semibold border-b-2 transition-colors duration-(--dur-instant) ${
+            : `${TAB_BASE} ${RING_FOCUS} focus-visible:ring-inset gap-1.5 whitespace-nowrap px-3 py-2.5 font-semibold border-b-2 transition-colors duration-(--dur-instant) ${
                 active
                   ? 'text-primary border-primary'
                   : tab.unavailableReason
@@ -313,10 +314,7 @@ const Tabs: React.FC<TabsProps> = ({
             aria-selected={active}
             tabIndex={index === anchorIndex ? 0 : -1}
             aria-disabled={tab.unavailableReason ? true : undefined}
-            aria-describedby={
-              [reasonId, trigger?.['aria-describedby']].filter(Boolean).join(' ') || undefined
-            }
-            title={tab.unavailableReason}
+            aria-describedby={reasonId ?? trigger?.['aria-describedby']}
             {...(trigger && {
               onPointerEnter: trigger.onPointerEnter,
               onPointerLeave: trigger.onPointerLeave,
@@ -353,6 +351,13 @@ const Tabs: React.FC<TabsProps> = ({
           </button>
         );
 
+        if (tab.unavailableReason) {
+          return (
+            <Tooltip key={tab.key} label={tab.unavailableReason} multiline>
+              {(trigger) => renderButton(trigger)}
+            </Tooltip>
+          );
+        }
         if (variant === 'icons' && tab.tooltip) {
           return (
             <Tooltip key={tab.key} label={tab.tooltip}>

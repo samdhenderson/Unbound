@@ -152,6 +152,15 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Code:** `src/sidepanel/components/users/UserActivityPane.tsx`, `src/sidepanel/components/entityActivity/EntityActivitySection.tsx`
 
+### Where a user comes from
+
+**Status:** Shipped
+**Where:** Users tab, user page header and Profile pane
+
+- Names the profile's outside owner (`From Workday`), the fields it locks and who checks the password.
+
+**Code:** `src/sidepanel/components/users/userIdentity.ts`, `src/sidepanel/components/users/passwordProvider.ts`
+
 ### A person's apps
 
 **Status:** Shipped
@@ -250,8 +259,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page, Groups pane
 
-- Shows what put a person in each group: a rule, a direct add, or an app.
-- Asks Okta about any it can't settle.
+- Shows what put someone in each group (rule, direct, `Imported from <source>`) and imported groups the rule reads. Asks Okta when unsure.
 
 **Code:** `src/sidepanel/components/users/GroupMembershipsList.tsx`, `src/sidepanel/components/users/membershipVerdict.ts`
 
@@ -364,6 +372,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Groups tab
 
 - Search groups by name, filter the list and open a group.
+- An imported group's row reads `From <source>`; a Source filter lists the org's sources.
 
 **Code:** `src/sidepanel/components/groups/GroupSearchBar.tsx`, `src/sidepanel/components/groups/groupFilters.ts`
 
@@ -396,7 +405,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Groups tab, group page, Members pane
 
-- Shows who is in a group and what put each person there; search and filter the roster.
+- Shows who is in a group and why; search and filter the roster. Imported groups are read-only.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupMembersSection.tsx`, `src/sidepanel/components/members/MemberExplorer.tsx`
 
@@ -444,7 +453,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Groups tab, group page, Rules pane
 
-- Shows the rules that fill the group and the rules that read it in a condition.
+- Shows the rules that fill the group and those that read it, marking imported groups `From <source>`.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`
 
@@ -456,6 +465,15 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 - Shows the apps a group assigns, the admin roles it carries, and where it is pushed.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupAccessSection.tsx`, `src/sidepanel/components/groups/detail/GroupPushSection.tsx`
+
+### Where a group comes from
+
+**Status:** Shipped
+**Where:** Groups tab, group page header; About this group
+
+- An imported group's source app and directory fields, such as its distinguished name, and that nested directory groups are not visible from Okta.
+
+**Code:** `src/sidepanel/components/groups/detail/GroupSourceBlock.tsx`
 
 ## Apps
 
@@ -536,7 +554,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Needs refinement
 **Where:** Groups tab, group page, More, Create feeding rule; Rules tab; Home, Build a group rule
 
-- Start a rule with the group already chosen, write the condition in blocks or text, and preview who it would add before it is created.
+- Start a rule with the group already chosen, write the condition in blocks or text, and preview who it adds, or test any user, before it is created.
 - Create it, or create and activate it.
 
 **Gaps**
@@ -561,16 +579,16 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 - Checks one person against a rule, clause by clause. A link can open the rule with the check already run.
 
-**Code:** `src/sidepanel/components/rules/RuleUserCheckSection.tsx`, `src/sidepanel/components/qualification/UserPickerModal.tsx`
+**Code:** `src/sidepanel/components/rules/RuleUserCheckSection.tsx`, `src/sidepanel/components/qualification/UserCheckPicker.tsx`
 
 ### Find a rule
 
 **Status:** Shipped
 **Where:** Rules tab
 
-- Shows rule totals (total, active, inactive, conflicts); search, filter by status, sort and open a rule.
+- Search, filter by status or conflicts, sort and open a rule. Each filter pill carries its count.
 
-**Code:** `src/sidepanel/components/rules/RulesListPanel.tsx`, `src/sidepanel/components/rules/RulesStatsGrid.tsx`
+**Code:** `src/sidepanel/components/rules/RulesListPanel.tsx`, `src/sidepanel/components/rules/RulesFilterPanel.tsx`
 
 ### Find duplicate rules
 
@@ -586,35 +604,35 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Members a rule alone holds
 
 **Status:** Needs refinement
-**Where:** Rules tab, rule page, Preview impact
+**Where:** Rules tab, rule page, Then add to groups
 
-- Shows the members no other active rule assigns to this rule's target groups. It says nothing about what turning the rule off does to them: Okta does not document that.
-- A link can open the rule with the preview started, on a rule with target groups.
+- Counts the members no other active rule assigns to the target groups, per group and in total; each group lists its people. Nothing about what deactivating does to them: Okta does not document it.
+- A link can open the rule with the read started and in view, on a rule with target groups.
 
 **Gaps**
 
-- The rule page's button reads "Preview impact", but it measures who no other rule assigns, not an outcome Okta documents for deactivating.
+- The button reads "Preview impact" but measures sole assignment, not an outcome.
 
-**Code:** `src/sidepanel/components/RuleImpactModal.tsx`, `src/sidepanel/hooks/useRuleImpact.ts`
+**Code:** `src/sidepanel/components/rules/RuleTargetsImpact.tsx`, `src/sidepanel/hooks/useRuleImpact.ts`
 
 ### Read a rule
 
 **Status:** Shipped
 **Where:** Rules tab, rule page
 
-- Shows the rule's condition, the groups it adds to, and the conflicts it has.
+- Shows the rule's condition, the attributes it reads, its groups, its dates and the rules it conflicts with.
 
 **Code:** `src/sidepanel/components/rules/RuleDetailView.tsx`, `src/sidepanel/components/rules/RuleConditionSection.tsx`
 
 ### Turn a rule on or off
 
 **Status:** Shipped
-**Where:** Rules tab, rule page, More
+**Where:** Rules tab, rule page
 
-- Activate or deactivate a rule after a confirm. Deactivating stops the rule assigning users, and only an inactive rule can be edited.
+- Activate or deactivate a rule after a confirm. Deactivating waits for an unread impact; a failed read never blocks it.
 - History records it; it cannot be undone from there.
 
-**Code:** `src/sidepanel/components/rules/RuleLifecycleActions.tsx`, `src/sidepanel/hooks/useRuleLifecycle.ts`
+**Code:** `src/sidepanel/components/rules/RuleLifecycleConfirms.tsx`, `src/sidepanel/hooks/useRuleLifecycle.ts`
 
 ## Policies
 
@@ -670,7 +688,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Export tab
 
 - Download users, groups, rules, apps, policies, devices, network zones or identity providers as CSV.
-- Pick the columns and save them as a preset.
+- Pick the columns, source and password-provider columns included, and save them as a preset.
 
 **Code:** `src/sidepanel/components/export/ExportTab.tsx`, `src/sidepanel/components/export/ColumnPicker.tsx`
 
@@ -982,13 +1000,13 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Rule preview: who would leave
 
 **Status:** Withheld
-**Where:** Rules tab, rule builder, preview tiles
+**Where:** Rules tab, rule builder, preview target rows
 
 - Would state how many current members a changed condition removes.
 
 **Gaps**
 
-- The "Would leave" tile is withheld while `conditionEditRemovesNonMatching` is pending; the tile states why instead of a number.
+- Leavers read `Not predicted` while `conditionEditRemovesNonMatching` is pending; zero once it says Okta keeps members.
 
 **Code:** `src/sidepanel/components/rules/builder/preview/previewCopy.ts`, `src/shared/rules/ruleConditionFacts.ts`
 

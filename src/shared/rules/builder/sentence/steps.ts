@@ -105,6 +105,7 @@ export const STEPS: Readonly<Record<StepId, StepSpec>> = {
     params: [{ type: 'number', label: 'position' }],
   },
   replace: catalogStep('String.replace'),
+  replaceFirst: catalogStep('String.replaceFirst'),
   substring: catalogStep('String.substring'),
   append: catalogStep('String.append'),
   stringSwitch: catalogStep('String.stringSwitch'),

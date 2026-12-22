@@ -89,9 +89,10 @@ export const oktaUserSchema = z.object({
     })
     .optional(),
   /**
-   * Account-level mastering. `provider.type` is `'OKTA'` when Okta owns the
-   * credential, or `'ACTIVE_DIRECTORY'`/`'IMPORT'`/`'FEDERATION'` when an external
-   * directory does, the signal that decides whether `login` is editable.
+   * The credential provider: who validates the password. `provider.type` is one of
+   * `ACTIVE_DIRECTORY | FEDERATION | IMPORT | LDAP | OKTA | SOCIAL`; `IMPORT` is an
+   * imported password hash, not a directory. The panel reads it to decide whether
+   * `login` is editable.
    *
    * Not `.passthrough()`, unlike its siblings here: Okta also returns
    * `credentials.password` and `recovery_question` on this object, and stripping
@@ -282,6 +283,39 @@ export const oktaGroupListItemSchema = z
   })
   .passthrough();
 
+/** One directory profile field: a non-blank string, or absent. */
+const directoryField = z.string().trim().min(1).optional().catch(undefined);
+
+/**
+ * The directory fields on an app group's `profile` (Active Directory and LDAP
+ * imports). Every field is optional and lenient: a malformed one is dropped, not
+ * the group. AD's `groupType` and `groupScope` are title case ("Domain Local").
+ */
+export const groupDirectoryProfileSchema = z.object({
+  dn: directoryField,
+  samAccountName: directoryField,
+  windowsDomainQualifiedName: directoryField,
+  externalId: directoryField,
+  groupType: directoryField,
+  groupScope: directoryField,
+  objectSid: directoryField,
+});
+
+/** A validated {@link groupDirectoryProfileSchema}, with only the fields present. */
+export type GroupDirectoryProfile = z.infer<typeof groupDirectoryProfileSchema>;
+
+/**
+ * Read the directory fields off an untrusted group `profile`.
+ *
+ * @returns The fields that parsed, or `undefined` when none did.
+ */
+export function readGroupDirectoryProfile(profile: unknown): GroupDirectoryProfile | undefined {
+  const parsed = groupDirectoryProfileSchema.safeParse(profile);
+  if (!parsed.success) return undefined;
+  const present = Object.entries(parsed.data).filter(([, value]) => value !== undefined);
+  return present.length > 0 ? (Object.fromEntries(present) as GroupDirectoryProfile) : undefined;
+}
+
 /**
  * An app as it appears in a *list* response (`GET /api/v1/apps`).
  *
@@ -321,8 +355,8 @@ export const oktaAppListItemSchema = z
     features: z.array(z.string()).optional().catch(undefined),
     // The app's Okta Resource Name, e.g.
     // `orn:okta:idp:00oFAKE:custom_identity_source:0oaFAKE`. Corroborating only —
-    // AD, LDAP and HR apps are profile sources without one — so
-    // {@link isProfileSourceApp} gates on `features`. Kept because it says what
+    // every app has one, per Okta's spec — so {@link isProfileSourceApp} gates on
+    // `features`. Kept because it says what
     // *kind* of source an app is.
     orn: z.string().optional().catch(undefined),
   })

@@ -132,11 +132,10 @@ const RULE_FED: readonly RuleFedGroup[] = [
     expression: `user.city == "${city}"`,
   })),
   {
-    // `user.status` resolves from the user root rather than the profile, and a
-    // genuinely absent attribute is `unevaluable` rather than `null`.
+    // A group rule reads status through `user.getInternalProperty`, as Okta documents.
     ordinal: GROUP.vpnUsers,
     predicate: (user) => user.status === 'ACTIVE',
-    expression: 'user.status == "ACTIVE"',
+    expression: 'user.getInternalProperty("status") == "ACTIVE"',
   },
   {
     ordinal: GROUP.contractorsEmea,

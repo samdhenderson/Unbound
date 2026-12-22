@@ -34,7 +34,11 @@ import {
   allProfileAttributes,
   type AttributeDescriptor,
 } from '../components/users/profileAttributes';
-import { profileMastering, type ProfileMastering } from '../components/users/profileEditability';
+import {
+  profileMastering,
+  type ProfileMastering,
+  type ProfileSourceRead,
+} from '../components/users/profileEditability';
 import { profileRuleReads, type ProfileRuleReads } from '../components/users/profileRuleReads';
 import { useOktaApi } from './useOktaApi';
 import { useProfileDisplayConfig } from './useProfileDisplayConfig';
@@ -125,11 +129,13 @@ export interface UseUserDetailPanesReturn {
   /**
    * Which profile sources are attached to this user, for the editability gate.
    *
-   * Empty (`{}`) until the Profile pane's app walk has finished, which reads as
+   * Empty (`{}`) until the user's app walk (read on page open) has finished, which reads as
    * "cannot say" and leaves every externally-mastered attribute locked, the
-   * conservative direction.
+   * conservative direction. Also `{}` while the cached read still belongs to the previous user.
    */
   mastering: ProfileMastering;
+  /** Where the read behind `mastering` stands for this user. */
+  profileSourceRead: ProfileSourceRead;
 }
 
 /**
@@ -203,21 +209,41 @@ export function useUserDetailPanes({
     { ttl: TTL_LONG, enabled: enabled && pane === 'profile' && Boolean(targetTabId) },
   );
 
-  // The same key `useUserApps` uses: whichever pane is opened first pays for the
-  // walk and the other reads it back from the cache.
+  // The same key and fetcher `useUserApps` uses, read whenever the page is open:
+  // the header names the profile source from it. Concurrent reads are de-duplicated
+  // by the cache, so opening Apps or Profile afterwards makes no second request.
   const masteringApps = useEntityQuery<UserAppsResult>(
     cacheKeys.userApps(userId ?? 'none'),
     () => getUserApps(userId as string),
-    { enabled: enabled && pane === 'profile' && Boolean(userId) },
+    { enabled: enabled && Boolean(userId) },
   );
+
+  // The query resyncs to a new key in an effect, so on the render where the user
+  // changes it still holds the previous user's result. Note whose read each result
+  // is, adjusted during render, and use only this user's.
+  const { data: appsData, error: appsError } = masteringApps;
+  const [appsRead, setAppsRead] = useState({ data: appsData, error: appsError, userId });
+  if (appsRead.data !== appsData || appsRead.error !== appsError) {
+    setAppsRead({ data: appsData, error: appsError, userId });
+  }
+  const ownRead = appsRead.userId === userId;
 
   // An incomplete walk is discarded rather than trusted: the gate's only question
   // is whether a mastering app is *absent*, and a truncated list answers "absent"
   // for every app it never reached.
   const mastering = useMemo(
-    () => profileMastering(masteringApps.data?.apps, masteringApps.data?.complete ?? false),
-    [masteringApps.data],
+    () =>
+      ownRead
+        ? profileMastering(appsData?.apps, appsData?.complete ?? false)
+        : profileMastering(undefined, false),
+    [ownRead, appsData],
   );
+  const profileSourceRead: ProfileSourceRead =
+    !ownRead || (appsData === null && appsError === null)
+      ? 'pending'
+      : mastering.profileSources === undefined
+        ? 'not-loaded'
+        : 'loaded';
 
   const attributes = useMemo(
     () => (user ? allProfileAttributes(user, schemaQuery.data) : []),
@@ -265,5 +291,6 @@ export function useUserDetailPanes({
     updateProfileConfig,
     ruleReads,
     mastering,
+    profileSourceRead,
   };
 }

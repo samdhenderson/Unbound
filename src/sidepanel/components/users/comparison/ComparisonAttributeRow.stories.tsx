@@ -196,8 +196,7 @@ export const LockedWhileEditing: Story = {
       editability: {
         editable: false,
         reason: 'externally-mastered',
-        explanation:
-          'An external system masters this attribute (Active Directory), so it is changed there rather than here.',
+        explanation: 'Locked · Active Directory',
       },
       onChange: undefined,
     }),

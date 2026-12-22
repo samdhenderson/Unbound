@@ -1,11 +1,13 @@
 /**
  * @module sidepanel/components/groups/detail/GroupMetadataSection
- * @description The group's own reference facts: description, id, and Okta's timestamps.
+ * @description The group's own reference facts: where an app group comes from, description, id,
+ * and Okta's timestamps.
  *
  * @remarks
  * - Renders only fields Okta actually returns: description, group id (copyable, since every
  *   API call and rule condition keys off it), `created`, `lastUpdated`, and
  *   `lastMembershipUpdated`.
+ * - An app group leads with {@link GroupSourceBlock}; a group Okta owns shows no source block.
  * - A missing timestamp renders as "Not reported by Okta" rather than a placeholder date. The
  *   two update clocks add how long ago, which the page header no longer states.
  * - Body-only: it carries no section chrome, because its one caller
@@ -15,6 +17,8 @@
 import React from 'react';
 import { CopyButton } from '../../shared';
 import { formatDate, getRelativeTime } from '../../../../shared/utils/dateFormat';
+import GroupSourceBlock from './GroupSourceBlock';
+import type { GroupSourceApp } from './groupSourceApp';
 
 /** Props for {@link GroupMetadataSection}. */
 interface GroupMetadataSectionProps {
@@ -31,6 +35,8 @@ interface GroupMetadataSectionProps {
    * on a snapshot synced before this field was parsed; it fills in on the next walk.
    */
   lastMembershipUpdated?: Date;
+  /** Where an app group comes from; `null` or omitted for a group Okta owns. */
+  sourceApp?: GroupSourceApp | null;
 }
 
 /** One label-above-value field. */
@@ -63,8 +69,11 @@ const GroupMetadataSection: React.FC<GroupMetadataSectionProps> = ({
   created,
   lastUpdated,
   lastMembershipUpdated,
+  sourceApp,
 }) => (
   <div className="space-y-3">
+    {sourceApp && <GroupSourceBlock sourceApp={sourceApp} />}
+
     <Field label="Description">
       {description?.trim() ? (
         description

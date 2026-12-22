@@ -36,9 +36,11 @@ import ComparisonAttributesTab from './comparison/ComparisonAttributesTab';
 import ProfileSaveModal from './ProfileSaveModal';
 import AppScopeIndicator from './comparison/AppScopeIndicator';
 import GroupSourceIndicator from './comparison/GroupSourceIndicator';
+import { useGroupSourceNames } from '../../hooks/useGroupSourceNames';
 import { groupParityRows, appParityRows } from './comparison/comparisonAnalytics';
 import type { UserComparisonState } from '../../hooks/useUserComparison';
 import type { OktaUser } from '../../../shared/types';
+import { groupNamedBy } from '../../../shared/rules/explainExpression';
 
 /** Props for {@link UserComparisonView}. */
 export interface UserComparisonViewProps {
@@ -100,6 +102,8 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
     selectUser,
     changeUser,
   } = comparison;
+  // Imported groups' source apps, from the snapshot: one local read, no request.
+  const resolveGroupSource = useGroupSourceNames({ oktaOrigin });
 
   return (
     <>
@@ -193,11 +197,16 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // Granting a prerequisite group needs a real OktaGroup, and the
                     // only ones held in full are the compared user's own. Anything
                     // else is named without an action rather than fetched.
-                    const match = groupBuckets.onlyCompared.find((m) =>
-                      reference.match === 'id'
-                        ? m.group.id === reference.value
-                        : m.group.profile.name === reference.value,
+                    // Names are matched as the evaluator matches them; one it cannot
+                    // settle gets no action.
+                    const named = groupNamedBy(
+                      reference,
+                      groupBuckets.onlyCompared.map((m) => ({
+                        id: m.group.id,
+                        name: m.group.profile.name,
+                      })),
                     );
+                    const match = groupBuckets.onlyCompared.find((m) => m.group.id === named?.id);
                     if (!match) return null;
                     return (
                       <Button
@@ -255,8 +264,8 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // after a successful add the group moves to `shared` and the
                     // cell flips to a check in place.
                     const m = groupBuckets.onlyCompared.find((b) => b.group.id === row.id);
-                    // An app masters its own roster, so a group-API add is
-                    // rejected; the row states "Managed by app" instead.
+                    // The app sets an imported group's roster, so a group-API add
+                    // is rejected; the row states "Imported from <source>" instead.
                     if (!m || m.group.type === 'APP_GROUP') return null;
                     return (
                       <Button
@@ -300,7 +309,14 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // A shared row's membership is ONE user's, so stating a source
                     // would present one user's provenance as describing both.
                     if (row.inContext && row.inCompared) return null;
-                    return <GroupSourceIndicator membership={row.membership} />;
+                    return (
+                      <GroupSourceIndicator
+                        membership={row.membership}
+                        sourceAppName={
+                          row.membership && resolveGroupSource(row.membership.group.id)
+                        }
+                      />
+                    );
                   }}
                 />
               )}

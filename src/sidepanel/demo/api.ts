@@ -15,6 +15,7 @@
  */
 import type { MemberMfaResult, OktaGroup, OktaUser } from '../../shared/types';
 import type { OktaUserProfileSchema } from '../../shared/schemas/okta';
+import type { QualificationSubjectResult } from '../hooks/useOktaApi/qualificationSubject';
 import type { RawOktaGroup } from '../components/groups/groupSummary';
 import { summarizeFactors } from '../../shared/utils/mfaUtils';
 import {
@@ -30,6 +31,7 @@ import {
 import { republishDemoGroups, type DemoControls } from './control';
 import { demoFactorsFor } from './factors';
 import { DEMO_USER_PROFILE_SCHEMA } from './profileSchema';
+import { demoProfileSourceAppId } from './users';
 import { demoGroupMembers, demoUserGroups } from './memberships';
 import { applyProfilePatch, currentUserById, currentUsers, type DemoProfilePatch } from './state';
 import { currentGroups, currentGroupsById, demoApps, demoRules } from './snapshot';
@@ -179,7 +181,17 @@ export async function demoMakeApiRequest(endpoint?: string): Promise<DemoResult>
     });
   }
 
-  if (path.startsWith('/api/v1/apps')) return ok(demoApps);
+  if (path.startsWith('/api/v1/apps')) {
+    // `filter=user.id eq "<id>"` lists that user's apps. The demo keeps serving every
+    // app, minus profile-source apps the user is not sourced from, so only the two
+    // sourced users carry `PROFILE_MASTERING` rows.
+    const filtered = /user\.id(?:\+|%20| )eq(?:\+|%20| )(?:"|%22)([^"&%]+)/.exec(queryString);
+    if (!filtered) return ok(demoApps);
+    const ownSource = demoProfileSourceAppId(decodeURIComponent(filtered[1]));
+    return ok(
+      demoApps.filter((a) => !a.features?.includes('PROFILE_MASTERING') || a.id === ownSource),
+    );
+  }
 
   return ok([]);
 }
@@ -294,6 +306,24 @@ export async function demoGetUserRaw(userId: string): Promise<OktaUser | null> {
   return currentUserById(userId) ?? null;
 }
 
+/**
+ * A qualification subject: the user and every group they hold, as the panel's two-leg read
+ * returns it. A user the demo org has no record of fails the user leg with a typed reason.
+ */
+export async function demoLoadQualificationSubject(
+  userId: string,
+): Promise<QualificationSubjectResult> {
+  const user = currentUserById(userId);
+  if (!user) return { ok: false, reason: 'user-not-found', failure: { code: 'not-found' } };
+  const groups: OktaGroup[] = [];
+  for (const id of demoUserGroups().get(userId) ?? []) {
+    const raw = currentGroupsById().get(id);
+    if (raw)
+      groups.push({ id: raw.id, type: raw.type, profile: { name: raw.profile?.name ?? raw.id } });
+  }
+  return { ok: true, user, groups };
+}
+
 /** A user's last sign-in, or `null` when they have never signed in. */
 export async function demoGetUserLastLogin(userId: string): Promise<Date | null> {
   const last = currentUserById(userId)?.lastLogin;
@@ -310,21 +340,46 @@ export async function demoBatchGetUserDetails(userIds: string[]): Promise<Map<st
   return out;
 }
 
+/** One demo app assignment, a subset of the real `UserAppAssignment`. */
+interface DemoUserApp {
+  id: string;
+  label: string;
+  name?: string;
+  groupId?: string;
+  isProfileSource: boolean;
+}
+
 /**
  * A user's app assignments, derived from their groups' push mappings, so the
  * comparison scene's app diff is a real consequence of the group diff beside it.
  */
 export async function demoGetUserApps(
   userId: string,
-): Promise<{ apps: { id: string; label: string; groupId?: string }[]; complete: boolean }> {
+): Promise<{ apps: DemoUserApp[]; complete: boolean }> {
   const groupIds = demoUserGroups().get(userId) ?? [];
-  const apps = new Map<string, { id: string; label: string; groupId?: string }>();
+  const sourceAppId = demoProfileSourceAppId(userId);
+  const apps = new Map<string, DemoUserApp>();
+
+  const sourceApp = demoApps.find((a) => a.id === sourceAppId);
+  if (sourceApp) {
+    apps.set(sourceApp.id, {
+      id: sourceApp.id,
+      label: sourceApp.label ?? sourceApp.id,
+      name: sourceApp.name,
+      isProfileSource: true,
+    });
+  }
 
   for (const groupId of groupIds) {
     const source = currentGroupsById().get(groupId)?.source;
     if (!source) continue;
     if (!apps.has(source.id)) {
-      apps.set(source.id, { id: source.id, label: source.name ?? source.id, groupId });
+      apps.set(source.id, {
+        id: source.id,
+        label: source.name ?? source.id,
+        groupId,
+        isProfileSource: false,
+      });
     }
   }
 

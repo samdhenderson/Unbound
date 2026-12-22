@@ -36,6 +36,7 @@ import {
   checkRuleNodeSupport,
   evaluateParsedRule,
   evaluateRuleNode,
+  findGroupByName,
   parseRuleExpression,
   type RuleExprValue,
   type RuleGroupContext,
@@ -44,7 +45,6 @@ import {
   type RuleNodeEvaluation,
   type RuleUnevaluableReason,
 } from '../ruleEvaluator';
-import { compileSafeRegex, matchCompiled } from './safeRegex';
 import {
   GROUP_MATCH_BY_FUNCTION,
   asBinaryExpression,
@@ -55,6 +55,7 @@ import {
   asUnaryExpression,
   attributeNameOf,
   attributePathOf,
+  calleeNameOf,
   childExpressions,
   collectConnectiveOperands,
   connectiveKindOf,
@@ -114,7 +115,8 @@ export interface AttributeRead {
   /**
    * The display path, normalised: `user.department` for the dotted form,
    * `user["cost center"]` (always double-quoted) for a string-literal computed
-   * key. Deduplicated on this, so `user['x']` and `user["x"]` are one read.
+   * key, and `user.getInternalProperty("status")` for the account status.
+   * Deduplicated on this, so `user['x']` and `user["x"]` are one read.
    * **Untrusted:** an attribute name is tenant-authored, so render it escaped.
    */
   readonly path: string;
@@ -151,6 +153,13 @@ export interface LeafClauseNode {
   readonly status: ClauseStatus;
   /** Present exactly when `status` is `not-evaluated`: why the evaluator gave up. */
   readonly reasonCode?: RuleUnevaluableReason;
+  /** The function an `unknown-fn` names, when the callee has a name. **Untrusted.** */
+  readonly functionName?: string;
+  /**
+   * Present only on a `fail`: the clause is false, or Okta stops on it, and neither
+   * matches. Read from the evaluator's `orStops`, never from text.
+   */
+  readonly orStops?: true;
   /**
    * Present only for an `isMemberOf*` clause explained **with** a group list: the
    * groups it asks about, and whether the user is in each. Absent without a list,
@@ -375,7 +384,10 @@ interface ExplainContext {
 function evaluateNodeValue(node: jsep.Expression, ctx: ExplainContext): RuleNodeEvaluation {
   const cached = ctx.valueCache.get(node);
   if (cached) return cached;
-  const evaluation = evaluateRuleNode(node, { user: ctx.user });
+  const read = evaluateRuleNode(node, { user: ctx.user });
+  // A false that may instead be a stop is no value to show.
+  const evaluation: RuleNodeEvaluation =
+    read.resolved && read.orStops ? { resolved: false, reasonCode: 'may-throw' } : read;
   ctx.valueCache.set(node, evaluation);
   return evaluation;
 }
@@ -456,46 +468,46 @@ type ReferenceResolution =
   | { readonly kind: 'resolved'; readonly matched?: RuleGroupContextEntry }
   | { readonly kind: 'declined' };
 
-/** Which of the user's groups satisfies one reference, if any. */
+/** The membership function each name-based match stands for, as the evaluator reads it. */
+const NAME_FUNCTION: Readonly<Record<Exclude<ClauseGroupMatch, 'id'>, string>> = {
+  name: 'isMemberOfGroupName',
+  nameStartsWith: 'isMemberOfGroupNameStartsWith',
+  nameContains: 'isMemberOfGroupNameContains',
+  nameRegex: 'isMemberOfGroupNameRegex',
+};
+
+/**
+ * Which of the user's groups satisfies one reference, if any. A name is matched by the
+ * evaluator's own matcher (`findGroupByName`), so letter case, and a name it cannot settle,
+ * read here as they do in the verdict.
+ */
 function findMatchingGroup(
   match: ClauseGroupMatch,
   value: string,
   groups: RuleGroupContext,
 ): ReferenceResolution {
-  if (match === 'nameRegex') return findMatchingGroupByRegex(value, groups);
-  const matched = groups.find((group) => {
-    switch (match) {
-      case 'id':
-        return group.id === value;
-      case 'name':
-        return group.name === value;
-      case 'nameStartsWith':
-        return group.name.startsWith(value);
-      case 'nameContains':
-        return group.name.includes(value);
-    }
-  });
-  return { kind: 'resolved', ...(matched ? { matched } : {}) };
+  if (match === 'id') {
+    const matched = groups.find((group) => group.id === value);
+    return { kind: 'resolved', ...(matched ? { matched } : {}) };
+  }
+  return findGroupByName(NAME_FUNCTION[match], groups, value);
 }
 
 /**
- * The regex form, compiled once and matched against each name in full. A name that
- * matches answers the question whatever the rest of the list did, but an unmatched
- * pass in which some name could not be read is a decline, not a `false`.
+ * The group one reference names among `groups`, read as the evaluator reads it, or
+ * `undefined` when none does or the evaluator cannot settle it (letter case, accents, spaces
+ * or a declined pattern). For a caller that acts on the group, such as an add button.
+ *
+ * @param reference - The reference's match and value. **Untrusted** value.
+ * @param groups - The groups to search, each with its id and name.
  */
-function findMatchingGroupByRegex(pattern: string, groups: RuleGroupContext): ReferenceResolution {
-  const program = compileSafeRegex(pattern);
-  if (program.kind === 'declined') return { kind: 'declined' };
-  let declined = false;
-  for (const group of groups) {
-    const result = matchCompiled(program, group.name);
-    if (result.kind === 'declined') {
-      declined = true;
-      continue;
-    }
-    if (result.matched) return { kind: 'resolved', matched: group };
-  }
-  return declined ? { kind: 'declined' } : { kind: 'resolved' };
+export function groupNamedBy<G extends RuleGroupContextEntry>(
+  reference: Pick<ClauseGroupReference, 'match' | 'value'>,
+  groups: readonly G[],
+): G | undefined {
+  if (reference.match === 'id') return groups.find((group) => group.id === reference.value);
+  const found = findGroupByName(NAME_FUNCTION[reference.match], groups, reference.value);
+  return found.kind === 'resolved' ? found.matched : undefined;
 }
 
 /** What one group-membership clause asks about, and which way round. */
@@ -584,17 +596,32 @@ function computeClauseCore(node: jsep.Expression, ctx: ExplainContext): ClauseCo
 
   const support = checkRuleNodeSupport(node, { hasGroupContext: groups !== undefined });
   if (!support.supported) {
-    return { ...base, status: 'not-evaluated', reasonCode: support.reasonCode };
+    const { reasonCode, functionName } = support;
+    return {
+      ...base,
+      status: 'not-evaluated',
+      reasonCode,
+      ...(functionName ? { functionName } : {}),
+    };
   }
 
   const evaluation = evaluateRuleNode(node, { user: ctx.user, groups });
   if (!evaluation.resolved) {
-    return { ...base, status: 'not-evaluated', reasonCode: evaluation.reasonCode };
+    const { reasonCode, functionName } = evaluation;
+    return {
+      ...base,
+      status: 'not-evaluated',
+      reasonCode,
+      ...(functionName ? { functionName } : {}),
+    };
   }
+  // A missing value standing as the clause reads false or stops: it fails either way.
+  if (evaluation.value === null) return { ...base, status: 'fail', orStops: true };
   if (typeof evaluation.value !== 'boolean') {
     return { ...base, status: 'not-evaluated', reasonCode: 'not-a-boolean' };
   }
 
+  if (evaluation.orStops) return { ...base, status: 'fail', orStops: true };
   return { ...base, status: evaluation.value ? 'pass' : 'fail' };
 }
 
@@ -639,9 +666,24 @@ export function userAttributeNamesRead(expression: string): ReadonlySet<string> 
   return enumerable ? names : undefined;
 }
 
+/** The display path of the account status read. */
+const INTERNAL_STATUS_PATH = 'user.getInternalProperty("status")';
+
+/** Whether a call is `user.getInternalProperty("status")`. */
+function isInternalStatusRead(call: jsep.CallExpression): boolean {
+  const [argument] = call.arguments;
+  return (
+    calleeNameOf(call) === 'user.getInternalProperty' &&
+    call.arguments.length === 1 &&
+    argument !== undefined &&
+    asLiteral(argument)?.value === 'status'
+  );
+}
+
 /**
  * Every `user.*` attribute read under one node, in source order, deduplicated by
- * path. An attribute the profile does not carry records `null`, which is what Okta
+ * path, plus the account status read through `user.getInternalProperty("status")`.
+ * An attribute the profile does not carry records `null`, which is what Okta
  * means by absence. A read that failed to resolve for any other reason
  * is omitted rather than recorded as absent.
  */
@@ -652,18 +694,28 @@ function collectAttributeReads(
   const reads: AttributeRead[] = [];
   const seen = new Set<string>();
 
+  const record = (path: string, current: jsep.Expression): void => {
+    if (seen.has(path)) return;
+    const evaluation = evaluateNodeValue(current, ctx);
+    // An absent attribute resolves to `null` rather than declining; only a
+    // genuinely unreadable read records nothing.
+    if (evaluation.resolved) {
+      seen.add(path);
+      reads.push({ path, value: evaluation.value });
+    }
+  };
   const visit = (current: jsep.Expression): void => {
+    const call = asCallExpression(current);
+    if (call) {
+      // A callee (`user.getInternalProperty`) is not a read; the account status is.
+      if (isInternalStatusRead(call)) record(INTERNAL_STATUS_PATH, current);
+      else for (const argument of call.arguments) visit(argument);
+      return;
+    }
     const path = attributePathOf(current);
     if (path !== undefined) {
       // The object and the key are parts of the path, not reads of their own.
-      if (seen.has(path)) return;
-      const evaluation = evaluateNodeValue(current, ctx);
-      // An absent attribute resolves to `null` rather than declining; only a
-      // genuinely unreadable read records nothing.
-      if (evaluation.resolved) {
-        seen.add(path);
-        reads.push({ path, value: evaluation.value });
-      }
+      record(path, current);
       return;
     }
     for (const child of childExpressions(current)) visit(child);
@@ -837,7 +889,9 @@ function summarise(
  * tree still has a root: a leaf with empty text carrying the reason code. The
  * expression's own text is not echoed into it.
  */
-function unparsedExplanation(reasonCode: RuleUnevaluableReason): RuleExplanation {
+function unparsedExplanation(
+  reasonCode: Extract<RuleUnevaluableReason, 'empty' | 'too-long' | 'parse-error' | 'walk-failed'>,
+): RuleExplanation {
   return {
     tree: {
       node: 'leaf',

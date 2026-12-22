@@ -85,7 +85,7 @@ describe('brace list literals', () => {
   it('declines comparing a list with ==, as for a list attribute', () => {
     expect(evaluate('{"a"} == {"a"}')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'operand-type',
+      reasonCode: 'list-equality',
     });
   });
 
@@ -114,26 +114,31 @@ describe('reading a list item by position', () => {
   });
 
   it.each([
-    ['user.roles[2] == "x"', 'index-out-of-range'],
-    ['{1, 2, 3}[3] == 1', 'index-out-of-range'],
     ['user.roles[-1] == "auditor"', 'index-out-of-range'],
-    ['{}[0] == 1', 'index-out-of-range'],
     ['user.roles[1.5] == "x"', 'index-not-integer'],
-    ['user.nullable[0] == "x"', 'index-on-null'],
-    ['user.costCenter[0] == "x"', 'index-on-null'],
     ['user.department[0] == "E"', 'operand-type'],
     ['user.headcount[0] == 3', 'operand-type'],
   ])('declines %s — Okta does not document it — as %s', (expression, reasonCode) => {
     expect(evaluate(expression)).toEqual({ outcome: 'unevaluable', reasonCode });
   });
 
-  it('keeps an undocumented index from deciding a conjunction it does not settle', () => {
-    expect(evaluate('user.roles[5] == "x" && user.department == "Sales"')).toEqual({
-      outcome: 'no-match',
-    });
-    expect(evaluate('user.roles[5] == "x" || user.department == "Sales"')).toEqual({
+  // Past the end or into null, Okta reads null or stops; neither equals a literal.
+  it.each([
+    ['user.roles[2] == "x"'],
+    ['{1, 2, 3}[3] == 1'],
+    ['{}[0] == 1'],
+    ['user.nullable[0] == "x"'],
+    ['user.costCenter[0] == "x"'],
+    ['user.roles[5] == "x" && user.department == "Sales"'],
+    ['user.roles[5] == "x" || user.department == "Sales"'],
+  ])('misses %s under both readings', (expression) => {
+    expect(evaluate(expression)).toEqual({ outcome: 'no-match' });
+  });
+
+  it('withholds an index past the end when the other reading would match', () => {
+    expect(evaluate('user.roles[5] == "x" || user.department == "Engineering"')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'index-out-of-range',
+      reasonCode: 'may-throw',
     });
   });
 
@@ -170,16 +175,18 @@ describe('Arrays.get', () => {
     ['Arrays.get({0, 1, 2}, 0) == 0', 'match'],
     ['Arrays.get(user.roles, 1) == "auditor"', 'match'],
     ['Arrays.get(user.roles, 0) == "auditor"', 'no-match'],
+    ['Arrays.get(user.roles, 2) == "x"', 'no-match'],
+    ['Arrays.get(user.nullable, 0) == "x"', 'no-match'],
+    // An attribute's text read as CSV, or not converted and the rule stops: both miss.
+    ['Arrays.get(user.department, 0) == "x"', 'no-match'],
   ])('answers %s', (expression, outcome) => {
     expect(evaluate(expression)).toEqual({ outcome });
   });
 
   it.each([
-    ['Arrays.get(user.roles, 2) == "x"', 'index-out-of-range'],
     ['Arrays.get(user.roles, -1) == "x"', 'index-out-of-range'],
     ['Arrays.get(user.roles, 0.5) == "x"', 'index-not-integer'],
-    ['Arrays.get(user.nullable, 0) == "x"', 'index-on-null'],
-    ['Arrays.get(user.department, 0) == "x"', 'operand-type'],
+    ['Arrays.get(user.department, 0) == "Engineering"', 'csv-list'],
     ['Arrays.get(user.roles, "0") == "x"', 'operand-type'],
     ['Arrays.get(user.roles) == "x"', 'fn-arity'],
   ])('declines %s as %s', (expression, reasonCode) => {
@@ -208,11 +215,12 @@ describe('the Elvis operator', () => {
     expect(evaluate('(0 ?: 1) == 0')).toEqual({ outcome: 'match' });
   });
 
-  it('declines when the value is unresolved, whatever the fallback', () => {
+  it('withholds a fallback that matches only when Okta reads null rather than stopping', () => {
     expect(evaluate('(user.roles[9] ?: "x") == "x"')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'index-out-of-range',
+      reasonCode: 'may-throw',
     });
+    expect(evaluate('(user.roles[9] ?: "y") == "x"')).toEqual({ outcome: 'no-match' });
   });
 
   it('does not walk a fallback it does not select', () => {

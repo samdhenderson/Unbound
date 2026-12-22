@@ -223,6 +223,18 @@ describe('summarizeRuleImpact', () => {
     expect(summary.totalHeldSolely).toBe(3);
   });
 
+  it('keeps only an id, a name and a contact for each held member', () => {
+    const summary = summarizeRuleImpact(
+      'r1',
+      'Rule One',
+      [{ groupId: 'g1', groupName: 'G1', members: [member('u1')] }],
+      [rule('r1', ['g1'])],
+    );
+    expect(summary.targetGroups[0].heldSolelyByRule).toEqual([
+      { id: 'u1', name: 'u1 U', contact: 'u1@example.com' },
+    ]);
+  });
+
   it('reports nobody held solely when every member is held by another rule too', () => {
     const rules = [rule('r1', ['g1']), rule('r2', ['g1'])];
     const targets: TargetGroupMembers[] = [

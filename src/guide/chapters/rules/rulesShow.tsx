@@ -8,13 +8,13 @@ import { impactSummary } from './rulesFixtures';
 import { ShowStage } from './rulesFrames';
 
 /** The still's line, said for the number the preview measured. */
-const STILL_CAPTION = `Deactivate measures before it writes: ${impactSummary.totalHeldSolely} ${
+const STILL_CAPTION = `Read what deactivating would cost before you press it: ${impactSummary.totalHeldSolely} ${
   impactSummary.totalHeldSolely === 1 ? 'person is' : 'people are'
 } held only by this rule.`;
 
 /**
  * The beats. Holds are multiples of `--dur-tell`: the list is read in two and
- * each ledger pose in three before the finished preview stays. The preview is
+ * each ledger pose in three before the read impact card stays. The card is
  * the still on purpose: the chapter's point is that a rule verb measures
  * before it writes.
  */

@@ -85,7 +85,7 @@ describe('GroupRulesSection', () => {
   it('states the empty fact without growing a create control of its own', () => {
     render(<GroupRulesSection {...base} assigningRules={[]} referencingRules={[]} />);
 
-    expect(screen.getByText(/Members are added manually or by app push/)).toBeInTheDocument();
+    expect(screen.getByText(/No rule assigns users to this group/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /rule/i })).not.toBeInTheDocument();
   });
@@ -233,6 +233,27 @@ describe('GroupRulesSection', () => {
     const references = listUnder(REFERENCES);
     expect(references.getByText('Engineering — Platform')).toBeInTheDocument();
     expect(references.queryByText(/00gFAKE1/)).not.toBeInTheDocument();
+  });
+
+  it('marks an imported group a condition reads with its source, and an Okta group with none', () => {
+    render(
+      <GroupRulesSection
+        {...base}
+        referencingRules={[
+          rule({
+            id: 'r9',
+            name: 'Contractors gate',
+            conditionExpression: 'isMemberOfAnyGroup("00gFAKE1", "00gFAKE2")',
+            allGroupNamesMap: { '00gFAKE1': 'Engineering-EU', '00gFAKE2': 'Design-Guild' },
+          }),
+        ]}
+        resolveGroupSource={(id) => (id === '00gFAKE1' ? 'Corp AD' : undefined)}
+      />,
+    );
+
+    const references = listUnder(REFERENCES);
+    expect(references.getByText('From Corp AD')).toBeInTheDocument();
+    expect(references.getAllByText(/^From /)).toHaveLength(1);
   });
 
   /* The inline answer must not grow a control the section cannot back. */

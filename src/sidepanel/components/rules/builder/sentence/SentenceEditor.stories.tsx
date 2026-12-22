@@ -175,17 +175,58 @@ export const KeptAsWritten: Story = {
   },
 };
 
-/** A whole clause Visual cannot show is a dashed row: the text, why it is kept, Edit in Text. */
+/** A whole clause Visual cannot show is a dashed row: the text, a short mark carrying why, Edit in Text. */
 export const KeptRowWithReason: Story = {
   args: { initial: 'user.department == "Finance" && user.employeeNumber * 2' },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const row = rowNamed(canvas, /employeeNumber \* 2/);
-    await expect(row).toHaveTextContent(
-      'Kept as written. Uses arithmetic, which Visual can’t show.',
-    );
+    await expect(
+      within(row).getByRole('button', { name: 'Kept as written' }),
+    ).toHaveAccessibleDescription('Uses arithmetic, which Visual can’t show.');
     await userEvent.click(within(row).getByRole('button', { name: 'Edit in Text' }));
     await expect(args.onEditAsText).toHaveBeenCalledWith([32, 55]);
+  },
+};
+
+/**
+ * Under **any**, a row that can stop Okta carries **Order matters**: placed first, it can hide a
+ * later row that matches. Under a root **all** it cannot change the verdict, so no mark.
+ */
+export const OrderMatters: Story = {
+  args: { initial: 'user.isContractor || user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const mark = within(rowNamed(canvas, /isContractor/)).getByRole('button', {
+      name: 'Order matters',
+    });
+    await expect(mark).toHaveAccessibleDescription(
+      'Without a value here, this row is false or Okta stops. If it stops, later rows are not read.',
+    );
+    await expect(
+      within(rowNamed(canvas, /department/)).queryByRole('button', { name: 'Order matters' }),
+    ).toBeNull();
+  },
+};
+
+/** A `!` around one attribute reads as a group of one; its row is still marked. */
+export const OrderMattersNegated: Story = {
+  args: { initial: '!user.isContractor || user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('button', { name: 'Order matters' })).toHaveLength(1);
+    await expect(
+      within(rowNamed(canvas, /isContractor/)).getByRole('button', { name: 'Order matters' }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** Under a root **all**, order cannot change the verdict: no row is marked. */
+export const OrderDoesNotMatter: Story = {
+  args: { initial: 'user.isContractor && user.department == "Sales"' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Order matters' })).toBeNull();
   },
 };
 
@@ -379,23 +420,23 @@ export const Unparseable: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Kept as written\./)).toBeInTheDocument();
+    await expect(
+      canvas.getByRole('button', { name: 'Kept as written' }),
+    ).toHaveAccessibleDescription('This text does not parse, so Visual has nothing to show.');
     await expect(canvas.getByText('Expected an expression at character 20.')).toBeInTheDocument();
     // Depends on ef62d931: the unparseable row offers no ⋯ menu, whose verbs would all refuse.
     await expect(canvas.queryByRole('button', { name: /^More actions for/ })).toBeNull();
   },
 };
 
-/** A root "none of" around one attribute says how an unset attribute reads (depends on ef62d931). */
+/** A root "none of" around one attribute marks how an unset attribute reads, its sentence on the badge (depends on ef62d931). */
 export const NoneOfOneAttribute: Story = {
   args: { initial: '!user.isContractor' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByText(
-        'Okta can’t evaluate this for users where this is not set, so it does not match them.',
-      ),
-    ).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Skips unset' })).toHaveAccessibleDescription(
+      'Okta can’t evaluate this for users where this is not set, so it does not match them.',
+    );
   },
 };
 

@@ -1,7 +1,7 @@
 /**
  * @module sidepanel/hooks/useGroupUserCheck
- * @description The group rung's "Check user" verb: a user picker, a qualification subject scoped
- * to the group, and the verdict of every rule feeding the group against that subject.
+ * @description The group rung's user check: a user picker, the chosen user scoped to the group
+ * and read on a press of Check, and the verdict of every rule feeding the group against them.
  *
  * @remarks
  * - The feeding rules are the rung's own (`useGroupSource`); only the subject is fetched.
@@ -11,13 +11,14 @@
  *   `inventory-unavailable`.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { GroupSummary } from '../../shared/types';
 import { assessGroupForUser } from '../../shared/membership/qualification';
 import type { GroupUserVerdict } from '../../shared/membership/qualificationTypes';
 import type { FeedingRule, SourceStatus } from './useGroupSource';
-import { useQualificationSubject, type QualificationSubjectState } from './useQualificationSubject';
-import { useUserPicker, type UseUserPickerReturn } from './useUserPicker';
+import type { QualificationSubjectState } from './useQualificationSubject';
+import type { UseUserPickerReturn } from './useUserPicker';
+import { useUserCheckSubject, type ChosenUser } from './useUserCheckSubject';
 
 /** Options for {@link useGroupUserCheck}. */
 export interface UseGroupUserCheckOptions {
@@ -40,11 +41,14 @@ export type GroupUserCheck =
 /** Return shape of {@link useGroupUserCheck}. */
 export interface UseGroupUserCheckReturn {
   picker: UseUserPickerReturn;
+  /** The user chosen to check; `null` until one is picked. */
+  chosen: ChosenUser | null;
   subject: QualificationSubjectState;
   check: GroupUserCheck;
   /** Open the picker. `undefined` with no tab: the verb is omitted, never disabled. */
   openPicker: (() => void) | undefined;
-  clear: () => void;
+  /** Read the chosen user (the section's Check). `undefined` with none chosen or no tab. */
+  read: (() => void) | undefined;
   /** Load the failed subject again (the status line's Retry). */
   retry: () => void;
 }
@@ -58,17 +62,16 @@ export function useGroupUserCheck({
   enabled,
 }: UseGroupUserCheckOptions): UseGroupUserCheckReturn {
   const {
-    state: subject,
-    load,
-    clear,
+    picker,
+    chosen,
+    subject,
+    check: read,
     retry,
-  } = useQualificationSubject({
+  } = useUserCheckSubject({
     targetTabId,
     scopeKey: group.id,
+    enabled,
   });
-
-  const onPick = useCallback((user: { id: string }) => load(user.id), [load]);
-  const picker = useUserPicker({ targetTabId, onPick, enabled });
 
   const check = useMemo<GroupUserCheck>(() => {
     if (subject.status !== 'loaded') return { kind: 'none' };
@@ -90,10 +93,11 @@ export function useGroupUserCheck({
 
   return {
     picker,
+    chosen,
     subject,
     check,
     openPicker: targetTabId === null ? undefined : picker.open,
-    clear,
+    read,
     retry,
   };
 }

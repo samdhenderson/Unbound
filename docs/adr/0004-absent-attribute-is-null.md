@@ -2,11 +2,12 @@
 
 Status: Accepted — 2026-09-12
 
-Supersedes [0001](0001-rule-assessment-certainty.md) §4's rule that "absent is not
-null". Everything else in 0001 stands: three-valued evaluation, the refusal to round
-`unevaluable` to `no-match`, and the never-guess principle governing §3. This record
-narrows exactly one claim — 0001's belief about what an absent key in Okta's wire
-format _means_ — and leaves the machinery that claim was protecting intact.
+Narrowed by [0037](0037-an-operand-okta-may-stop-on-withholds.md): a group rule no longer reads
+`user.status` or another top-level field (§2), and §3's `false` and §4's throw are each one
+reading of "false, or the rule stops".
+
+Confirmed and widened by [0039](0039-group-rules-observed-in-a-live-org.md): a live org stopped on
+`!` over a missing value wherever it sat (§4's throw), and matched `missing < 3`.
 
 ## Context
 
@@ -171,6 +172,19 @@ not null semantics and is not decided here.
 **Withholding is still the default.** Nothing here weakens 0001's core: the evaluator
 answers only where Okta's behaviour is pinned, `unevaluable` is never rounded to
 `no-match`, and the reason codes stay structural so no gate reads a sentence.
+
+## Note on what 0037 changed
+
+§2's top-level fields, and the fields we do not carry, now withhold the whole rule wherever they
+are read; the status and id are read through `user.getInternalProperty`. §3's predicates and
+the value-returning functions read a `null` argument as "false, or the rule stops". §4's
+observation stands, but `!` over `null` is now a marked `false` rather than a throw that ends
+the rule: `!user.x || true` and `!(!user.x)` withhold, and `negated-null` is retired. The first
+Consequence's `NOT String.stringContains(...)` example now withholds `may-throw`. §1 stands.
+
+The Consequences' claim that "SpEL throws when ordering null" has no source: SpEL's
+`StandardTypeComparator` orders `null` below any value. Okta documents neither, so an ordering
+with a `null` side still marks the rule.
 
 ## Note on 0001's other stale text
 

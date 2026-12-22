@@ -250,10 +250,8 @@ export function pinnedVerdict(key: PinnedKey, expression: string): NonNullable<P
   const draft: MembershipRule = { ...githubRule, conditionExpression: expression };
   const scope = FACTS.defaultStatusScope.state;
   return {
-    kind: 'verdict',
-    name: `${user.profile.firstName} ${user.profile.lastName}`,
-    user,
-    groupContext,
+    chosen: { userId: user.id, name: `${user.profile.firstName} ${user.profile.lastName}` },
+    subject: { status: 'loaded', userId: user.id, user, groups: [], groupContext },
     verdict: assessRuleForUser(draft, { user, groupContext }),
     statusScope:
       scope.status === 'verified'

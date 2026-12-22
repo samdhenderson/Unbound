@@ -15,8 +15,8 @@
  *   flag gave a rule Okta can no longer evaluate the inactive word, asserting a decision no
  *   admin made.
  * - There is no `link`. Okta's Admin Console has no per-rule route, and a fact the builder
- *   cannot answer is omitted rather than approximated. The generic `/admin/groups#rules`
- *   anchor stays on the detail view, labelled as what it is.
+ *   cannot answer is omitted rather than approximated. The `id` gives the panel top its copy
+ *   control.
  *
  * @see docs/page-shell.md
  */
@@ -29,9 +29,11 @@ import {
   type SummaryMark,
 } from '../shared/identityDescriptor';
 
-/** What a Broken rule's notice says: Okta's own account of `INVALID` and its enum docs. */
-const BROKEN_NOTICE =
-  'Okta marks this rule invalid and can no longer evaluate it. It can only be deleted.';
+/**
+ * What a Broken rule's notice says, the page's one statement of it. It names no delete: the page
+ * offers none, and the strip already omits every verb Okta refuses on an `INVALID` rule.
+ */
+const BROKEN_NOTICE = 'Okta can no longer evaluate this rule.';
 
 /**
  * The status mark for a rule.

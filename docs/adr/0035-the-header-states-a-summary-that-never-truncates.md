@@ -36,7 +36,7 @@ A container query lays it out: under 26rem of header the counts stack under the 
 they share its line behind a rule.
 
 **Timestamps leave the header for the body.** Each rung states its dates where it already
-describes the entity: a group's About section, a user's Profile pane, a rule's In Okta
+describes the entity: a group's About section, a user's Profile pane, a rule's When
 section and a policy's About section. A user's last sign-in stays in the header as the
 lead's trait, because it answers "is this account in use", not "when was it edited".
 
@@ -50,7 +50,7 @@ that template stands.
   strip still docks flush.
 - Labels must explain themselves without a tooltip (`assigning rules` and `rule references`,
   not two `rules` told apart by `title`).
-- A builder decides one notice. A rule builder on a Broken rule shows the draft notice; the
-  Broken mark still leads.
+- A builder decides one notice. A rule builder on a Broken rule keeps the rule's own Broken
+  notice, and a **Draft** trait marks a draft that differs from the saved rule.
 - Every count and status word is plain text in reading order, so a screen reader hears the
   whole summary with no cell labels to skip.

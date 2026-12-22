@@ -192,6 +192,14 @@ const literal = (value: string | number | boolean | null): jsep.Literal => ({
 });
 
 /**
+ * A comparison's operand as the tree holds it: one node, so a binary one counts as
+ * parenthesised (the printer writes the parentheses; SpEL rejects `a < b == c` without them).
+ */
+function grouped(ast: jsep.Expression): jsep.Expression {
+  return ast.type === 'BinaryExpression' ? { ...ast, outer: [0, 0] } : ast;
+}
+
+/**
  * The jsep AST an intent stands for. A group of one is its child; a group of
  * none is `null` (an empty condition). A concatenation of one is its part, which
  * is what removing a part from a two-part concatenation leaves.
@@ -232,8 +240,8 @@ export function astOf(draft: DraftNode): jsep.Expression | null {
       return {
         type: 'BinaryExpression',
         operator: COMPARISON_SYMBOL[draft.operator],
-        left: of(draft.left),
-        right: of(draft.right),
+        left: grouped(of(draft.left)),
+        right: grouped(of(draft.right)),
       };
     case 'call': {
       const [head, name] = draft.callee.split('.');

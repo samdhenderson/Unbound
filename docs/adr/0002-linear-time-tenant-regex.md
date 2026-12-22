@@ -39,7 +39,10 @@ simulation:
 - a supported syntax subset (literals, escapes, `.`, character classes and
   ranges, negated classes, `*` `+` `?`, alternation, grouping, anchors) —
   backreferences, lookaround, bounded repetition `{n,m}`, inline flags, and
-  unknown escapes are **declined, never approximated**;
+  unknown escapes are **declined, never approximated**; (amended 2026-12-18:
+  [0038](0038-a-value-that-reads-several-ways.md) adds counted repetition with
+  bounds up to 100 and a leading `(?i)`, expanded inside the same state cap, and
+  a find scope)
 - full-match (`Java matches()`) semantics, matching Okta's server-side
   behaviour for this function.
 

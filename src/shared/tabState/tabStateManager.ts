@@ -308,7 +308,6 @@ export async function saveRulesTabState(state: Partial<RulesTabState>): Promise<
     showFilter: 'all',
     sortMode: 'default',
     cachedRules: null,
-    cachedStats: null,
     lastFetchTime: null,
     ...currentState,
     ...state,

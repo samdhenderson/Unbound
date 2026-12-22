@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, within } from 'storybook/test';
 import ClauseLedgerClause from './ClauseLedgerClause';
 import { NavigationProvider } from '../../contexts/NavigationContext';
 import type { LeafClauseNode } from '../../../shared/rules/explainExpression';
@@ -78,6 +78,28 @@ export const Fail: Story = {
         operand: 'Staff Engineer',
       },
     },
+  },
+};
+
+/** False, or Okta stops: its own chip, not Fail, with the reason on it. */
+export const FailsEitherWay: Story = {
+  args: {
+    leaf: {
+      node: 'leaf',
+      expressionText: 'String.stringContains(user.title, "Intern")',
+      resolvedValue: null,
+      status: 'fail',
+      orStops: true,
+      reads: [{ path: 'user.title', value: null }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = canvas.getByRole('button', { name: 'False or stops' });
+    await expect(chip).toHaveAccessibleDescription(
+      'False, or Okta stops here; Okta does not document which. No match either way.',
+    );
+    await expect(canvas.queryByText('Fail')).toBeNull();
   },
 };
 

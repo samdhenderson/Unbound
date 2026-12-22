@@ -286,7 +286,7 @@ describe('GroupMembershipsList', () => {
     );
     await openRow('Engineering');
 
-    expect(screen.getByText(/carries no condition expression/)).toBeInTheDocument();
+    expect(screen.getByText(/has no condition to check/)).toBeInTheDocument();
     expect(screen.queryByText('Fail')).not.toBeInTheDocument();
   });
 });
@@ -490,7 +490,7 @@ describe('GroupMembershipsList — the pane header', () => {
     render(<GroupMembershipsList {...base} user={user} memberships={memberships} />);
 
     expect(
-      screen.getByText('1 by rule · 1 direct · 1 app-mastered · 1 unresolved'),
+      screen.getByText('1 by rule · 1 direct · 1 imported · 1 unresolved'),
     ).toBeInTheDocument();
   });
 
@@ -586,13 +586,13 @@ describe('GroupMembershipsList — memberships with no rule to name', () => {
     expect(screen.queryByText(/added directly/i)).not.toBeInTheDocument();
   });
 
-  it('names an app-mastered group as application-managed', () => {
+  it('names an imported group as imported, with no source name before the snapshot loads', () => {
     withSource({
       group: { id: '00gFAKE9', type: 'APP_GROUP', profile: { name: 'Salesforce Users' } },
       rules: [],
     });
 
-    expect(screen.getByText('Managed by app')).toBeInTheDocument();
+    expect(screen.getByText('Imported from an app')).toBeInTheDocument();
   });
 
   it('admits when a rule-managed membership has no rule attributed to it', () => {

@@ -202,13 +202,27 @@ describe('GroupSourceIndicator — the three ways of not having a rule', () => {
     expect(wording(proven)).not.toMatch(/not every rule condition could be evaluated/i);
   });
 
-  it('names an APP_GROUP as application-managed rather than as a nameless rule', () => {
+  it('names an APP_GROUP as imported rather than as a nameless rule', () => {
     expect(
       shown({
         group: { id: '00gFAKEgroup0002', type: 'APP_GROUP', profile: { name: 'Salesforce Users' } },
         rules: [],
       }),
-    ).toHaveTextContent(/^Managed by app$/);
+    ).toHaveTextContent(/^Imported from an app$/);
+  });
+
+  it('names the source app of an imported group when the host holds it', () => {
+    const { container } = render(
+      <GroupSourceIndicator
+        membership={membership({
+          group: { id: '00gFAKEgroup0002', type: 'APP_GROUP', profile: { name: 'Engineering-EU' } },
+          rules: [],
+        })}
+        sourceAppName="Corp AD"
+      />,
+    );
+    expect(container.firstElementChild).toHaveTextContent(/^Imported from Corp AD$/);
+    expect(wording(container.firstElementChild as HTMLElement)).not.toMatch(/mastered/i);
   });
 
   it('says so when a rule-based membership carries no rule to name', () => {

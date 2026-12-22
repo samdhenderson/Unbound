@@ -38,7 +38,7 @@ export interface MembershipSourceLine {
   /**
    * The phrase that introduces the source. For a rule-attributed membership this
    * is a label expecting a value ("Added by Rule:"); for every other case it is
-   * the whole statement ("Added directly", "Managed by app").
+   * the whole statement ("Added directly", "Imported from Corp AD").
    */
   caption: string;
   /**
@@ -113,8 +113,14 @@ function oktaSourceLine(provenance: MembershipProvenance): MembershipSourceLine 
  * Branch order matters twice: `provenance` first, because Okta's own answer
  * outranks anything the classifier concluded; then `UNKNOWN`, so a membership that
  * was never classified cannot fall through into a confident-sounding branch.
+ *
+ * @param sourceAppName - The label of the app an `APP_GROUP` is imported from,
+ * when the caller holds it. Absent or blank, the caption says "an app".
  */
-export function membershipSourceLine(membership: GroupMembership): MembershipSourceLine {
+export function membershipSourceLine(
+  membership: GroupMembership,
+  sourceAppName?: string,
+): MembershipSourceLine {
   const { membershipType, rules, attribution, group, provenance } = membership;
 
   // Okta was asked about this exact membership and answered; nothing the
@@ -149,10 +155,9 @@ export function membershipSourceLine(membership: GroupMembership): MembershipSou
   if (rules.length === 0) {
     if (group.type === 'APP_GROUP') {
       return {
-        caption: 'Managed by app',
+        caption: `Imported from ${sourceAppName?.trim() || 'an app'}`,
         detail: '',
-        description:
-          'This group is mastered by an application, which manages its own members. No group rule explains the membership.',
+        description: 'The app sets who is in this group. No group rule adds members.',
         proven: !deduced,
       };
     }

@@ -18,6 +18,9 @@
  *   `scrollWidth <= clientWidth`, at rest and docked. A strip once shipped a
  *   travel that overshot the panel edge and every page grew a sideways scroll
  *   onto empty space.
+ * - **The document never scrolls** — `scrollHeight <= clientHeight` on the
+ *   document, at rest and docked: the app's scroller is the one scroller. An
+ *   `sr-only` span placed against the page once grew a second scrollbar beside it.
  * - **The docked verbs line up with the page** — the leftmost leading control
  *   and the rightmost trailing one sit on `PageHeader`'s content edges, which
  *   are the column's edges where the list rows sit (`docs/action-bars.md`, The band).
@@ -69,6 +72,7 @@ function measure() {
   );
   const out = {
     doc: [document.scrollingElement.scrollWidth, document.scrollingElement.clientWidth],
+    docHeight: [document.scrollingElement.scrollHeight, document.scrollingElement.clientHeight],
     scroller: root ? [root.scrollWidth, root.clientWidth] : null,
   };
   if (!band) return out;
@@ -171,6 +175,16 @@ const PAGES = [
       await page.waitForTimeout(2500);
     },
   ],
+  [
+    'Rule builder',
+    async (page) => {
+      await page
+        .getByRole('button', { name: /^(Edit|Draft) condition$/ })
+        .first()
+        .click();
+      await page.waitForTimeout(2500);
+    },
+  ],
 ];
 
 const violations = [];
@@ -184,6 +198,11 @@ function judge(where, rest, docked) {
   ]) {
     if (m.doc[0] > m.doc[1])
       violations.push(`${where} ${state}: the page scrolls sideways (${m.doc[0]} > ${m.doc[1]})`);
+    if (m.docHeight[0] > m.docHeight[1]) {
+      violations.push(
+        `${where} ${state}: the document scrolls beside the scroller (${m.docHeight[0]} > ${m.docHeight[1]})`,
+      );
+    }
     if (m.scroller && m.scroller[0] > m.scroller[1]) {
       violations.push(
         `${where} ${state}: the scroller scrolls sideways (${m.scroller[0]} > ${m.scroller[1]})`,
@@ -305,4 +324,4 @@ for (const line of blind) console.error(`could not check — ${line}`);
 for (const line of violations) console.error(`violation — ${line}`);
 if (violations.length) process.exit(1);
 if (blind.length) process.exit(2);
-console.log('the docked strip lines up and nothing scrolls sideways');
+console.log('the docked strip lines up, nothing scrolls sideways and the document never scrolls');

@@ -353,14 +353,14 @@ describe('a rule whose verdict the draft does not move contributes no group effe
   });
 
   it('still emits no group effect for a rule it genuinely cannot settle', () => {
-    // `>` declines on strings, so this is unreadable on both sides, and it reads
+    // Text `> 5` is false or a stop (ADR 0039, test 36), so its negation is unreadable on both sides, and it reads
     // `department`, which the draft sets — so `undetermined` is the honest answer.
     // An unsettled rule must not become an addition either.
     const unreadableRule = ruleOf({
       id: '0prFAKEre',
       name: 'Threshold feeder',
       groupIds: [FINANCE.id],
-      conditionExpression: 'user.department > 5',
+      conditionExpression: '!(user.department > 5)',
       userAttributes: ['department'],
     });
 
@@ -405,7 +405,7 @@ describe('a rule whose verdict the draft does not move contributes no group effe
       id: '0prFAKEreach',
       name: 'Reachable feeder',
       groupIds: [FINANCE.id],
-      conditionExpression: 'user.department > 5 && isMemberOfGroupNameRegex("(?=Fin).*")',
+      conditionExpression: '!(user.department > 5) && isMemberOfGroupNameRegex("(?=Fin).*")',
       userAttributes: ['department'],
     });
 
@@ -580,6 +580,22 @@ describe('second-order cascades are reported, not resolved', () => {
     expect(report.groups.map((g) => [g.groupId, g.kind])).toEqual([[NEW_HIRES.id, 'added']]);
     expect(report.cascades.map((c) => c.groupId)).toEqual([NEW_HIRES.id]);
     expect(cascadeOf(report, NEW_HIRES.id)).toEqual([['0prFAKEcascade', 'toward-match', 'name']]);
+  });
+
+  it('names the rule when its name differs only in ASCII letter case (ADR 0039, test 11)', () => {
+    const report = analyze({
+      rules: [newHireFeeder, cascadeRule('isMemberOfGroupName("NEW HIRES")')],
+    });
+
+    expect(cascadeOf(report, NEW_HIRES.id)).toEqual([['0prFAKEcascade', 'toward-match', 'name']]);
+  });
+
+  it('leaves the direction undetermined when only whitespace tells the names apart', () => {
+    const report = analyze({
+      rules: [newHireFeeder, cascadeRule('isMemberOfGroupName("NewHires")')],
+    });
+
+    expect(cascadeOf(report, NEW_HIRES.id)).toEqual([['0prFAKEcascade', 'undetermined', 'name']]);
   });
 
   it('MIRROR: says nothing when the same rule reads an unrelated group', () => {
@@ -802,14 +818,14 @@ describe('report order is total and deterministic', () => {
       groupIds: [NEW_HIRES.id],
       conditionExpression: 'user.department=="Sales"',
     });
-    // Unreadable AND reachable: the relational operator declines on strings, and
+    // Unreadable AND reachable: the negated text `> 5` is true or a stop, and
     // the condition reads `department`, which this draft sets. That combination is
     // what `undetermined` is for, and it is the only thing that earns the rank.
     const unreadable = ruleOf({
       id: '0prFAKEunread',
       name: 'Threshold feeder',
       groupIds: [NEW_HIRES.id],
-      conditionExpression: 'user.department > 5',
+      conditionExpression: '!(user.department > 5)',
     });
 
     const report = analyze({

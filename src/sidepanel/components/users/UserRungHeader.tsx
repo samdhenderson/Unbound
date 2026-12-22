@@ -48,6 +48,11 @@ export interface UserRungHeaderProps {
    */
   appCount?: number;
   /**
+   * The apps that own this user's profile, by app id. `undefined` while unread or when
+   * the walk did not finish; an empty map says Okta owns it.
+   */
+  profileSources?: ReadonlyMap<string, string>;
+  /**
    * Whether the Users tab is the visible one. Passed through to `sticky`: a hidden
    * panel is `display: none`, so its sentinel never intersects and it would
    * otherwise publish a stale `--header-h`. Also passed as `isActive`, so only the
@@ -74,6 +79,7 @@ const UserRungHeader: React.FC<UserRungHeaderProps> = ({
   membershipCount,
   isLoadingMemberships,
   appCount,
+  profileSources,
   isActive,
 }) => {
   // Re-resolve the pushed entry against the live selection: the entry is a push-time
@@ -102,6 +108,7 @@ const UserRungHeader: React.FC<UserRungHeaderProps> = ({
         // From the full assignment list `useUserApps` walks: a first-page count
         // would undercount any user with more than one page of apps.
         appCount,
+        profileSources,
       })
     : undefined;
 

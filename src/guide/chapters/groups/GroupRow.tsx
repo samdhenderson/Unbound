@@ -4,7 +4,7 @@
  * @see docs/guide.md
  */
 import React, { useMemo } from 'react';
-import { ListRow } from '../../../sidepanel/components/shared';
+import { Badge, ListRow } from '../../../sidepanel/components/shared';
 import GroupListItemSignal from '../../../sidepanel/components/groups/GroupListItemSignal';
 import { summarizeGroupRow } from '../../../sidepanel/components/groups/groupSourceSummary';
 import type { GroupSummary } from '../../../shared/types';
@@ -30,15 +30,13 @@ export const GroupRow: React.FC<GroupRowProps> = ({ group, breakdown }) => {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-(--sp-inline)">
           <h3 className="min-w-0 truncate text-sm font-semibold text-neutral-900">{group.name}</h3>
-          <span
-            className={`shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium ${model.typeBadge.className}`}
-          >
+          <Badge variant={model.typeBadge.variant} className="shrink-0">
             {model.typeBadge.label}
-          </span>
+          </Badge>
           {model.sourceApp && (
-            <span className="shrink-0 truncate rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5 text-xs font-medium text-primary-text">
+            <Badge variant="primary" className="shrink-0">
               {model.sourceApp}
-            </span>
+            </Badge>
           )}
         </div>
         {/* The row's two interior lines, as `docs/component-primitives.md` sets them: the

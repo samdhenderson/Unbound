@@ -78,6 +78,8 @@ interface MemberRowProps {
    * source rather than guessing at one.
    */
   membership?: GroupMembership;
+  /** The app an imported group comes from, for the caption; absent reads "an app". */
+  sourceAppName?: string;
   /** Whether the surface can prove a membership at all (a resolver was supplied). */
   proofEnabled?: boolean;
   /** Where this row's proof request has got to, or `undefined` before anyone asked. */
@@ -102,6 +104,7 @@ const MemberRow: React.FC<MemberRowProps> = ({
   onToggleSelect,
   onRemove,
   membership: classified,
+  sourceAppName,
   proofEnabled = false,
   proofOutcome,
   onProve,
@@ -120,7 +123,7 @@ const MemberRow: React.FC<MemberRowProps> = ({
   const attributes = browseableAttributes(user);
   const lifecycle = lifecycleFacts(user);
   const signIn = lastLoginCaption(user);
-  const line = membership ? membershipSourceLine(membership) : null;
+  const line = membership ? membershipSourceLine(membership, sourceAppName) : null;
   const verdict = membership ? membershipVerdict(membership) : null;
   // An exact-string compare, so any real difference (case, a suffix) shows both.
   const loginDiffersFromEmail = user.profile.login !== user.profile.email;

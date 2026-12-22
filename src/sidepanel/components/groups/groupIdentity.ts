@@ -62,7 +62,8 @@ export const groupTypeMark = (type: GroupType): { text: string; variant: BadgeVa
 /**
  * Build the header identity descriptor for a group.
  *
- * The lead is the type (`Okta group`); the counts are members, then the rules that assign
+ * The lead is the type (`Okta group`), and for an app group whose source app is named, where
+ * it comes from (`App group · from Corp AD`); the counts are members, then the rules that assign
  * members here, then the rules whose condition mentions the group. Its timestamps are the
  * About section's, not the header's.
  *
@@ -83,6 +84,8 @@ export const groupTypeMark = (type: GroupType): { text: string; variant: BadgeVa
  */
 export function groupIdentity(group: GroupSummary): EntityIdentityDescriptor {
   const typeMark = groupTypeMark(group.type);
+  const traits =
+    group.type === 'APP_GROUP' && group.sourceAppName ? [`from ${group.sourceAppName}`] : [];
 
   const counts: SummaryCount[] =
     group.memberCount === null ? [] : [summaryCount(group.memberCount, 'member')];
@@ -98,7 +101,7 @@ export function groupIdentity(group: GroupSummary): EntityIdentityDescriptor {
     name: group.name,
     id: group.id,
     summary: {
-      lead: { mark: { tone: typeMark.variant, text: `${typeMark.text} group` }, traits: [] },
+      lead: { mark: { tone: typeMark.variant, text: `${typeMark.text} group` }, traits },
       counts,
     },
     link: { type: 'group', id: group.id },

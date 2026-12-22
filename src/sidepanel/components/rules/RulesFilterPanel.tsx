@@ -1,157 +1,167 @@
 /**
  * @module sidepanel/components/rules/RulesFilterPanel
- * @description The Rules rung's disclosed filter panel: the `Status` and `Show` axes, which
- * combine, and the list sort order.
+ * @description The Rules rung's filter card: the `Status` pills and the `Conflicts` toggle,
+ * which combine, with a quiet Clear while either is on.
  *
  * @remarks
- * - The other half of the rung's filtering is `RulesSearchRow`, which docks inside the action
- *   strip's `subRow`. Everything here sits behind that row's `FilterToggle`, whose count is what
- *   stays visible once this panel closes.
- * - Axes route through the shared {@link FilterPill} and the sort row through {@link SortPill}, in
- *   the same container recipe the Groups and Apps panels use.
- * - The status words are the row badge's: Active, Inactive, Broken.
+ * - It renders inside the strip's band, under `RulesSearchRow`, so it opens where its
+ *   `FilterToggle` is at any scroll offset. Escape inside it closes it.
+ * - Each pill carries the rows pressing it would show. With no counts the pills carry no
+ *   number, never a `0`.
+ * - One rule for a zero: a pill at a stated zero and not pressed stands down; a pressed pill
+ *   never does; an unknown count is never a zero. Conflicts under Inactive or Broken states
+ *   its reason, because only active rules are checked.
+ * - The sort is not here: it orders the list without narrowing it, so it sits on the count
+ *   row (`RulesListPanel`) and never counts as a filter.
  *
  * @see docs/component-primitives.md
  */
-import React from 'react';
-import { FilterPill, SortPill } from '../shared';
-import { RULE_SORT_LABELS, type RuleSortMode } from '../../../shared/rules/similarity';
-import { RULE_STATUS_OPTIONS, type RuleShowFilter, type RuleStatusFilter } from './ruleListFilters';
+import React, { useId } from 'react';
+import { Button, FilterPill } from '../shared';
+import {
+  RULE_STATUS_OPTIONS,
+  conflictsUncheckedReason,
+  type RuleFilterCounts,
+  type RuleShowFilter,
+  type RuleStatusFilter,
+} from './ruleListFilters';
 
-/** Order in which the sort options are offered. */
-const SORT_OPTIONS: RuleSortMode[] = ['default', 'similarity', 'name'];
-
-/** The three axes {@link countActiveRuleFilters} reads. */
+/** The two axes {@link countActiveRuleFilters} reads. */
 export interface RuleFilterAxes {
   /** The `Status` axis. */
   statusFilter: RuleStatusFilter;
-  /** The `Show` axis. */
+  /** The `Conflicts` toggle, persisted as the `Show` axis. */
   showFilter: RuleShowFilter;
-  /** The sort order. */
-  sortMode: RuleSortMode;
 }
 
 /**
  * How many axes the reader has moved off their default: the number on the strip's
- * {@link sidepanel/components/shared/FilterToggle} badge, and the only statement of this panel's
- * state once it is closed.
+ * {@link sidepanel/components/shared/FilterToggle} badge, and the only statement of this card's
+ * state once it is closed. One per axis, never one per pill. The sort is not a filter.
  *
- * @remarks
- * One per axis, never one per pill. A non-default sort counts: `Group similar` is the whole
- * affordance for the fuzzy near-duplicate detector, and a reader who left it on has a list whose
- * order they cannot otherwise explain.
- *
- * @param axes - The panel's three axes.
- * @returns The badge count, 0 to 3.
+ * @param axes - The card's two axes.
+ * @returns The badge count, 0 to 2.
  */
-export const countActiveRuleFilters = ({
-  statusFilter,
-  showFilter,
-  sortMode,
-}: RuleFilterAxes): number =>
-  (statusFilter !== 'all' ? 1 : 0) +
-  (showFilter !== 'all' ? 1 : 0) +
-  (sortMode !== 'default' ? 1 : 0);
+export const countActiveRuleFilters = ({ statusFilter, showFilter }: RuleFilterAxes): number =>
+  (statusFilter !== 'all' ? 1 : 0) + (showFilter !== 'all' ? 1 : 0);
+
+/** A pill label with its count, or the bare label when the count is not known. */
+const counted = (label: string, count: number | null | undefined) =>
+  count == null ? label : `${label} (${count})`;
 
 /** Props for {@link RulesFilterPanel}. */
 export interface RulesFilterPanelProps {
+  /** DOM id of the card: the toggle's `aria-controls`. */
+  id: string;
   /** The `Status` axis. */
   statusFilter: RuleStatusFilter;
   /** Called with the newly chosen status bucket. */
   onStatusFilterChange: (filter: RuleStatusFilter) => void;
-  /** The `Show` axis. */
+  /** The `Conflicts` toggle. */
   showFilter: RuleShowFilter;
   /** Called with the newly chosen `Show` bucket. */
   onShowFilterChange: (filter: RuleShowFilter) => void;
-  /** Conflict count shown on (and gating) the Conflicts pill. */
-  conflictsCount: number;
-  /** Whether to offer the "Current group" pill (a group is detected). */
-  showCurrentGroup: boolean;
-  /** Active list sort mode. */
-  sortMode: RuleSortMode;
-  /** Change the list sort mode. */
-  onSortChange: (mode: RuleSortMode) => void;
+  /** The count on each pill, or `null` when none can be stated yet. */
+  counts: RuleFilterCounts | null;
+  /** Reset both axes. */
+  onClear: () => void;
+  /** Close the card (Escape). */
+  onClose: () => void;
 }
 
-/** Renders the Rules rung's two filter axes and its sort pills. */
+/** Renders the Rules rung's filter card. */
 const RulesFilterPanel: React.FC<RulesFilterPanelProps> = ({
+  id,
   statusFilter,
   onStatusFilterChange,
   showFilter,
   onShowFilterChange,
-  conflictsCount,
-  showCurrentGroup,
-  sortMode,
-  onSortChange,
-}) => (
-  <div className="animate-rise-in space-y-(--sp-field) rounded-md border border-neutral-200 bg-white p-(--sp-card)">
-    <div className="flex flex-wrap items-center gap-(--sp-field)">
-      <div
-        className="flex flex-wrap items-center gap-(--sp-inline)"
-        role="group"
-        aria-label="Filter by status"
-      >
-        <span className="text-xs font-medium text-neutral-600">Status</span>
-        {RULE_STATUS_OPTIONS.map((option) => (
-          <FilterPill
-            key={option.value}
-            active={statusFilter === option.value}
-            onClick={() => onStatusFilterChange(option.value)}
-          >
-            {option.label}
-          </FilterPill>
-        ))}
-      </div>
+  counts,
+  onClear,
+  onClose,
+}) => {
+  const statusLabelId = useId();
+  const conflictsLabelId = useId();
+  const conflictsHintId = useId();
+  const conflicts = counts?.conflicts ?? null;
+  const conflictsOn = showFilter === 'conflicts';
+  const conflictsReason = conflictsOn ? undefined : conflictsUncheckedReason(statusFilter);
+  const anyOn = countActiveRuleFilters({ statusFilter, showFilter }) > 0;
 
-      <div className="flex flex-wrap items-center gap-(--sp-inline)" role="group" aria-label="Show">
-        <span className="text-xs font-medium text-neutral-600">Show</span>
-        <FilterPill active={showFilter === 'all'} onClick={() => onShowFilterChange('all')}>
-          All
-        </FilterPill>
-        {/*
-          Disabled rather than omitted, and it keeps its `(0)`. Unlike a
-          selection-scoped verb, "how many rules conflict" is a finding about the
-          loaded set, and zero is the good answer — worth stating rather than
-          making the reader wonder whether the check ran.
-        */}
-        <FilterPill
-          active={showFilter === 'conflicts'}
-          onClick={() => onShowFilterChange('conflicts')}
-          disabled={conflictsCount === 0}
+  return (
+    <div
+      id={id}
+      className="animate-rise-in mt-(--sp-field) flex items-start gap-(--sp-inline) border-t border-neutral-100 pt-(--sp-field)"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="min-w-0 flex-1 space-y-(--sp-field)">
+        <div
+          className="flex items-baseline gap-(--sp-inline)"
+          role="group"
+          aria-labelledby={statusLabelId}
         >
-          Conflicts ({conflictsCount})
-        </FilterPill>
-        {showCurrentGroup && (
-          <FilterPill
-            active={showFilter === 'current-group'}
-            onClick={() => onShowFilterChange('current-group')}
+          <span id={statusLabelId} className="w-12 shrink-0 text-xs font-medium text-neutral-600">
+            Status
+          </span>
+          <div className="flex min-w-0 flex-wrap gap-(--sp-inline)">
+            {RULE_STATUS_OPTIONS.map((option) => {
+              const active = statusFilter === option.value;
+              const count = counts?.status[option.value];
+              return (
+                <FilterPill
+                  key={option.value}
+                  active={active}
+                  onClick={() => onStatusFilterChange(option.value)}
+                  disabled={count === 0 && !active}
+                >
+                  {counted(option.label, count)}
+                </FilterPill>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          className="flex items-baseline gap-(--sp-inline)"
+          role="group"
+          aria-labelledby={conflictsLabelId}
+        >
+          <span
+            id={conflictsLabelId}
+            className="w-12 shrink-0 text-xs font-medium text-neutral-600"
           >
-            Current group
-          </FilterPill>
-        )}
+            Show
+          </span>
+          <div className="flex min-w-0 flex-wrap gap-(--sp-inline)">
+            {/* The count is rules with a conflict, where a row's badge counts the
+                conflicts one rule has; the description says which. */}
+            <span id={conflictsHintId} className="sr-only">
+              Rules with a conflict
+            </span>
+            <FilterPill
+              active={conflictsOn}
+              onClick={() => onShowFilterChange(conflictsOn ? 'all' : 'conflicts')}
+              disabled={!conflictsReason && conflicts === 0 && !conflictsOn}
+              unavailableReason={conflictsReason}
+              describedBy={conflictsHintId}
+            >
+              {counted('Conflicts', conflicts)}
+            </FilterPill>
+          </div>
+        </div>
       </div>
 
-      <div
-        className="flex flex-wrap items-center gap-(--sp-inline)"
-        role="group"
-        aria-label="Sort rules"
-      >
-        <span className="text-xs font-medium text-neutral-600">Sort</span>
-        {SORT_OPTIONS.map((mode) => (
-          <SortPill
-            key={mode}
-            field={mode}
-            label={RULE_SORT_LABELS[mode]}
-            activeField={sortMode}
-            // Only Name has a direction, and it is always A to Z. The other two
-            // are orders with no direction, so no caret claims one.
-            descending={mode === 'name' ? false : undefined}
-            onToggle={onSortChange}
-          />
-        ))}
-      </div>
+      {anyOn && (
+        <Button variant="ghost" size="xs" onClick={onClear}>
+          Clear
+        </Button>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 export default RulesFilterPanel;

@@ -129,6 +129,7 @@ function overlapOf(
       reason: `Both rules use ${commonAttrs.join(', ')} and assign to ${sharedGroups.length} shared group(s)`,
       severity: sharedGroups.length > 2 ? 'high' : sharedGroups.length > 1 ? 'medium' : 'low',
       affectedGroups: sharedGroups,
+      sharedAttributes: commonAttrs,
     };
   }
 
@@ -227,7 +228,6 @@ function conflictIndexOf(conflicts: RuleConflict[]): Map<string, RuleConflict[]>
  * condition text, extracted attributes, and any conflicts involving the rule.
  *
  * @param rule - The raw Okta group rule to format.
- * @param currentGroupId - When provided, flags whether the rule targets this group.
  * @param conflicts - Pre-computed conflicts to attribute back to this rule.
  * @remarks Carries the rule's exclusion lists forward; this shape is the only
  * one the membership classifier sees, so an exclusion dropped here becomes an
@@ -237,7 +237,6 @@ function conflictIndexOf(conflicts: RuleConflict[]): Map<string, RuleConflict[]>
  */
 export function formatRuleForDisplay(
   rule: OktaGroupRule,
-  currentGroupId?: string,
   conflicts?: RuleConflict[],
 ): FormattedRule {
   const groupIds = rule.actions?.assignUserToGroups?.groupIds || [];
@@ -249,9 +248,6 @@ export function formatRuleForDisplay(
     .replace(/user\./g, '')
     .replace(/isMemberOfAnyGroup/g, 'is member of group')
     .replace(/isMemberOfGroup/g, 'is member of group');
-
-  // Check if this rule affects the current group
-  const affectsCurrentGroup = currentGroupId ? groupIds.includes(currentGroupId) : false;
 
   // Find conflicts involving this rule
   // A fresh array per call, as `filter` returned, so no two rows share one.
@@ -269,7 +265,6 @@ export function formatRuleForDisplay(
     excludedGroupIds: excludedGroupIdsOf(rule),
     created: rule.created,
     lastUpdated: rule.lastUpdated,
-    affectsCurrentGroup,
     conflicts: ruleConflicts,
   };
 }

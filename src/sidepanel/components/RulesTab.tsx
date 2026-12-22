@@ -7,9 +7,8 @@
  *   loads) and composes the rule hooks (`useRulesData` for load and cache, `useRuleLifecycle`
  *   for activate and deactivate, `useRulesListState` for search, filter and TabState
  *   persistence, `useRulesTabNav` for the rung stack and deep-link navigation) with the rungs:
- *   `RulesListRung` at the root, and `RulesTabRungs` for the pushed Duplicates and rule rungs
- *   plus the `RuleImpactModal`.
- * - Deactivation is gated behind `RuleImpactModal`.
+ *   `RulesListRung` at the root, and `RulesTabRungs` for the pushed Duplicates and rule rungs.
+ * - Both lifecycle verbs are confirm-gated on the rule rung (`RuleLifecycleConfirms`).
  * - One `PageHeader` serves every rung. The stack holds three kinds of rung
  *   (`RulesViewEntry`): a rule's detail, the **Duplicates** rung that **View duplicates**
  *   pushes, and the condition **builder**.
@@ -44,8 +43,6 @@ import { useRuleLifecycle } from '../hooks/useRuleLifecycle';
 interface RulesTabProps {
   /** Chrome tab id of the connected Okta tab; required to fetch or mutate rules. */
   targetTabId?: number;
-  /** Id of the currently detected group; enables the "Current group" filter. */
-  currentGroupId?: string;
   /** Okta org origin passed to each {@link RuleCard} for its "View in Okta" link. */
   oktaOrigin?: string | null;
   /** Rule id to open the detail rung for when navigated here from another tab. */
@@ -64,8 +61,6 @@ interface RulesTabProps {
   ruleSeed?: RuleBuilderSeed | null;
   /** Called once the seeded builder is open, so the parent can clear the request. */
   onRuleSeedOpened?: () => void;
-  /** Deep-link to a group in the Groups tab (from a rule's target groups). */
-  onNavigateToGroup?: (groupId: string) => void;
   /**
    * Open the Export tab on the whole-org Group Rules descriptor. Absent → the strip
    * omits the verb entirely rather than shipping it disabled.
@@ -90,14 +85,12 @@ interface RulesTabProps {
 
 const RulesTab: React.FC<RulesTabProps> = ({
   targetTabId,
-  currentGroupId,
   oktaOrigin,
   selectedRuleId,
   selectedRuleDestination,
   onRuleSelected,
   ruleSeed,
   onRuleSeedOpened,
-  onNavigateToGroup,
   onExportRules,
   isActive = true,
   scrollRootRef,
@@ -125,7 +118,7 @@ const RulesTab: React.FC<RulesTabProps> = ({
     onResult: handleResult,
   });
   const data = useRulesData({ targetTabId, onError: handleError, oktaOrigin, isActive });
-  const { rules, stats, loadRules } = data;
+  const { rules, loadRules } = data;
   const lifecycle = useRuleLifecycle({
     targetTabId,
     rules,
@@ -139,10 +132,8 @@ const RulesTab: React.FC<RulesTabProps> = ({
 
   const listState = useRulesListState({
     rules,
-    stats,
     lastFetchTime: data.lastFetchTime,
     hydrate: data.hydrate,
-    currentGroupId,
     isActive,
   });
 
@@ -178,7 +169,11 @@ const RulesTab: React.FC<RulesTabProps> = ({
   // rung", rather than four.
   const identity =
     rulesNav.onBuilder && builderEntry
-      ? ruleBuilderIdentity(rulesNav.builderRule, builderEntry.draftKey)
+      ? ruleBuilderIdentity(
+          rulesNav.builderRule,
+          builderEntry.draftKey,
+          drafts.get(builderEntry.draftKey) !== undefined,
+        )
       : openRule
         ? ruleIdentity(openRule)
         : null;
@@ -261,18 +256,14 @@ const RulesTab: React.FC<RulesTabProps> = ({
         hidden={!nav.isRoot}
         transition={nav.transition}
         rules={rules}
-        stats={stats}
         listState={listState}
-        apiCost={data.apiCost}
         isLoading={data.isLoading}
         onLoad={handleLoadFromEmptyState}
         duplicateSetCount={duplicateSets.length}
         onViewDuplicates={rulesNav.openDuplicates}
         onNewRule={handleNewRule}
-        currentGroupId={currentGroupId}
         onExportRules={onExportRules}
         onOpenRule={rulesNav.openRuleRung}
-        onFocusRule={rulesNav.focusRule}
         activeRuleId={rulesNav.activeRuleId}
         error={error}
         onDismissError={() => {
@@ -311,7 +302,6 @@ const RulesTab: React.FC<RulesTabProps> = ({
         onOpenRule={rulesNav.focusRule}
         onWriteSettled={reloadAfterWrite}
         isActive={isActive}
-        onNavigateToGroup={onNavigateToGroup}
         arrival={rulesNav.arrival}
         onArrivalSpent={rulesNav.spendArrival}
       />

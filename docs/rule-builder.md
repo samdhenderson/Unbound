@@ -1,6 +1,6 @@
 # Rule builder
 
-The rule builder is the Rules-tab rung (one screen inside a tab) where an admin writes a group-rule condition, as text or
+The rule builder is the Rules-tab rung where an admin writes a group-rule condition, as text or
 as expression blocks, along with the rule's name and target groups. It lints Okta's quirks as they type, previews who the condition places, and saves through
 deactivate, update, reactivate.
 **Status: shipped, behind sixteen facts that wait on a live-org check**
@@ -14,8 +14,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
 
 ## Entry and drafts
 
-- **Ways in.** The rules strip's **New rule** (`newRuleEntry`), a rule's _When_ card, a group's
-  **Create feeding rule**, and Home's **Build**. The _When_ card reads **Edit condition** only
+- **Ways in.** The rules strip's **New rule** (`newRuleEntry`), a rule page's strip, a group's
+  **Create feeding rule**, and Home's **Build**. The rule's strip reads **Edit condition** only
   where a changed condition could save (`putAcceptsExpressionChange` is verified and the rule is
   not Broken) and **Draft condition** otherwise (`conditionEntryLabel`).
 - **Seeding from another tab.** Create feeding rule and Build send a
@@ -54,11 +54,12 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   deleting. Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z and Ctrl+Y (`useUndoShortcuts`) replace the browser's
   undo in the text area. Discard and a landed save clear the history. The envelope (name,
   targets) is not in it.
-- **Text mode is the `Textarea` alone** (8 rows), with its completions and the lint list. A parse
-  status shows only on failure, as the field's error with a line and character. The sentence is
+- **Text mode is the `Textarea`** (8 rows), completions right under it, then the lint list. A
+  parse status shows only on failure, once, as the field’s error with line and character, held
+  while completions are open: the lint does not list `parse-error` or `too-long` (`LINT_PLACEMENT`),
+  and the `==` fix sits beside the error (`fieldFix`). The sentence is
   keyed by `ParseErrorKind` (`shared/rules/parseErrorKind.ts`, classified once by
-  `parseFailureDetail`) and worded in `ruleBuilderCopy.parseFailureText`, so no gate reads a
-  message string.
+  `parseFailureDetail`) and worded in `ruleBuilderCopy.parseFailureText`; no gate reads it.
 - **Text that does not parse blocks Visual.** `useConditionMode.setMode` refuses `visual` while the text is
   `invalid`, and the tab says why (`TabItem.unavailableReason`). **Restore the last version that parsed** writes the draft's last parsing text back
   as one undo entry. Save stays withheld by `builderSaveGate`.
@@ -71,17 +72,21 @@ The expression catalog, the typed tree and the sentence lens under visual mode a
 `lint(doc, ctx)` (`src/shared/rules/builder/lint/`) returns findings with a code, a severity, a
 span and an optional fix (text patches), worded by `lintCopy`. The context is what the panel
 already holds (`useRuleLintContext`): the schema, the loaded rules, and the snapshot's groups
-(from the background's saved copy of the org) **only when its walk completed** (a walk reads every page
-of the list), because pinning a name-based reference to ids is exact only
+**only when its walk completed**, because pinning a name-based reference to ids is exact only
 over every group. A field the context lacks makes its lints silent, never clean. Envelope
-findings (`name-*`, `targets-*`) show beside the envelope's fields, and the rest under the
-condition (`RuleLintList`).
+findings (`name-*`, `targets-*`) show on their own cards, and the rest under the condition
+(`RuleLintList`). Placement is the code's (`LINT_PLACEMENT`): a **problem** is
+listed and counted in **N issues**, a **note** (advice) waits behind **N notes**, and `empty`,
+`parse-error` and `too-long` are unlisted, said once elsewhere.
 
-Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
+What Okta refuses at save (`===`, `!==`, `;`, `matches`, `refused-at-save`) is a problem, as are
+a stray `,` and a chained comparison, fixed where one reading is certain. Notes: unparenthesised
+`&&` in `||` (`mixed-connectives`) and a text attribute in an `Arrays` slot (`csv-attribute`). Type and surface lints read the typed tree (`lint/tree.ts`); a type left `unknown` never fires. **Data-backed lints read only what the preview holds:** `useBuilderPreview`
 hands its `population` (a finished preview's candidates, tied to the text that read them, or a
 held group scope) into the lint context through `onPopulationChange`, and nothing is read to
 fill it (`lint/population.ts`). `case-variants` is a bare `user.x == "Literal"` whose value is
-held in other cases, with exact counts and their scope, and its fix is the Aa edit.
+held in other cases, with exact counts and their scope (a rule's `==` matches case exactly),
+and its fix is the Aa edit.
 `zero-matches` is stated only from a finished group walk, or from complete candidates for a
 clause reached from the root through `or` alone.
 
@@ -105,24 +110,24 @@ soundness: every user the evaluator would call a match is a candidate. A clause 
 argued sound adds no constraint, or refuses the whole translation with a
 `CandidateWithheldReason` code.
 
-| Condition                                                | Candidates                                                                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `a AND b`                                                | the conjuncts that translate, ANDed; every roster kept as an option                                          |
-| `a OR b`                                                 | every disjunct translated: searches ORed, rosters merged, a search and a roster as a **union**               |
-| `user.x == v`, `user.x` alone (boolean)                  | `profile.x eq v`                                                                                             |
-| `<`, `<=`, `>`, `>=` on a number                         | `profile.x lt/le/gt/ge n`                                                                                    |
-| `String.startsWith(user.x, "s")`                         | `profile.x sw "s"`                                                                                           |
-| `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                         |
-| `user.status == "ACTIVE"`                                | `status eq "ACTIVE"`                                                                                         |
-| `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                       |
-| `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                              |
-| `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                |
-| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified                                     |
-| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` is verified |
+| Condition                                                | Candidates                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `a AND b`                                                | the conjuncts that translate, ANDed; every roster kept as an option                                                                      |
+| `a OR b`                                                 | every disjunct translated: searches ORed, rosters merged, a search and a roster as a **union**                                           |
+| `user.x == v`, `user.x` alone (boolean)                  | `profile.x eq v`                                                                                                                         |
+| `>`, `>=` on a number                                    | `profile.x gt/ge n`                                                                                                                      |
+| `String.startsWith(user.x, "s")`                         | `profile.x sw "s"`                                                                                                                       |
+| `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                                                     |
+| `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                                                     |
+| `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                                                   |
+| `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                                                          |
+| `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                                            |
+| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified                                                                 |
+| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified |
 
-Refused: negation, `String.endsWith`, a `co` literal under three characters, an attribute under
-a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and an attribute that
-shares a top-level field's name. Every user search also names every status, so a bare search's
+Refused: negation, `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it (`null-as-zero`), `String.endsWith`, a `co` literal under three characters, an attribute under
+a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and a top-level field such as
+`user.status`. Every user search also names every status, so a bare search's
 default status set never narrows the population.
 
 - **The smallest complete roster wins.** When the condition's groups are walked anyway for the
@@ -151,8 +156,8 @@ default status set never narrows the population.
   read as unset ([ADR-0004](./adr/0004-absent-attribute-is-null.md)).
 - **Reuse.** One walk per group per builder session. A held scope is re-decided on every settled
   edit at no request cost, marked `stale` while the debounce is pending.
-- **Counts are the group's.** Org totals are withheld
-  (`ORG_TOTALS_WITHHELD_TEXT`). A target's joiners are stated only when its whole roster is held,
+- **Counts are the group's.** The group band names the group and its member count once, and no
+  org total is shown. A target's joiners are stated only when its whole roster is held,
   otherwise `members-not-read`. Leavers withhold as `rule-credit-not-read`, because the walk does
   not read which rule added each member.
 - **Lifetime.** React state only: never `entityCache`, IndexedDB, `chrome.storage` or a log
@@ -166,11 +171,37 @@ run in flight, a finished preview for the current text, a held group scope, then
 `RulePreviewBody` renders it as one `PreviewOutcome`. `defaultStatusScope` is verified, so the rows below **matches** are not
 withheld as `status-scope-unverified`.
 
-- **"Would leave" is withheld** until `conditionEditRemovesNonMatching` is verified, Okta credits
-  the membership to this rule, and no other active rule on the group matches them.
-- **Impact and the pinned user.** The one-hop impact comes from the org snapshot, and its app
-  list covers only Group Push apps, the only apps the snapshot walks assignments for. The pinned test user is the user open in the Okta tab, loaded on a press with
-  its cost stated and read clause by clause (`PinnedUserCheck`).
+- **Layout.** Two cards. **Who this catches** has fixed slots, so the
+  card keeps its shape: the read button on the header, the scope pills (**Org-wide**, **Within
+  a group**), the group band, the answer (one number of would-be members), one row per target
+  group, and **Breakdown**, folded, with the arithmetic on its line. **On the target groups**
+  follows. `previewPresentation` decides the pills and the button for each state.
+- **The read button** is **Preview** before a read, **Re-read** after, **Retry** after a failure, each with its cost as its second
+  line and the full sentence as its description; **Cancel** while reading. A state that cannot
+  read keeps the button, stood down with `unavailableReason`, its reason on hover and focus.
+  The button holds one width and height in every state. A scope pill that cannot be chosen
+  stands down the same way. Over a held group, **Org-wide** offers **Preview** for the org when
+  a search bounds the text.
+- **One signal per fact.** A failure shows in the answer's slot as a danger mark with its typed
+  reason, and **Retry** is in the header only. A stopped walk is one badge in the band.
+- **Withheld in place.** A value that cannot be stated is a short word in its slot (`Not
+stated`, `Not predicted`), its reason on the shared `ReasonMark`. A withheld answer drops the unit. A target row
+  reads `+N` joins and `−N` leaves in two fixed columns, and the whole row expands to the
+  people, each with **Why**. A truncated list says "3 of 45". Under the slot, a thin bar and
+  its count ("1 / 3") track a read; the words go to one live region.
+- **Who would leave.** Leavers read zero when `conditionEditRemovesNonMatching` says Okta keeps
+  members, and `Not predicted` otherwise until it is verified as removal on reactivation. Then
+  a member Okta does not credit to this rule, or one another active rule on the group may
+  match, is counted on the row as `Cannot be determined`.
+- **Impact and the test user.** The one-hop impact comes from the org snapshot, and its app
+  row is labelled **Group Push apps**: the only apps the snapshot walks assignments for. The
+  **Other feeding rules** label carries the one-hop limit as its reason, and the snapshot's age
+  shows in the card header. **Read all apps** reads every app assigned each
+  target group, its cost on the button. The test
+  user is any user the admin picks, the one open in the Okta tab by default. Picking reads
+  nothing; **Check** reads them, its cost in the button. The answer is the rule
+  page's own `RuleUserReport` over the draft, without the rule's status and with the user's
+  status scope (`PinnedUserCheck`, `usePinnedUserCheck`).
 
 ## Saving
 
@@ -181,31 +212,37 @@ Nothing else writes a condition.
 
 - **The gate is `builderSaveGate`** (`ruleBuilderSave.ts`). It reads codes only: whether a tab is
   connected, the rule's status, `putAcceptsExpressionChange`, the parse state, whether the draft
-  differs from what Okta holds, and the admin-group preflight's findings (the read made before a write). The fact gates only a
-  changed condition, so a draft that changes only the name or targets saves while it is pending.
+  differs from what Okta holds, and the admin-group preflight's findings. The fact gates only a
+  changed condition: a name or target change saves while it is pending, and an untouched rule is
+  `unchanged`, not **Copy only**.
   A new rule rests on no pending fact and needs a name and at least one target group.
-- **A withheld verb is omitted, never disabled.** The Condition section's description states the
-  first reason that holds (`saveWithheldText`), once. The exception is `not-connected`: with no
-  Okta tab the rung says so in one warning `AlertMessage` at its top (`DISCONNECTED_NOTICE`). **Copy expression** is always on the strip and copies unparseable
-  text exactly as written.
-- **Unparseable text never saves. A condition the evaluator cannot answer may.** Its confirm then
-  says who it adds is not predicted, and why.
-- **Ranking.** Save or Create is the `primary` and Copy is `secondary`. **Undo edit** and **Redo
+- **A withheld verb is omitted, never disabled; its reason sits on the card that causes it**
+  (`SAVE_WITHHELD_HOME`). `not-connected`, `broken` and the unverified or refused PUT are the
+  Condition card's **Copy only** badge, its sentence on the mark; `unparseable` is the field's
+  error; `admin-target` is the finding on **Added to**. A new rule's empty fields are each
+  marked **Required** at once (`builderCardMarks`). **Copy expression** copies unparseable text
+  exactly as written.
+- **Unparseable text never saves. A condition the evaluator cannot answer may**, its confirm
+  saying who it adds is not predicted, and why.
+- **Ranking.** Save or Create is the `primary` and Copy follows it, `secondary`. Withheld for a
+  cause, Copy leads (`copyLeads`); `unchanged` leaves it `secondary`. **Undo edit** and **Redo
   edit** are reversible row verbs, each omitted while it has no entry to step to. **Save &
   activate**, **Create & activate** and **Discard draft** have no symmetric undo, so they sit
-  behind **More**, and **Discard draft** confirms in a `Modal` that it drops the condition, name,
-  targets and edit history. Every write opens the verb's confirm first.
+  behind **More**, and **Discard draft** confirms in a `Modal` that lists each change it drops as a
+  row (name, condition, groups added and removed). Every write opens the verb's confirm first.
 
 - **Group pickers search through `useRuleGroupSearch`.** Once the org snapshot's groups walk has
   finished for the connected org (`OrgEntityIndex.origin` equals `oktaOrigin`, and
   `groups.complete` is set), it matches anywhere in the name, case-insensitively, from one
   character, capped at 20, at zero requests. Until then it uses Okta's `q=` search, which
   matches only the start of a name and needs two characters (`GroupSearch.minQuery`).
-- **The envelope is edited in the rung** (`RuleEnvelopeSection`). **Name** has a live `n/50`
-  counter. **Assign to** holds the targets as removable chips with an `n/100` counter. **Except**
-  counts the rule's excluded users and lists them on **Review**, read-only, warning from 90 of
-  Okta's 100. Staged values live in the draft's `envelope` (`useRuleEnvelope`). Removing a
-  target states its consequence beside the chips and in the confirm (`removalConsequence`).
+- **Four cards, one order for new and existing rules** (`RuleEnvelopeSection`): **Name**,
+  **Condition**, **Added to**, **Except**. Badges sit in each header's trailing slot
+  (`CardMarks`). **Name** counts to 50. **Added to** counts to 100 and shows each target chip's
+  change: added, removed (struck, **Put back**), or not found (a held target the completed
+  groups walk lacks). **Except** lists excluded users on **Review**, **Read-only**, warning from
+  90 of 100. Staged values live in the draft's `envelope`. The confirm states a removal's
+  consequence (`removalConsequence`).
 - **Admin-group preflight.** Only targets the draft **adds** are read, and only at the verb's
   preflight, never per pick: `GET /api/v1/groups/{id}/roles`, one per added group, in one
   `runOperation` (`useAdminTargetCheck`). A group with admin roles refuses the confirm, shows
@@ -232,8 +269,10 @@ Nothing else writes a condition.
 
 The facts live in [`src/shared/rules/ruleConditionFacts.ts`](../src/shared/rules/ruleConditionFacts.ts),
 one entry per fact: the question, the feature it gates (`gates`), the copy for each state, and
-`howToVerify`, the exact steps. **Sixteen of the seventeen facts are pending, and
-`defaultStatusScope` is verified.** Only a live-org check by the maintainer moves a fact to
+`howToVerify`, the exact steps. **Fifteen of the eighteen facts are pending.** Verified:
+`defaultStatusScope`, and `stringEndsWithAccepted` and `anyGroupNameAccepted` (false,
+[ADR-0039](./adr/0039-group-rules-observed-in-a-live-org.md)): the sentence editor reads those
+functions and never offers them. Only a live-org check by the maintainer moves a fact to
 verified: run the steps against a test org with fake placeholders (`00gFAKE…`,
 `user@example.com`), delete the probe rules afterwards, then set the entry's `state` to
 `{ status: 'verified', value, verifiedOn }`. Copy everywhere (the panel and the guide) branches on
@@ -250,10 +289,9 @@ The pending facts, by what each withholds while pending (each entry's `gates` st
   `conditionEditRemovesNonMatching` (also the undo's membership line), `adminGroupTargetRejected`,
   `expressionLengthLimit` and `getInternalPropertyStatus`.
 - **Candidate search:** `userSearchEqCaseSensitivity`, `userSearchEqMatchesArrayElement`,
-  `userSearchPresentEmptyString`, `userSearchPresentZeroFalse` and `groupSearchCoversEveryType`.
+  `userSearchPresentEmptyString`, `userSearchPresentZeroFalse`, `groupSearchCoversEveryType` and
+  `groupSearchFoldsCase`.
   Those conditions preview only within a chosen group.
-- **Sentence editor:** `stringEndsWithAccepted` and `anyGroupNameAccepted`. A condition already
-  written with the function is read and shown, and not offered while the fact is pending.
 - **Custom-expression editor:** `signInDeviceProfileAccepted`, `oieListReceiverAccepted`,
   `signInNullOutcome` and `signInExpressionLengthLimit`.
 

@@ -69,7 +69,7 @@ describe('membershipVerdict — the design table, row by row', () => {
     expect(verdict.variant).toBe('success');
   });
 
-  it('labels an app-mastered group with no rules as App', () => {
+  it('labels an imported group with no rules as App', () => {
     const verdict = membershipVerdict(
       membership({
         group: { id: '00gFAKE00000000000002', type: 'APP_GROUP', profile: { name: 'Salesforce' } },
@@ -194,7 +194,7 @@ describe('membershipSummaryLine', () => {
 
   it('names every bucket that has rows in it', () => {
     expect(membershipSummaryLine(oneOfEach)).toBe(
-      '1 by rule · 1 direct · 1 app-mastered · 1 unresolved',
+      '1 by rule · 1 direct · 1 imported · 1 unresolved',
     );
   });
 

@@ -241,10 +241,10 @@ describe('editRuleConditionVerb — preflight', () => {
 
     expect(preflight.refusal).toBeUndefined();
     expect(preflight.lines).toContain(
-      `${OPS} — People this rule added to ${OPS} are removed from ${OPS} once the rule is active.`,
+      `${OPS} — People this rule added are removed once the rule is active.`,
     );
     expect(preflight.lines).toContain(
-      'Admin roles on Engineering Managers: not checked. Okta refused this session’s read of the group’s roles (403).',
+      'Admin roles on Engineering Managers: not checked. Okta refused the read (403).',
     );
   });
 
@@ -255,7 +255,7 @@ describe('editRuleConditionVerb — preflight', () => {
     expect(preflight.refusal).toBeUndefined();
     expect(preflight.cost).toEqual({ requests: 4, writes: 1 });
     expect(preflight.lines).toEqual([
-      'The rule’s condition is replaced with the one shown.',
+      'The condition is replaced.',
       expect.stringMatching(/^This rule is deactivated while it is saved/),
       'No preview was run, so who this change adds or removes is not predicted.',
       expect.stringMatching(/^Who would leave: not predicted\./),
@@ -290,7 +290,7 @@ describe('editRuleConditionVerb — preflight', () => {
     });
     const preflight = await preflightOf(verb)(contextWith(rawRule('INACTIVE')).context);
     expect(preflight.lines).toEqual([
-      'The rule’s condition is replaced with the one shown.',
+      'The condition is replaced.',
       'The preview checked 40 users.',
       'Engineering - All: 1 person joins.',
       'Engineering - All: 1 person leaves.',
@@ -567,7 +567,7 @@ describe('createRuleVerb', () => {
     expect(preflight.lines).toEqual([
       'Creates the rule Managers.',
       'The rule is turned on after it is created.',
-      'Engineering Managers — Everyone this rule matches will be added to Engineering Managers.',
+      'Engineering Managers — Everyone this rule matches is added.',
       'No preview was run, so who this change adds or removes is not predicted.',
     ]);
     expect(reports[0].map((line) => line.label)).toEqual([

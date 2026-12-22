@@ -15,8 +15,8 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
 
 - **`groupRule`** reads `user` only and must produce a boolean. It refuses `Time.*` and
   `Convert.*` (Okta rejects them there), `Instant` and `DateTime` (the org time zone is
-  unreadable), `String.replaceFirst`, `Arrays.add`, `Arrays.remove`, `Arrays.clear` and
-  `Arrays.flatten` (they return collections), `Groups.*` (group claims only), and the
+  unreadable), `Arrays.remove` and `Arrays.clear` (`returns-collection`: not computed yet),
+  `Groups.*` (group claims only), and the
   Identity-Engine-only (OIE, as against Classic) meanings (`oie-only`: `Version.*`, `Within.*`, `isMemberOfCriteria`,
   `getGroupsCriteria`).
 - **`profileMapping`** is declared and not built. It reads `user`, `appuser`, `app` and `source`,
@@ -25,6 +25,13 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
 - **Evaluability is the evaluator's** (the evaluator is the code that decides whether a condition matches a user). `evaluabilityOf` and `isEvaluable` read
   `SUPPORTED_FUNCTIONS` and `GROUP_MEMBERSHIP_FUNCTIONS` from `shared/ruleEvaluator`, and the
   co-located test pins the catalog's arity (argument counts) against the evaluator's.
+  `user.getInternalProperty` is evaluable: the evaluator reads `"status"` and `"id"` from the
+  account (`EVALUATED_INTERNAL_PROPERTIES`), and the grammar gate refuses any other name
+  (`internal-property-name`), `user.status` and the other top-level fields (`top-level-field`) and the
+  fields we do not carry (`field-not-fetched`), wherever they sit. `evaluabilityOf` calls the
+  functions Okta refuses at save (`REFUSED_FUNCTIONS`) never evaluable. A part Okta may stop on
+  withholds as `may-throw` where a `true` depends on it
+  ([ADR-0037](./adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 - `dialect/groupRule.ts` is a view over the `groupRule` surface for completions, the exclusions
   limit and the lint. Labels and refusals are codes; copy lives in the UI.
 
@@ -37,10 +44,12 @@ which catalog entries it allows or refuses, each refusal with a reason code (`Re
   (its start and end in the text) and a type from the catalog, the schema or the literal (`unknown` when nothing pins it). The
   surface decides the sources, the functions, and whether the root is a boolean group. An island
   is text that does not parse, an unknown identifier or function, a read outside the surface's
-  sources, or another syntax shape, and it carries a reason code.
+  sources, or another syntax shape, and it carries a reason code. The parser reads `matches` as a
+  binary operator, and its clause alone is a `matches-operator` island.
 - **Concatenation.** On a surface that offers it (`SurfaceSpec.operators: ['concat']`, all four
   today), a `+` chain is a `concat` node typed string. A part may be an attribute of unknown type,
-  because the evaluator declines a non-string at run time (`concat-non-string`). A null, number or
+  because the evaluator reads a non-string part at run time: text, a boolean, or a number with
+  its readings (`concat-non-string` where they part). A null, number or
   boolean literal, a list, a part whose known type is not string, or a `+` mixed with other
   arithmetic keeps the whole chain an `arithmetic` island. No source says Okta rejects `+` in a
   group rule, so it is offered there.
@@ -80,10 +89,8 @@ from, and every intent (an edit the reader asks for) compiles to the tree edits 
   reads `L[n]` and `Arrays.get(L, n)` and writes `L[n]`, and the lens keeps the position as
   written (from 0) while the copy counts from 1.
 - **Offering** (`sentence/availability`) reads `SURFACES` allowed/refused and the facts. Reading
-  is never gated: a function Okta's reference does not list (`String.endsWith`,
-  `isMemberOfAnyGroupName`) is read and shown, and offered only once its own fact
-  (`stringEndsWithAccepted`, `anyGroupNameAccepted`: a claim about Okta waiting on a live-org check,
-  listed in [rule-builder.md](./rule-builder.md#facts-pending-live-verification)) is verified true.
+  is never gated: `String.endsWith` and `isMemberOfAnyGroupName` are read and shown, and never
+  offered: their facts (`stringEndsWithAccepted`, `anyGroupNameAccepted`) are verified false.
 - **Intents** return patches with a status (code plus plain summaries) or a coded refusal. A value
   edit that leaves a condition's subject a type its operator does not fit resets the operator to
   the type's first offered one in the same patch: an operator with no right side drops it, **is
@@ -129,8 +136,8 @@ One editor serves every surface; the argument is
   - `user.created.withinDays(n)` and its siblings are the `Within.*` tests.
   - `{a, b}.contains(L)` reads as **is one of** only when `L` is one value.
   - `<`, `>`, `<=`, `>=` with a text side are `string-ordering` islands, because they compare as
-    literal strings. The JavaScript-only syntax jsep reads but SpEL (the Spring Expression Language) lacks (`===`, `!==`, a `[…]`
-    list) is a `not-spel` island, text after the expression (a trailing `;`) is unparseable, and
+    literal strings. The JavaScript-only syntax jsep reads but SpEL (the Spring Expression Language) lacks (`===` and `!==`, on
+    every surface, and a `[…]` list) is a `not-spel` island, text after the expression (a trailing `;`) is unparseable, and
     `?.` is a `safe-navigation` island, so a draft never offers Copy for something Okta rejects.
   - The printer parenthesises every mix of `&&` and `||`, since Okta documents no precedence, and
     the `item` step (`[i]`) is never offered, since the reference does not document indexing.
@@ -179,5 +186,103 @@ A refused intent changes nothing and leaves a notice under the row it was refuse
 - **Depth.** Groups indent `MAX_INDENT_DEPTH` (3) levels. A deeper group folds to one tile and
   opens as a focused view (`useFocusedView`) with a breadcrumb back out.
 - **Keyboard.** Alt+↑/↓ moves the focused row, and Delete or Backspace on the row itself (never in
-  a field) deletes it.
+  a field) deletes it. The keyboard help and the line saying what the last edit did are
+  visually hidden: they exist for assistive tech.
+- **Marks, not sentences.** A kept island is a dashed tile with the mark **Kept as written**,
+  its reason (by `IslandReason`, `KEPT_REASON_TEXT`) on the mark, and **Edit in Text**. A
+  comparison that treats an unset attribute specially carries a badge (`UNSET_MARK`), its
+  sentence on the mark. A `case-variants` finding is a strip of the spellings held, its counted
+  sentence on the mark, and **Ignore case**. A row whose place can change the verdict carries
+  **Order matters** ([Readings](#readings)). There is no footer under the editor.
 - **Words.** `sentenceCopy`, `sentenceLabels` and `expression/expressionCopy` are keyed by code.
+
+## Readings
+
+Where Okta leaves a value open, the evaluator carries every reading and gives a verdict only
+where they agree ([ADR-0038](./adr/0038-a-value-that-reads-several-ways.md)). Where a live org
+settled one, it carries that one ([ADR-0039](./adr/0039-group-rules-observed-in-a-live-org.md)).
+A stop is that user's `no-match`: it ends a connective it is the right side of, and a left side
+that decides skips it. A rule whose every reading ends `false`, `null` or a stop is `no-match`.
+
+- **Missing values.** Observed: a missing truth operand, `!` over it and an index into it
+  stop; `String.len` of it is `0`; `stringContains` on it is `false`.
+  Ordering it reads as lowest, as `0` or `""`, or (left of `>`) a stop, answering where those
+  agree (`user.x < 3` matches) and else withholding (`null-ordering`). With `+` it reads as
+  `null`, the text `"null"` or a stop (`concat-null`). Any other function over `null` reads as
+  `null`, as the function over empty text, or as a stop; a predicate also as `false`.
+  `Arrays.get` past a list or on a missing one is `null` or `""`; an index past it is `null`
+  or a stop.
+- **CSV text.** Okta documents that "You can use comma-separated values (CSV) as an input
+  parameter for all `Arrays*` functions." Text in an `Arrays` list slot is split at its commas,
+  each item trimmed and kept as text, as a live org showed
+  ([`csvList.ts`](../src/shared/rules/csvList.ts)); other `Arrays` functions also read typed
+  items. In `Arrays.contains` an attribute's text is a one-item list; with
+  a comma in it, or a quote or an empty item anywhere, the rule withholds (`csv-list`). The
+  `arg-type-mismatch` lint accepts text in an `Arrays` slot; `csv-attribute` notes an attribute
+  there. Visual keeps `Arrays.contains` over literal CSV text as a function row; plain words
+  read it as **is one of** its items.
+- **Arrays in a group rule.** Okta's Classic page lists Array among the functions conditional
+  expressions don't support, and also says "Group rule conditions only allow `String`, `Arrays`,
+  and `user` expressions", with an `Arrays.contains` sample. The panel follows the group-rule
+  passage. Nothing settles `Arrays.add`, `Arrays.flatten` or CSV text in a group rule
+  specifically.
+- **`isMemberOfGroupNameRegex`** runs on the safe regex engine
+  ([ADR-0002](./adr/0002-linear-time-tenant-regex.md)) as a full match, with and without
+  `(?i)`; a `{n,m}` or leading `(?i)` pattern also runs as a find. Where they part, it withholds.
+- **Refused at save.** Okta refused `matches`, `===`, a `;`, `user.status`, `user.id`,
+  `user.profile.x`, `String.endsWith`, `isMemberOfAnyGroupName`, `getInternalProperty("created")`
+  and text as a connective operand. The panel extends these to `!==`, other top-level fields and
+  names, and a number or list (ADR 0039 §5). Each withholds the whole rule under a code
+  `isRefusedAtSave` reads, and lints as a problem. A stray `,` (`stray-comma`) and chained
+  comparisons (`chained-comparison`) also withhold. SpEL's word operators (`and`, `eq`, `not`,
+  …) answer. Visual parenthesises a comparison it nests.
+- **Case.** `==`, `stringContains` and `Arrays.contains` compare with case;
+  `isMemberOfGroupName` ignores ASCII case, and withholds where accents, spaces or other case
+  differ. The other name functions answer only where case does not change the answer
+  (`group-name-case`). Unlike types: `==` misses, `!=` withholds.
+- **Precedence.** A live org read `AND` tighter than `OR` (test 31), as SpEL does; the
+  `mixed-connectives` note's fix writes those parentheses.
+- **Order.** SpEL reads `&&` and `||` left to right and stops at the first answer, so a part
+  that stops Okta hides what follows. Moving a row can trade a match for a no-match or no
+  answer, never anything else. Visual marks **Order matters** (`sentence/orderMatters`) on a row, or the `!`
+  around it, that stops for a user with none of the attributes it reads (`ruleNodeMayStop`), in
+  a group whose order can reach a match, unless it reads only `login` or `email` or every other
+  row reads only its attributes and cannot match without them. It does not mark rows inside a
+  ternary's value, or stops from a wrong-typed value that is set.
+- **`String.replaceFirst`** answers where the target holds no regex metacharacter and the
+  replacement no `$` or `\` (else `replace-target`); `String.replace` is literal. `substring`
+  past the end clamps; an absent separator gives `substringAfter` empty text, and
+  `substringBefore` not the whole text.
+- **Deprecated aliases.** `toUpperCase`, `toLowerCase`, `substringBefore`, `substringAfter` and
+  `substring`, which Okta lists as deprecated, read as their `String.*` function
+  (`DEPRECATED_FUNCTION_ALIASES`), in the evaluator and in Visual, which keeps the text.
+- **`+`** adds two numbers. Joined to text, a whole number reads as `5` and `5.0` and a boolean
+  as `true` or `false`; `null` is never empty text: `"null"` or a stop with text, `null` or a
+  stop with a number. Text never orders against a number or equals one.
+
+## Conformance corpus
+
+[`src/shared/rules/conformance/conformanceCorpus.ts`](../src/shared/rules/conformance/conformanceCorpus.ts)
+holds one row per expression and fixture: the expression, a named fake user with its complete
+group list (`conformanceFixtures.ts`), the result `tryEvaluateRuleExpressionDetailed` must
+return, and its evidence, the `basis`:
+
+- **documented**: an Okta page states it, and the row quotes the page.
+- **observed**: an ADR records it from a live org.
+- **agreed**: Okta is silent, and every reading considered (a missing value read as false, as
+  null, as empty text, or as a stop) gives the same verdict. The row names the readings.
+- **withheld**: Okta is silent and the readings diverge, so the evaluator gives no verdict. The
+  row names its open question, a key of `OPEN_QUESTIONS`.
+- **gap**: Okta documents an answer, or every reading agrees on one, and the evaluator refuses.
+  The row pins today's refusal and the answer it should give.
+- **suspect**: the evaluator gives a verdict nothing above supports. The row pins it and names
+  the readings that diverge.
+
+`conformanceCorpus.test.ts` asserts every row, and that a withheld or gap row never expects a
+verdict, every documented row quotes Okta, every expression of the 2026-12-17 audit is covered,
+and the totals per basis hold. A new evaluator behaviour lands with its rows. Supporting a gap,
+or withholding a suspect, moves its rows to their new basis in the same change.
+
+The parity table (`src/shared/ruleEvaluator.parity.test.ts`) pins outcomes and the grammar gate
+for one user without saying why. The corpus says why. `src/test/factories/ruleCorpus.ts` feeds
+the builder's property tests and does not read the corpus.

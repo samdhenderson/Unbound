@@ -102,6 +102,7 @@ const AddCondition: React.FC<AddConditionProps> = ({ group }) => {
       <span className="self-start">
         <TextLink
           size="sm"
+          className="relative after:absolute after:inset-x-0 after:-inset-y-1"
           hasPopup="dialog"
           expanded={open}
           controls={panelId}

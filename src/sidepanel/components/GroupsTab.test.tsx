@@ -865,7 +865,7 @@ describe('loadAllGroups', () => {
     expect(screen.getByText('App')).toBeInTheDocument();
 
     // Push mappings applied to g1 and the app label resolved for the APP_GROUP.
-    expect(screen.getByText('Slack')).toBeInTheDocument();
+    expect(screen.getByText('From Slack')).toBeInTheDocument();
 
     // The load's durable output is the snapshot, so these three facts are
     // asserted against the store the panel reads back from: the walk's rows are
@@ -920,7 +920,7 @@ describe('loadAllGroups', () => {
     // And the name the embed carried is used rather than re-fetched.
     expect(walkCalls).not.toContain('/api/v1/apps/fromSource');
     // group.source.name !== group.source.id, so it is used as the app name.
-    expect(screen.getByText('Slack Prod')).toBeInTheDocument();
+    expect(screen.getByText('From Slack Prod')).toBeInTheDocument();
   });
 
   // The snapshot keeps the pages it got — those rows are real — and refuses to

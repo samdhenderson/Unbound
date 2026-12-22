@@ -81,8 +81,10 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('user.nullable == null', user)).toBe('match');
     });
 
-    it('still declines an ordering comparison, which SpEL cannot answer on null', () => {
-      expect(tryEvaluateRuleExpression('user.costCenter > "A"', user)).toBe('unevaluable');
+    // A live org ordered a missing value lowest without stopping (ADR 0039, tests 5 and 37).
+    it('orders null lowest: misses above a value, matches below it', () => {
+      expect(tryEvaluateRuleExpression('user.costCenter > "A"', user)).toBe('no-match');
+      expect(tryEvaluateRuleExpression('user.costCenter < "A"', user)).toBe('match');
     });
 
     it('keeps a blank attribute a value of its own, never folded into "no value"', () => {
@@ -106,15 +108,21 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('String.startsWith(user.costCenter, "CC")', user)).toBe(
         'no-match',
       );
-      expect(tryEvaluateRuleExpression('String.endsWith(user.costCenter, "CC")', user)).toBe(
-        'no-match',
-      );
+      // Okta refuses String.endsWith in a group rule at save (ADR 0039, test 26).
+      expect(
+        tryEvaluateRuleExpressionDetailed('String.endsWith(user.costCenter, "CC")', user),
+      ).toMatchObject({ outcome: 'unevaluable', reasonCode: 'refused-function' });
     });
 
-    it('answers match under negation, which is the honest consequence of answering', () => {
-      expect(tryEvaluateRuleExpression('!String.stringContains(user.costCenter, "CC")', user)).toBe(
-        'match',
-      );
+    it('matches under negation: a live org saw stringContains neither stop nor give null', () => {
+      // ADR 0039, test 4: so the missing subject reads false, and the negation matches.
+      expect(
+        tryEvaluateRuleExpressionDetailed('!String.stringContains(user.costCenter, "CC")', user),
+      ).toEqual({ outcome: 'match' });
+      // startsWith was not observed, so its throw and its false still disagree.
+      expect(
+        tryEvaluateRuleExpressionDetailed('!String.startsWith(user.costCenter, "CC")', user),
+      ).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
     });
 
     it('still declines when the needle itself has no value', () => {
@@ -126,9 +134,8 @@ describe('tryEvaluateRuleExpression', () => {
     });
 
     it('still declines a value-returning function, which would have to invent one', () => {
-      expect(tryEvaluateRuleExpression('String.len(user.costCenter) == 0', user)).toBe(
-        'unevaluable',
-      );
+      // Except String.len, which a live org answered 0 for (ADR 0039, tests 2 and 3).
+      expect(tryEvaluateRuleExpression('String.len(user.costCenter) == 0', user)).toBe('match');
       expect(tryEvaluateRuleExpression('String.toUpperCase(user.costCenter) == ""', user)).toBe(
         'unevaluable',
       );
@@ -195,11 +202,12 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('user.nullable == null', user)).toBe('match');
     });
 
-    it('resolves a top-level user field, not just the profile', () => {
-      // `user.status` is an ordinary thing to write in a rule, and it lives on
-      // the user rather than in `profile`. Reading only `profile` made this
-      // `null == "ACTIVE"` → a confident `no-match` for every user in the org.
-      expect(tryEvaluateRuleExpression('user.status == "ACTIVE"', user)).toBe('match');
+    it('reads the account status through user.getInternalProperty, as Okta documents', () => {
+      // Reading `user.status` off the profile once made this a confident
+      // `no-match` for every user in an org; the account field is the answer.
+      expect(
+        tryEvaluateRuleExpression('user.getInternalProperty("status") == "ACTIVE"', user),
+      ).toBe('match');
     });
   });
 
@@ -217,12 +225,15 @@ describe('tryEvaluateRuleExpression', () => {
       ).toBe('no-match');
     });
 
-    it('returns no-match for an unsatisfied top-level user field', () => {
-      expect(tryEvaluateRuleExpression('user.status == "SUSPENDED"', user)).toBe('no-match');
+    it('returns no-match for an unsatisfied account status', () => {
+      expect(
+        tryEvaluateRuleExpression('user.getInternalProperty("status") == "SUSPENDED"', user),
+      ).toBe('no-match');
     });
 
     it('returns no-match for an unsatisfied String function', () => {
-      expect(tryEvaluateRuleExpression('String.endsWith(user.email, "@other.example")', user)).toBe(
+      // String.endsWith, here before, is refused at save (ADR 0039, test 26).
+      expect(tryEvaluateRuleExpression('String.startsWith(user.email, "other@")', user)).toBe(
         'no-match',
       );
     });
@@ -276,28 +287,27 @@ describe('tryEvaluateRuleExpression', () => {
       expect(tryEvaluateRuleExpression('app.clientId == "x"', user)).toBe('unevaluable');
     });
 
-    it('is unevaluable for a top-level user field this response did not carry', () => {
-      // The one absence that still declines. `lastLogin` is real Okta EL and is on
-      // the allow-list, so a user object without it means *we* did not load it —
-      // a fact about our request, never about the org. An absent **profile**
-      // attribute is the opposite case and resolves: see "an absent profile
-      // attribute is null" below.
-      const neverSignedIn = { ...user, lastLogin: undefined };
-      expect(tryEvaluateRuleExpression('user.lastLogin == "2026-01-01"', neverSignedIn)).toBe(
-        'unevaluable',
-      );
+    it('is unevaluable for an account field this response did not carry', () => {
+      // An absence that still declines. Every user has a status, so a user object
+      // without one means *we* did not load it — a fact about our request, never
+      // about the org. An absent **profile** attribute is the opposite case and
+      // resolves: see "an absent profile attribute is null" below.
+      const noStatus = { ...user, status: undefined } as unknown as OktaUser;
+      expect(
+        tryEvaluateRuleExpressionDetailed(
+          'user.getInternalProperty("status") == "ACTIVE"',
+          noStatus,
+        ),
+      ).toEqual({ outcome: 'unevaluable', reasonCode: 'field-not-fetched' });
     });
 
     it('is unevaluable for a function outside the allow-list', () => {
-      // `String.replaceFirst` takes a regex in the language Okta's EL is built
-      // on, so it is refused rather than approximated; `Arrays.flatten` returns a
-      // collection rather than answering anything.
-      expect(
-        tryEvaluateRuleExpression('String.replaceFirst(user.email, "a", "b") == "x"', user),
-      ).toBe('unevaluable');
-      expect(tryEvaluateRuleExpression('Arrays.flatten(user.roles) == "Eng"', user)).toBe(
+      expect(tryEvaluateRuleExpression('String.reverse(user.email) == "x"', user)).toBe(
         'unevaluable',
       );
+      expect(
+        tryEvaluateRuleExpression('Arrays.contains(Arrays.remove(user.roles, "a"), "b")', user),
+      ).toBe('unevaluable');
       expect(tryEvaluateRuleExpression('Time.now() == "x"', user)).toBe('unevaluable');
     });
 
@@ -364,7 +374,7 @@ describe('the grammar gate, over whole expressions', () => {
     // The substring-scan gate this replaced returned true here, letting the
     // evaluator throw internally and report a misleading `false`.
     expect(gateAccepts('user.department - "x" == "y"')).toBe(false);
-    expect(gateAccepts('String.replaceFirst(user.email, "a", "b") == "x"')).toBe(false);
+    expect(gateAccepts('String.reverse(user.email) == "x"')).toBe(false);
   });
 
   it('rejects unparseable and empty input', () => {
@@ -418,8 +428,9 @@ describe('supported subset', () => {
     expect(tryEvaluateRuleExpression('String.append(user.firstName, " L") == "Ada L"', user)).toBe(
       'match',
     );
+    // Implemented, but Okta refuses String.endsWith in a group rule at save (ADR 0039, test 26).
     expect(tryEvaluateRuleExpression('String.endsWith(user.email, "example.com")', user)).toBe(
-      'match',
+      'unevaluable',
     );
   });
 
@@ -433,15 +444,16 @@ describe('supported subset', () => {
     expect(tryEvaluateRuleExpression('user.employeeNumber < 100', user)).toBe('match');
     expect(tryEvaluateRuleExpression('user.employeeNumber <= 42', user)).toBe('match');
     expect(tryEvaluateRuleExpression('user.employeeNumber >= 43', user)).toBe('no-match');
-    expect(tryEvaluateRuleExpression('user.department > 5', user)).toBe('unevaluable');
+    // Text against a number does not match: false or a stop (ADR 0039, test 36).
+    expect(tryEvaluateRuleExpression('user.department > 5', user)).toBe('no-match');
   });
 
-  describe('negation over a missing value throws, and a non-boolean is withheld', () => {
+  describe('negation over a missing value is false or a stop, and a non-boolean is withheld', () => {
     it.each([
       ['an absent attribute (null)', '!user.costCenter'],
       ['a present null attribute', '!user.notes'],
     ])(
-      'does not match the user for ! over %s, and names the clause negated-null',
+      'does not match the user for ! over %s, and marks the clause false or a stop',
       (_n, expression) => {
         expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
           outcome: 'no-match',
@@ -449,41 +461,49 @@ describe('supported subset', () => {
         const parsed = parseRuleExpression(expression);
         if (!parsed.ok) throw new Error('fixture does not parse');
         expect(evaluateRuleNode(parsed.ast, { user })).toEqual({
-          resolved: false,
-          reasonCode: 'negated-null',
+          resolved: true,
+          value: false,
+          orStops: true,
         });
       },
     );
 
     it.each([
+      // A stop is that user's no-match, and OR does not rescue it (ADR 0039, tests 6 and 7).
       [
-        'a throw on the left is not rescued by a true right side',
+        'a stop on the left is not rescued by a true right side',
         '!user.costCenter || true',
         'no-match',
       ],
-      ['a throw on the left ends an &&', '!user.costCenter && true', 'no-match'],
-      ['a true left side stops an || before the throw', 'true || !user.costCenter', 'match'],
-      ['a false left side stops an && before the throw', 'false && !user.costCenter', 'no-match'],
-      ['a throw on the right of a reached ||', 'false || !user.costCenter', 'no-match'],
-      ['a throw inside a negated group', '!(!user.costCenter)', 'no-match'],
-      ['a throw in a ternary test', '!user.costCenter ? true : true', 'no-match'],
-      ['a throw in a ternary branch that is taken', 'true ? !user.costCenter : true', 'no-match'],
-      ['a throw in a branch that is not taken', 'true ? true : !user.costCenter', 'match'],
+      ['a stop on the left ends an &&', '!user.costCenter && true', 'no-match'],
+      ['a true left side stops an || before the stop', 'true || !user.costCenter', 'match'],
+      ['a false left side stops an && before the stop', 'false && !user.costCenter', 'no-match'],
+      ['a stop on the right of a reached ||', 'false || !user.costCenter', 'no-match'],
+      ['a stop inside a negated group', '!(!user.costCenter)', 'no-match'],
+      ['a stop in a ternary test', '!user.costCenter ? true : true', 'no-match'],
+      ['a stop in a ternary branch that is taken', 'true ? !user.costCenter : true', 'no-match'],
+      ['a stop in a branch that is not taken', 'true ? true : !user.costCenter', 'match'],
     ])('%s', (_n, expression, expected) => {
       expect(tryEvaluateRuleExpression(expression, user)).toBe(expected);
     });
 
-    it('leaves the answer unknown when an unresolved left side meets a right side that throws', () => {
+    it('lets a false && decide whatever an operand that may stop does', () => {
       expect(tryEvaluateRuleExpression('user.department > 5 && !user.costCenter', user)).toBe(
-        'unevaluable',
+        'no-match',
       );
+      // Text against a number is false or a stop, and the right side stops (ADR 0039, 36 and 7).
       expect(tryEvaluateRuleExpression('user.department > 5 || !user.costCenter', user)).toBe(
-        'unevaluable',
+        'no-match',
       );
     });
 
+    it('stops for ! over text, as a live org did (ADR 0039, tests 7 and 14)', () => {
+      expect(tryEvaluateRuleExpressionDetailed('!user.department', user)).toEqual({
+        outcome: 'no-match',
+      });
+    });
+
     it.each([
-      ['a string', '!user.department'],
       ['a number', '!user.employeeNumber'],
       ['a list', '!user.roles'],
     ])('withholds ! over %s with negation-operand-type', (_name, expression) => {
@@ -500,9 +520,14 @@ describe('supported subset', () => {
     });
 
     it('keeps the reason an unresolved operand already carries', () => {
-      expect(tryEvaluateRuleExpressionDetailed('!(user.department > 5)', user)).toEqual({
+      expect(tryEvaluateRuleExpressionDetailed('!(user.roles > 5)', user)).toEqual({
         outcome: 'unevaluable',
         reasonCode: 'operand-type',
+      });
+      // Text against a number reads false or a stop (ADR 0039, test 36), so its negation withholds.
+      expect(tryEvaluateRuleExpressionDetailed('!(user.department > 5)', user)).toEqual({
+        outcome: 'unevaluable',
+        reasonCode: 'may-throw',
       });
     });
   });
@@ -544,11 +569,30 @@ describe('supported subset', () => {
       );
     });
 
+    it('misses a null operand ordered above a value: null orders lowest, and a stop misses', () => {
+      expect(tryEvaluateRuleExpressionDetailed('user.costCenter > "A"', user)).toEqual({
+        outcome: 'no-match',
+      });
+    });
+
+    // Null orders lowest on either side (ADR 0039, tests 5 and 37, generalised in §5).
+    it('matches a value ordered above a null literal', () => {
+      expect(tryEvaluateRuleExpressionDetailed('user.department > null', user)).toEqual({
+        outcome: 'match',
+      });
+    });
+
+    // Text against a number reads false or a stop, so it misses (ADR 0039, test 36).
     it.each([
-      ['a null operand', 'user.costCenter > "A"'],
-      ['a null literal', 'user.department > null'],
       ['a string against a number', 'user.department > 5'],
       ['a number against a string', 'user.employeeNumber > "A"'],
+    ])('misses %s', (_name, expression) => {
+      expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
+        outcome: 'no-match',
+      });
+    });
+
+    it.each([
       ['a boolean against a boolean', 'user.active > false'],
       ['a boolean against a string', 'user.active > "A"'],
       ['a list against a string', 'user.roles > "A"'],
@@ -585,9 +629,9 @@ describe('supported subset', () => {
   it('reads a list the user has no value for as empty, as Okta documents', () => {
     expect(tryEvaluateRuleExpression('Arrays.size(user.noSuchList) == 0', user)).toBe('match');
     expect(tryEvaluateRuleExpression('Arrays.isEmpty(user.noSuchList)', user)).toBe('match');
-    // `Arrays.contains` documents no answer for a missing list, so it stays withheld.
+    // A live org matched no one for `Arrays.contains` over a missing list (ADR 0039, test 10 B).
     expect(tryEvaluateRuleExpression('Arrays.contains(user.noSuchList, "x")', user)).toBe(
-      'unevaluable',
+      'no-match',
     );
   });
 
@@ -721,19 +765,21 @@ describe('supported subset', () => {
       ).toBe('no-match');
     });
 
-    it('declines a null at the fourth position, as at any other', () => {
+    it('withholds a null whose empty-text rendering would match, at any position', () => {
       expect(
         detailed('String.join(",", user.firstName, user.lastName, user.notes) == "Ada,Lovelace,"'),
-      ).toEqual({ outcome: 'unevaluable', reasonCode: 'operand-type' });
+      ).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
+      // Skipping the null gives "Ada,Lovelace"; rendering it "null" or "" does not.
       expect(
         detailed('String.join(",", user.firstName, user.lastName, user.absent) == "Ada,Lovelace"'),
-      ).toEqual({ outcome: 'unevaluable', reasonCode: 'operand-type' });
+      ).toEqual({ outcome: 'unevaluable', reasonCode: 'may-throw' });
     });
 
     it('declines a null or non-string separator, and a number among the strings', () => {
+      // One item: every reading of the null separator gives "Ada", but Okta may stop.
       expect(detailed('String.join(user.notes, user.firstName) == "Ada"')).toEqual({
         outcome: 'unevaluable',
-        reasonCode: 'operand-type',
+        reasonCode: 'may-throw',
       });
       expect(detailed('String.join(",", user.firstName, user.employeeNumber) == "Ada,42"')).toEqual(
         { outcome: 'unevaluable', reasonCode: 'operand-type' },
@@ -1105,26 +1151,37 @@ describe('tryEvaluateRuleExpressionDetailed', () => {
     { expression: 'user.department - "x" == "Engineeringx"', reasonCode: 'unsupported-operator' },
     { expression: 'user.department + 1 == "Engineering1"', reasonCode: 'concat-non-string' },
     { expression: 'isMemberOfGroupName("Eng")', reasonCode: 'group-membership-fn' },
-    { expression: 'Arrays.flatten(user.roles)', reasonCode: 'unknown-fn' },
-    { expression: 'Arrays.contains(user.department, "Eng")', reasonCode: 'operand-type' },
-    { expression: 'user.roles == null', reasonCode: 'operand-type' },
-    { expression: 'user.roles == "admin,dev"', reasonCode: 'operand-type' },
+    {
+      expression: 'Arrays.contains(Arrays.remove(user.roles, "a"), "b")',
+      reasonCode: 'unknown-fn',
+      functionName: 'Arrays.remove',
+    },
+    { expression: 'Arrays.flatten(user.roles)', reasonCode: 'not-a-boolean' },
+    { expression: 'Arrays.contains(user.employeeNumber, "Eng")', reasonCode: 'operand-type' },
+    { expression: 'user.roles == null', reasonCode: 'list-equality' },
+    { expression: 'user.roles == "admin,dev"', reasonCode: 'list-equality' },
     { expression: 'String.startsWith(user.firstName)', reasonCode: 'fn-arity' },
     { expression: 'app.clientId == "x"', reasonCode: 'unsupported-node' },
     // A non-literal computed key stays unsupported — only a string-literal key
     // (`user["department"]`) is modelled, and that case now resolves rather
     // than being rejected: see "computed member access" below.
     { expression: 'user[foo] == "Engineering"', reasonCode: 'unsupported-node' },
-    { expression: 'user.department > 5', reasonCode: 'operand-type' },
+    // Text against a number now misses (ADR 0039, test 36); a list against one still declines.
+    { expression: 'user.roles > 5', reasonCode: 'operand-type' },
     { expression: 'String.startsWith(user.employeeNumber, "4")', reasonCode: 'operand-type' },
-    { expression: 'user.department', reasonCode: 'not-a-boolean' },
-    { expression: '"Engineering"', reasonCode: 'not-a-boolean' },
-  ])('attributes $reasonCode to $expression', ({ expression, reasonCode }) => {
-    expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
-      outcome: 'unevaluable',
-      reasonCode,
-    });
-  });
+    // A condition that is text is refused at save (ADR 0039, test 13).
+    { expression: 'user.department', reasonCode: 'condition-not-boolean' },
+    { expression: '"Engineering"', reasonCode: 'condition-not-boolean' },
+  ] as { expression: string; reasonCode: string; functionName?: string }[])(
+    'attributes $reasonCode to $expression',
+    ({ expression, reasonCode, functionName }) => {
+      expect(tryEvaluateRuleExpressionDetailed(expression, user)).toEqual({
+        outcome: 'unevaluable',
+        reasonCode,
+        ...(functionName ? { functionName } : {}),
+      });
+    },
+  );
 });
 
 // ===========================================================================
@@ -1306,7 +1363,16 @@ describe('conditional expressions', () => {
 
   describe('an unresolved test', () => {
     it('still resolves when both branches are the same value', () => {
-      expect(tryEvaluateRuleExpression('(user.roles ? "X" : "X") == "X"', user)).toBe('match');
+      expect(tryEvaluateRuleExpression('(user.roles == "x" ? "X" : "X") == "X"', user)).toBe(
+        'match',
+      );
+    });
+
+    it('withholds a list used as the test, which Okta may stop on', () => {
+      expect(tryEvaluateRuleExpressionDetailed('(user.roles ? "X" : "X") == "X"', user)).toEqual({
+        outcome: 'unevaluable',
+        reasonCode: 'may-throw',
+      });
     });
 
     it('stays unevaluable when the branches differ', () => {
@@ -1327,9 +1393,9 @@ describe('conditional expressions', () => {
   });
 
   describe('the chosen branch carries the answer', () => {
-    // `>` is allow-listed, so the grammar gate passes, but it gives up unless
-    // both operands are numbers or both strings — that branch resolves to nothing.
-    const expression = 'user.userType == "EMPLOYEE" ? user.department > 5 : false';
+    // `>` is allow-listed, so the grammar gate passes, but it gives up on a list
+    // against a number — that branch resolves to nothing.
+    const expression = 'user.userType == "EMPLOYEE" ? user.roles > 5 : false';
 
     it('is unevaluable when the chosen branch does not resolve', () => {
       expect(tryEvaluateRuleExpression(expression, user)).toBe('unevaluable');
@@ -1537,14 +1603,23 @@ describe('string concatenation with +', () => {
     });
   });
 
+  // A missing value joined to text is not read as empty text (ADR 0039, test 35), so the
+  // sum never equals the text alone.
   it.each([
     ['a null on the left', 'user.nothing + "x" == "x"'],
     ['an absent attribute, which is null', 'user.absent + "x" == "x"'],
     ['a null literal', 'user.firstName + null == "Ann"'],
+  ])('misses %s against the text alone', (_, expression) => {
+    expect(detailed(expression)).toEqual({ outcome: 'no-match' });
+  });
+
+  it('adds two numbers, as a live org did (ADR 0039, test 51)', () => {
+    expect(detailed('1 + 2 == 3')).toEqual({ outcome: 'match' });
+  });
+
+  it.each([
     ['a number attribute', 'user.employeeNumber + "x" == "42x"'],
     ['a number literal', 'user.firstName + 1 == "Ann1"'],
-    ['two numbers — numeric addition is not supported', '1 + 2 == 3'],
-    ['a boolean', 'user.active + "x" == "truex"'],
     ['a list', 'user.roles + "x" == "adminx"'],
   ])('declines %s as concat-non-string', (_, expression) => {
     expect(detailed(expression)).toEqual({
@@ -1553,19 +1628,31 @@ describe('string concatenation with +', () => {
     });
   });
 
+  it('renders a boolean as Java does: true and false', () => {
+    expect(detailed('user.active + "x" == "truex"')).toEqual({ outcome: 'match' });
+    expect(detailed('user.active + "x" == "Truex"')).toEqual({ outcome: 'no-match' });
+  });
+
   it('keeps an operand’s own reason when it is the one that failed', () => {
     expect(detailed('user.lastLogin + "x" == "x"')).toEqual({
       outcome: 'unevaluable',
-      reasonCode: 'field-not-fetched',
+      reasonCode: 'top-level-field',
     });
   });
 
   it('declines a failed join inside a disjunction only where it matters', () => {
-    expect(detailed('user.nothing + "x" == "x" || user.firstName == "Ann"')).toEqual({
+    expect(detailed('user.employeeNumber + "x" == "x" || user.firstName == "Ann"')).toEqual({
       outcome: 'match',
     });
     expect(detailed('user.nothing + "x" == "x" && user.firstName == "Bob"')).toEqual({
       outcome: 'no-match',
+    });
+  });
+
+  it('does not let a true side after a join over a missing value rescue it', () => {
+    expect(detailed('user.nothing + "x" == "x" || user.firstName == "Ann"')).toEqual({
+      outcome: 'unevaluable',
+      reasonCode: 'may-throw',
     });
   });
 

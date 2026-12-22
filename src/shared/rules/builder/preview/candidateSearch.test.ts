@@ -149,32 +149,28 @@ const TRANSLATED: readonly string[] = [
   'user.department == "Engineering"',
   '"Engineering" == user.department',
   'user.department eq "Engineering"',
-  'user.department === "Sales"',
   `user.department == 'R&D "Labs"'`,
   'user.city == "Zürich"',
   'user.headcount > 10',
   'user.headcount >= 42',
   '10 < user.headcount',
-  'user.headcount < 5',
-  'user.headcount <= 3',
   'user.headcount == 42',
-  'user.score > -2',
-  'user.score < 8',
+  'user.score > 2',
   'user.isContractor == true',
   'user.isContractor',
   'user.isContractor == false',
   'String.startsWith(user.title, "Dev")',
   'String.stringContains(user.title, "vel")',
   'String.stringContains(user.title, "Dev")',
-  'user.status == "ACTIVE"',
-  '"SUSPENDED" == user.status',
+  'user.getInternalProperty("status") == "ACTIVE"',
+  '"SUSPENDED" == user.getInternalProperty("status")',
   'user.department == "Engineering" AND user.headcount > 10',
   'user.department == "Engineering" && String.toLowerCase(user.title) == "developer"',
   'user.department == "Engineering" and !(user.title == "Manager")',
   'user.department == "Engineering" AND user.title != "Manager"',
   'user.department == "Sales" OR user.department == "Engineering"',
-  '(user.department == "Sales" or user.isContractor) and user.status == "ACTIVE"',
-  'user.department == "Sales" || (user.headcount > 40 && user.status == "DEPROVISIONED")',
+  '(user.department == "Sales" or user.isContractor) and user.getInternalProperty("status") == "ACTIVE"',
+  'user.department == "Sales" || (user.headcount > 40 && user.getInternalProperty("status") == "DEPROVISIONED")',
   `isMemberOfGroup("${G1}")`,
   `isMemberOfAnyGroup("${G2}", "${G3}")`,
   `isMemberOfGroup("${G1}") AND user.department == "Engineering"`,
@@ -215,7 +211,8 @@ const REFUSED: ReadonlyArray<readonly [string, string]> = [
     'group-search-scope-unverified',
   ],
   ['user.roles != null', 'attribute-type'],
-  ['user.status != null', 'unsupported-clause'],
+  ['user.getInternalProperty("status") != null', 'unsupported-clause'],
+  ['user.status != null', 'top-level-field'],
   ['isMemberOfGroupNameRegex("Fake.*")', 'group-name-regex'],
   ['isMemberOfGroupNameContains("Sa")', 'short-substring'],
   ['isMemberOfGroupName("Fake Sales", "Fake Engineering")', 'group-argument'],
@@ -225,17 +222,31 @@ const REFUSED: ReadonlyArray<readonly [string, string]> = [
   [`isMemberOfGroup("${G1}", "${G2}")`, 'group-argument'],
   [`isMemberOfGroup("${G1}") OR isMemberOfGroupNameRegex("Fake.*")`, 'group-name-regex'],
   ['user.nonexistent == "x"', 'unknown-attribute'],
-  ['user.id == "00uFAKE0000000000001"', 'unknown-attribute'],
+  ['user.id == "00uFAKE0000000000001"', 'top-level-field'],
+  ['user.status == "ACTIVE"', 'top-level-field'],
+  ['"ACTIVE" == user.status', 'top-level-field'],
   ['user.roles == "admin"', 'attribute-type'],
   ['user.title', 'attribute-type'],
   ['String.startsWith(user.headcount, "4")', 'attribute-type'],
   ['user.headcount == "42"', 'literal-type'],
   ['user.department == null', 'literal-type'],
   ['user.department > "A"', 'literal-type'],
+  // A missing value orders lowest (ADR 0039, test 5): `<` matches users no search returns.
+  ['user.headcount < 5', 'null-orders-lowest'],
+  ['user.headcount <= 3', 'null-orders-lowest'],
+  ['user.score < 8', 'null-orders-lowest'],
+  ['5 > user.headcount', 'null-orders-lowest'],
+  // Test 5 also fits a missing value read as 0, which meets these (ADR 0039, §3).
+  ['user.score > -2', 'null-as-zero'],
+  ['user.headcount >= 0', 'null-as-zero'],
+  ['-1 < user.score', 'null-as-zero'],
   ['user.headcount == 4.5', 'literal-type'],
-  ['user.status > "A"', 'literal-type'],
+  ['user.getInternalProperty("status") > "A"', 'literal-type'],
+  ['user.status > "A"', 'top-level-field'],
   ['user["cost center"] == "CC-9"', 'attribute-name'],
-  ['user.status == "WHATEVER"', 'unknown-status'],
+  ['user.getInternalProperty("status") == "WHATEVER"', 'unknown-status'],
+  // No recorded fact says a user search's `id eq` is exact, so the id adds no search.
+  ['user.getInternalProperty("id") == "00uFAKE0000000000001"', 'unsupported-clause'],
   ['String.startsWith(user.title, "")', 'empty-prefix'],
   [
     'user.department == "Sales" OR String.toLowerCase(user.title) == "dev"',
@@ -253,6 +264,7 @@ function withFacts(
   arrayElement: boolean | null,
   zeroFalse: boolean | null = true,
   groupScope: boolean | null = true,
+  groupFoldsCase: boolean | null = true,
 ): RuleConditionFacts {
   const verified = <T>(value: T) =>
     ({ status: 'verified', value, verifiedOn: '2026-10-05' }) as const;
@@ -274,10 +286,14 @@ function withFacts(
       ...RULE_CONDITION_FACTS.groupSearchCoversEveryType,
       state: groupScope === null ? { status: 'pending' } : verified(groupScope),
     },
+    groupSearchFoldsCase: {
+      ...RULE_CONDITION_FACTS.groupSearchFoldsCase,
+      state: groupFoldsCase === null ? { status: 'pending' } : verified(groupFoldsCase),
+    },
   };
 }
 
-/** Every gate open: `pr` keeps `""`, `0` and `false`; `eq` matches an array element; group search covers every type. */
+/** Every gate open: `pr` keeps `""`, `0` and `false`; `eq` matches an array element; group search covers every type and folds case. */
 const OPEN = withFacts('present-matches-empty', true);
 
 /** Expressions that translate only once their fact is verified, under {@link OPEN}. */
@@ -287,7 +303,6 @@ const TRANSLATED_WHEN_VERIFIED: readonly string[] = [
   'user.isContractor != null',
   'isMemberOfGroupName("Fake Engineering")',
   'isMemberOfGroupName("fake engineering")',
-  'isMemberOfAnyGroupName("Fake Sales", "Fake Engineering")',
   'isMemberOfGroupNameStartsWith("Fake")',
   'isMemberOfGroupNameContains("Sales")',
   'isMemberOfGroupNameStartsWith("Fake") AND user.headcount > 10',
@@ -309,6 +324,8 @@ type Predicate = (record: Record<string, unknown>) => boolean;
 /** How the matcher reads the gated operators, as a verified fact would say Okta does. */
 interface OktaReading {
   readonly letterCase: CaseReading;
+  /** How a group search treats case: verified by `groupSearchFoldsCase`, else as `letterCase`. */
+  readonly groupLetterCase: CaseReading;
   /** `pr` returns a user whose string value is `""`. */
   readonly presentMatchesEmpty: boolean;
   /** `eq` on an array attribute matches any one element. */
@@ -452,7 +469,7 @@ function inSearch(search: string, fakeUser: FakeUser, reading: OktaReading): boo
 
 /** The fake groups a group search returns, read as Okta would. */
 function groupsFound(search: string, reading: OktaReading): readonly string[] {
-  const match = compileScim(search, reading);
+  const match = compileScim(search, { ...reading, letterCase: reading.groupLetterCase });
   return GROUPS.filter((group) => match({ profile: { name: group.name } })).map((g) => g.id);
 }
 
@@ -490,6 +507,9 @@ function readingsFor(facts: RuleConditionFacts): readonly OktaReading[] {
   const emptyString = facts.userSearchPresentEmptyString.state;
   const arrayElement = facts.userSearchEqMatchesArrayElement.state;
   const zeroFalse = facts.userSearchPresentZeroFalse.state;
+  const groupCase = facts.groupSearchFoldsCase.state;
+  const groupLetterCase = (letterCase: CaseReading): CaseReading =>
+    groupCase.status === 'pending' ? letterCase : groupCase.value ? 'folded' : 'exact';
   const base = {
     presentMatchesZeroFalse: zeroFalse.status === 'verified' && zeroFalse.value,
     presentMatchesEmpty:
@@ -497,8 +517,8 @@ function readingsFor(facts: RuleConditionFacts): readonly OktaReading[] {
     eqMatchesElement: arrayElement.status === 'verified' && arrayElement.value,
   };
   return [
-    { ...base, letterCase: 'exact' },
-    { ...base, letterCase: 'folded' },
+    { ...base, letterCase: 'exact', groupLetterCase: groupLetterCase('exact') },
+    { ...base, letterCase: 'folded', groupLetterCase: groupLetterCase('folded') },
   ];
 }
 
@@ -604,6 +624,7 @@ describe('candidateSearch soundness', () => {
     const candidates = translate('user.title != null', schema, OPEN);
     const skipping: OktaReading = {
       letterCase: 'exact',
+      groupLetterCase: 'exact',
       presentMatchesEmpty: false,
       eqMatchesElement: true,
       presentMatchesZeroFalse: true,
@@ -617,6 +638,7 @@ describe('candidateSearch soundness', () => {
   it('the number and boolean "is set" gate is load-bearing: a pr that skips 0 or false would miss a match', () => {
     const skipping: OktaReading = {
       letterCase: 'exact',
+      groupLetterCase: 'exact',
       presentMatchesEmpty: true,
       eqMatchesElement: true,
       presentMatchesZeroFalse: false,
@@ -630,10 +652,36 @@ describe('candidateSearch soundness', () => {
     }
   });
 
+  it('the group case gate is load-bearing: an exact group search would miss a match', () => {
+    // isMemberOfGroupName ignores case (ADR 0039, test 11); G4 is "fake engineering".
+    const expression = 'isMemberOfGroupName("Fake Engineering")';
+    const candidates = translate(expression, schema, OPEN);
+    const exact: OktaReading = {
+      letterCase: 'exact',
+      groupLetterCase: 'exact',
+      presentMatchesEmpty: true,
+      eqMatchesElement: true,
+      presentMatchesZeroFalse: true,
+    };
+    const missed = matchedBy(expression).filter(
+      (fakeUser) => !contains(candidates, fakeUser, exact),
+    );
+    expect(missed.length).toBeGreaterThan(0);
+    expect(translate(expression, schema, withFacts(null, null, true, true, null))).toEqual({
+      kind: 'none',
+      reason: 'group-search-case-unverified',
+    });
+    expect(translate(expression, schema, withFacts(null, null, true, true, false))).toEqual({
+      kind: 'none',
+      reason: 'group-search-case-exact',
+    });
+  });
+
   it('the array gate is load-bearing: an eq that ignores elements would miss a match', () => {
     const candidates = translate('Arrays.contains(user.roles, "admin")', schema, OPEN);
     const scalarOnly: OktaReading = {
       letterCase: 'exact',
+      groupLetterCase: 'exact',
       presentMatchesEmpty: true,
       eqMatchesElement: false,
       presentMatchesZeroFalse: true,
@@ -743,9 +791,10 @@ describe('candidateSearch translation', () => {
   it.each([
     ['user.headcount > 10', 'profile.headcount gt 10'],
     ['user.headcount >= 10', 'profile.headcount ge 10'],
-    ['user.headcount < 10', 'profile.headcount lt 10'],
-    ['user.headcount <= 10', 'profile.headcount le 10'],
-    ['user.score > -2', 'profile.score gt -2'],
+    // `<` and `<=` are refused (`null-orders-lowest`, ADR 0039 test 5); a mirrored `<` is `>`.
+    ['10 < user.headcount', 'profile.headcount gt 10'],
+    ['10 <= user.headcount', 'profile.headcount ge 10'],
+    ['user.score > 2', 'profile.score gt 2'],
     ['user.score == 7.5', 'profile.score eq 7.5'],
     ['user.isContractor == true', 'profile.isContractor eq true'],
     ['user.isContractor', 'profile.isContractor eq true'],
@@ -753,7 +802,8 @@ describe('candidateSearch translation', () => {
     ['String.startsWith(user.title, "Dev")', 'profile.title sw "Dev"'],
     ['String.stringContains(user.title, "vel")', 'profile.title co "vel"'],
     ['String.stringContains(user.city, "Zür")', 'profile.city co "Zür"'],
-    ['user.status == "ACTIVE"', 'status eq "ACTIVE"'],
+    ['user.getInternalProperty("status") == "ACTIVE"', 'status eq "ACTIVE"'],
+    ["'SUSPENDED' == user.getInternalProperty('status')", 'status eq "SUSPENDED"'],
   ])('%s → %s', (expression, constraint) => {
     expect(translate(expression)).toEqual({ kind: 'search', search: searchOf(constraint) });
   });
@@ -807,7 +857,9 @@ describe('candidateSearch translation', () => {
 
   it('ORs disjuncts, nesting under AND with parentheses', () => {
     expect(
-      translate('(user.department == "Sales" or user.isContractor) and user.status == "ACTIVE"'),
+      translate(
+        '(user.department == "Sales" or user.isContractor) and user.getInternalProperty("status") == "ACTIVE"',
+      ),
     ).toEqual({
       kind: 'search',
       search: searchOf(
@@ -929,13 +981,13 @@ describe('candidateSearch refusals', () => {
     expect(translate(expression)).toEqual({ kind: 'none', reason });
   });
 
-  it('refuses a schema attribute that shadows a top-level field', () => {
+  it('refuses a top-level name even where the schema defines an attribute of that name', () => {
     const shadowing: OktaUserProfileSchema = {
       definitions: { custom: { properties: { status: { type: 'string' } } } },
     };
     expect(translate('user.status == "ACTIVE"', shadowing)).toEqual({
       kind: 'none',
-      reason: 'top-level-shadowed',
+      reason: 'top-level-field',
     });
   });
 

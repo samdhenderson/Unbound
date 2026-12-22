@@ -37,6 +37,8 @@ export interface GroupFilterState {
   sizeFilter: string;
   pushFilter: PushFilter;
   pushAppFilter: Set<string>;
+  /** Source app ids an app group must come from (empty = all). */
+  sourceFilter: Set<string>;
   ruleFilter: RuleFilter;
   sortBy: SortField;
   sortDesc: boolean;
@@ -127,7 +129,7 @@ export function compareGroupsBy(a: GroupSummary, b: GroupSummary, sortBy: SortFi
 
 /**
  * The cached-mode filter + sort pipeline: copies the input (never mutates it),
- * applies the five axes conjunctively, then sorts in place on the copy.
+ * applies the six axes conjunctively, then sorts in place on the copy.
  */
 export function filterAndSortGroups(
   groups: GroupSummary[],
@@ -161,6 +163,15 @@ export function filterAndSortGroups(
     });
   }
 
+  if (state.sourceFilter.size > 0) {
+    filtered = filtered.filter(
+      (g) =>
+        g.type === 'APP_GROUP' &&
+        g.sourceAppId !== undefined &&
+        state.sourceFilter.has(g.sourceAppId),
+    );
+  }
+
   if (state.ruleFilter) {
     // `hasRules` counts rules that ASSIGN users to the group, not rules that
     // merely mention it in a condition (`usedInRuleCount`). A group used to
@@ -183,32 +194,54 @@ export function filterAndSortGroups(
 }
 
 /**
+ * The source apps this org's app groups come from, named from the summary and
+ * sorted by name. Empty when no group is app-sourced, which hides the axis.
+ */
+export function availableGroupSources(
+  groups: readonly GroupSummary[],
+): Array<{ id: string; name: string }> {
+  const sources = new Map<string, string>();
+  for (const group of groups) {
+    if (group.type !== 'APP_GROUP' || !group.sourceAppId) continue;
+    const known = sources.get(group.sourceAppId);
+    if (known === undefined || (known === group.sourceAppId && group.sourceAppName)) {
+      sources.set(group.sourceAppId, group.sourceAppName || group.sourceAppId);
+    }
+  }
+  return Array.from(sources, ([id, name]) => ({ id, name })).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+}
+
+/**
  * Badge count for the Filters toggle: the 4 scalar filters (counted via
- * `.filter(Boolean)`) plus 1 if any push-target app is selected. `searchQuery` is
+ * `.filter(Boolean)`) plus 1 each if any push-target app or source is selected. `searchQuery` is
  * deliberately NOT counted. Do not "harmonize" this with `handleClearFilters`,
  * which DOES clear the search query.
  */
 export function computeActiveFilterCount(
   state: Pick<
     GroupFilterState,
-    'typeFilter' | 'sizeFilter' | 'pushFilter' | 'pushAppFilter' | 'ruleFilter'
+    'typeFilter' | 'sizeFilter' | 'pushFilter' | 'pushAppFilter' | 'sourceFilter' | 'ruleFilter'
   >,
 ): number {
   return (
     [state.typeFilter, state.sizeFilter, state.pushFilter, state.ruleFilter].filter(Boolean)
-      .length + (state.pushAppFilter.size > 0 ? 1 : 0)
+      .length +
+    (state.pushAppFilter.size > 0 ? 1 : 0) +
+    (state.sourceFilter.size > 0 ? 1 : 0)
   );
 }
 
 /**
  * How many of the filter panel's axes the reader has moved off their default:
- * the number on the strip's `FilterToggle` badge. The five filter axes, plus one
+ * the number on the strip's `FilterToggle` badge. The six filter axes, plus one
  * for a non-default sort: a reader who left `Size, descending` on has a list
  * whose order they cannot otherwise explain with the panel shut
  * (`docs/component-primitives.md`). `name` ascending is the list's default order.
  *
  * @param state - The rung's filter and sort state.
- * @returns The badge count, 0–6.
+ * @returns The badge count, 0–7.
  */
 export function countDisclosedGroupAxes(
   state: Pick<
@@ -217,6 +250,7 @@ export function countDisclosedGroupAxes(
     | 'sizeFilter'
     | 'pushFilter'
     | 'pushAppFilter'
+    | 'sourceFilter'
     | 'ruleFilter'
     | 'sortBy'
     | 'sortDesc'
@@ -272,7 +306,7 @@ const labelOf = <T extends string>(
 ): string | undefined => options.find((option) => option.value === value)?.label;
 
 /** Which axis an applied chip clears. */
-export type GroupChipAxis = 'type' | 'size' | 'push' | 'rule' | 'pushApps';
+export type GroupChipAxis = 'type' | 'size' | 'push' | 'rule' | 'pushApps' | 'sources';
 
 /** One applied axis, as the chip row above an open panel names it. */
 export interface GroupFilterChip {
@@ -290,14 +324,16 @@ export interface GroupFilterChip {
  *
  * @param state - The filter state.
  * @param pushApps - The push-target apps the panel offers, to name the picked ones.
+ * @param sources - The source apps the panel offers, likewise.
  * @returns The chips, empty when nothing is applied.
  */
 export function groupFilterChips(
   state: Pick<
     GroupFilterState,
-    'typeFilter' | 'sizeFilter' | 'pushFilter' | 'pushAppFilter' | 'ruleFilter'
+    'typeFilter' | 'sizeFilter' | 'pushFilter' | 'pushAppFilter' | 'sourceFilter' | 'ruleFilter'
   >,
   pushApps: ReadonlyArray<{ id: string; name: string }>,
+  sources: ReadonlyArray<{ id: string; name: string }> = [],
 ): GroupFilterChip[] {
   const chips: GroupFilterChip[] = [];
   const type = state.typeFilter && labelOf(GROUP_TYPE_OPTIONS, state.typeFilter);
@@ -314,5 +350,11 @@ export function groupFilterChips(
     (id) => pushApps.find((app) => app.id === id)?.name ?? id,
   );
   if (names.length > 0) chips.push({ axis: 'pushApps', label: `Apps: ${names.join(', ')}` });
+  const sourceNames = [...state.sourceFilter].map(
+    (id) => sources.find((source) => source.id === id)?.name ?? id,
+  );
+  if (sourceNames.length > 0) {
+    chips.push({ axis: 'sources', label: `Source: ${sourceNames.join(', ')}` });
+  }
   return chips;
 }

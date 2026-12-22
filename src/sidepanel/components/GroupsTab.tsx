@@ -84,6 +84,7 @@ const GroupsTab: React.FC<GroupsTabProps> = ({
   const [searchFailure, setSearchFailure] = useState<ReadFailure | null>(null);
   const liveSearch = useGroupLiveSearch({
     targetTabId,
+    oktaOrigin,
     searchMode,
     setError,
     onFailure: setSearchFailure,
@@ -274,6 +275,9 @@ const GroupsTab: React.FC<GroupsTabProps> = ({
                 pushAppFilter={filters.pushAppFilter}
                 setPushAppFilter={filters.setPushAppFilter}
                 availablePushApps={filters.availablePushApps}
+                sourceFilter={filters.sourceFilter}
+                setSourceFilter={filters.setSourceFilter}
+                availableSources={filters.availableSources}
                 sortBy={filters.sortBy}
                 sortDesc={filters.sortDesc}
                 toggleSort={filters.toggleSort}

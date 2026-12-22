@@ -9,19 +9,22 @@
  *   expression text, never as well as it. A group-membership clause gets its own plain-language
  *   label. Anything the explainer could not describe falls back to verbatim text through
  *   {@link RuleExpressionText}. The raw expression stays one toggle away in the ledger's raw view.
- * - `not-evaluated` renders neutrally with a reason sentence from {@link UNEVALUABLE_REASON_TEXT},
- *   never the `danger` treatment reserved for a clause that genuinely resolved to `false`.
+ * - `not-evaluated` renders neutrally with a reason sentence from {@link unevaluableReasonText},
+ *   never the `danger` treatment reserved for a clause that genuinely resolved to `false`. A
+ *   `fail` that is false or a stop (`orStops`) has its own chip, **False or stops**, in the
+ *   warning palette with a hand, its reason on the chip through {@link ReasonMark}.
  * - Clause text, resolved values, group names and attribute values are untrusted tenant data:
  *   rendered through React's escaping and never logged.
  */
 import React from 'react';
 import Icon, { type IconType } from './Icon';
+import ReasonMark from './ReasonMark';
 import RuleExpressionText, { type GroupNameResolver } from './RuleExpressionText';
 import StableWidth from './StableWidth';
 import GroupReferenceChip from './GroupReferenceChip';
 import ClausePhrase from './ClausePhrase';
 import { formatRuleValue } from './ruleValueText';
-import { UNEVALUABLE_REASON_TEXT } from '../../../shared/rules/unevaluableReasonText';
+import { unevaluableReasonText } from '../../../shared/rules/unevaluableReasonText';
 import {
   type AttributeRead,
   type ClauseStatus,
@@ -44,8 +47,15 @@ interface StatusPresentation {
   readonly iconClass: string;
 }
 
-/** Clause status → presentation. `not-evaluated` takes the neutral palette. */
-const statusPresentation: Record<ClauseStatus, StatusPresentation> = {
+/** The reason on the **False or stops** chip. */
+const OR_STOPS_REASON =
+  'False, or Okta stops here; Okta does not document which. No match either way.';
+
+/** What the chip shows: a clause status, or a `fail` that is false or a stop. */
+type ChipState = ClauseStatus | 'or-stops';
+
+/** Chip state → presentation. `not-evaluated` takes the neutral palette. */
+const statusPresentation: Record<ChipState, StatusPresentation> = {
   pass: {
     label: 'Pass',
     icon: 'check',
@@ -57,6 +67,12 @@ const statusPresentation: Record<ClauseStatus, StatusPresentation> = {
     icon: 'alert',
     chipClass: 'border-danger-light bg-danger-light text-danger-text',
     iconClass: 'text-danger',
+  },
+  'or-stops': {
+    label: 'False or stops',
+    icon: 'hand',
+    chipClass: 'border-warning-light bg-warning-light text-warning-text',
+    iconClass: 'text-warning-text',
   },
   'not-evaluated': {
     label: 'Not evaluated',
@@ -123,7 +139,8 @@ const AttributeReadLine: React.FC<{ read: AttributeRead }> = ({ read }) => (
  * chip, group references, evidence, and reason sentence.
  */
 const ClauseLedgerClause: React.FC<ClauseLedgerClauseProps> = ({ leaf, resolveGroupName }) => {
-  const presentation = statusPresentation[leaf.status];
+  const orStops = leaf.status === 'fail' && leaf.orStops === true;
+  const presentation = statusPresentation[orStops ? 'or-stops' : leaf.status];
   const isGroupClause = leaf.groupRequirement !== undefined;
 
   return (
@@ -140,8 +157,25 @@ const ClauseLedgerClause: React.FC<ClauseLedgerClauseProps> = ({ leaf, resolveGr
             className="min-w-0"
           />
         )}
-        <StableWidth reserve={<StatusChip presentation={WIDEST_STATUS} />} align="end">
-          <StatusChip presentation={presentation} />
+        {/* Every state sits in the 24px box the False or stops trigger takes, so the row's
+            height does not move between states. */}
+        <StableWidth
+          reserve={
+            <span className="inline-flex min-h-6 items-center">
+              <StatusChip presentation={WIDEST_STATUS} />
+            </span>
+          }
+          align="end"
+        >
+          {orStops ? (
+            <ReasonMark tone="plain" glyph={false} reason={OR_STOPS_REASON}>
+              <StatusChip presentation={presentation} />
+            </ReasonMark>
+          ) : (
+            <span className="inline-flex min-h-6 items-center">
+              <StatusChip presentation={presentation} />
+            </span>
+          )}
         </StableWidth>
       </div>
 
@@ -169,7 +203,9 @@ const ClauseLedgerClause: React.FC<ClauseLedgerClauseProps> = ({ leaf, resolveGr
       )}
 
       {leaf.reasonCode && (
-        <p className="mt-1 text-xs text-neutral-600">{UNEVALUABLE_REASON_TEXT[leaf.reasonCode]}</p>
+        <p className="mt-1 text-xs break-words text-neutral-600">
+          {unevaluableReasonText(leaf.reasonCode, leaf.functionName)}
+        </p>
       )}
     </div>
   );

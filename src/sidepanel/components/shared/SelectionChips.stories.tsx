@@ -35,6 +35,11 @@ const meta = {
       description: 'Optional “Clear all” handler; the link shows only when >1 item is selected.',
     },
     emptyMessage: { description: 'Placeholder text shown when there are no items.' },
+    getState: {
+      description: 'Each item’s pending change: `unchanged`, `added`, `removed` or `missing`.',
+    },
+    onRestore: { description: 'Puts a `removed` item back; its chip’s button calls it.' },
+    getReason: { description: 'Why a `missing` item is missing, on its alert mark.' },
     className: { description: 'Extra classes merged onto the outer container.' },
   },
   args: {
@@ -127,5 +132,51 @@ export const Removing: Story = {
     await expect(canvas.queryByText(label)).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Clear all' }));
     await expect(canvas.getByText('No items selected')).toBeInTheDocument();
+  },
+};
+
+/**
+ * A pending change on each chip: unchanged, added (plus mark), removed (struck, with a
+ * visible **Put back** in place of remove) and not found (alert mark). Each state also carries a
+ * visually hidden word, so none rests on colour alone.
+ */
+export const ChipStates: Story = {
+  args: {
+    items: mockUsers.slice(0, 4),
+    getState: (item: unknown) =>
+      (['unchanged', 'added', 'removed', 'missing'] as const)[mockUsers.indexOf(asUser(item))] ??
+      'unchanged',
+    onRestore: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const label = (index: number) => {
+      const user = asUser(mockUsers[index]);
+      return `${user.profile.firstName} ${user.profile.lastName}`;
+    };
+    await expect(canvas.getByText(', added')).toBeInTheDocument();
+    await expect(canvas.getByText(', not found')).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: `Remove ${label(2)}` })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: `Put back ${label(2)}` }));
+    await expect(args.onRestore).toHaveBeenCalledWith(mockUsers[2]);
+  },
+};
+
+/**
+ * A missing chip with its reason: the alert mark is a button whose tooltip (hover, focus, tap)
+ * and description carry why.
+ */
+export const MissingWithReason: Story = {
+  args: {
+    items: mockUsers.slice(0, 2),
+    getState: (item: unknown) => (mockUsers.indexOf(asUser(item)) === 1 ? 'missing' : 'unchanged'),
+    getReason: () => 'The org’s complete group list does not hold this group.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const mark = canvas.getByRole('button', { name: 'Not found' });
+    await expect(mark).toHaveAccessibleDescription(
+      'The org’s complete group list does not hold this group.',
+    );
   },
 };

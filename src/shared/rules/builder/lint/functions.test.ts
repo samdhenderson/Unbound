@@ -40,8 +40,7 @@ describe('lintRefusedFunctions', () => {
     ['Time.now("UTC") == "x"', 'Time.now', 'okta-rejects-in-group-rule'],
     ['Convert.toInt(user.level) > 3', 'Convert.toInt', 'okta-rejects-in-group-rule'],
     ['Instant.now() == "x"', 'Instant.now', 'org-timezone-unreadable'],
-    ['String.replaceFirst(user.a, "x", "y") == "z"', 'String.replaceFirst', 'java-regex-target'],
-    ['Arrays.isEmpty(Arrays.flatten(user.roles))', 'Arrays.flatten', 'returns-collection'],
+    ['Arrays.isEmpty(Arrays.remove(user.roles, "a"))', 'Arrays.remove', 'returns-collection'],
   ])('reports %s', (source, fn, reason) => {
     const [finding] = lintRefusedFunctions(createDoc(source));
     expect(finding).toMatchObject({
@@ -113,14 +112,14 @@ describe('lintRefusedFunctions', () => {
 describe('lintUnevaluable', () => {
   it('carries the evaluator reason code for the clause it cannot answer', () => {
     const source =
-      'user.department == "Engineering" and user.getInternalProperty("status") == "ACTIVE"';
+      'user.department == "Engineering" and user.getInternalProperty(user.department) == "ACTIVE"';
     const findings = lintUnevaluable(createDoc(source));
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       code: 'unevaluable-here',
       severity: 'info',
       span: [37, source.length],
-      data: { reasonCode: 'unknown-fn' },
+      data: { reasonCode: 'internal-property' },
     });
   });
 

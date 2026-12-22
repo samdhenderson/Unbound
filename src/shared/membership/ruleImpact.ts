@@ -18,6 +18,7 @@
  */
 
 import type { OktaGroupRule, OktaUser, GroupType, GroupRuleStatus } from '../types';
+import { userDisplayName } from '../utils/userDisplay';
 
 /**
  * A group rule reduced to just the fields impact analysis needs: its lifecycle
@@ -122,6 +123,26 @@ export function classifyGroupImpact(
   return { heldSolelyByRule, unaffected };
 }
 
+/**
+ * One held member, projected to what the panel shows: no profile beyond a name and a contact.
+ */
+export interface ImpactPerson {
+  id: string;
+  /** First and last name, else login or email. */
+  name: string;
+  /** Email, else login. */
+  contact: string;
+}
+
+/** Project a member to an {@link ImpactPerson}. */
+export function toImpactPerson(user: OktaUser): ImpactPerson {
+  return {
+    id: user.id,
+    name: userDisplayName(user),
+    contact: user.profile.email || user.profile.login,
+  };
+}
+
 /** What a single target group's roster owes to the analyzed rule. */
 export interface TargetGroupImpact {
   /** Group id. */
@@ -136,7 +157,7 @@ export interface TargetGroupImpact {
    * Members held by the analyzed rule alone (full list; the UI decides how many
    * to show). Not a set of people who lose access; see the module remarks.
    */
-  heldSolelyByRule: OktaUser[];
+  heldSolelyByRule: ImpactPerson[];
 }
 
 /** What a rule currently holds up, aggregated across its target groups. */
@@ -195,7 +216,7 @@ export function summarizeRuleImpact(
       groupName: target.groupName,
       memberCount: target.members.length,
       heldSolelyCount: heldSolelyByRule.length,
-      heldSolelyByRule,
+      heldSolelyByRule: heldSolelyByRule.map(toImpactPerson),
     });
   }
 

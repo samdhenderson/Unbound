@@ -17,16 +17,23 @@ import { GROUP_SCOPE_QUOTE, type ScopeGroup } from '../../../../hooks/useGroupSc
 import type { PreviewOutcome, ScopeCoverage, StepDownShown, TargetTiles } from './previewOutcome';
 import type { PreviewImpact } from './impactModel';
 import type { PinnedUserView } from './usePinnedUserCheck';
-import { PINNED_USER_QUOTE } from './usePinnedUserCheck';
+import type { StatusScope } from '../../../qualification/qualificationText';
 
 /** The target group. */
 export const FAKE_GROUP = '00gFAKE0000000000001';
 /** A second group the condition does not name. */
 export const FAKE_OTHER_GROUP = '00gFAKE0000000000002';
 
+/** A target group with a long name, for the narrow layout. */
+export const FAKE_LONG_GROUP = '00gFAKE0000000000005';
+
 /** Names for the fake group ids. */
 export const fakeGroupName = (id: string): string | undefined =>
-  ({ [FAKE_GROUP]: 'Engineering – All', [FAKE_OTHER_GROUP]: 'Contractors' })[id];
+  ({
+    [FAKE_GROUP]: 'Engineering – All',
+    [FAKE_OTHER_GROUP]: 'Contractors',
+    [FAKE_LONG_GROUP]: 'Engineering – Platform Infrastructure – EMEA Contractors and Vendors',
+  })[id];
 
 /** The draft condition the fixtures were decided against. */
 export const FAKE_EXPRESSION = 'user.department == "Engineering"';
@@ -254,26 +261,63 @@ export const fakeImpact: PreviewImpact = {
   snapshotAt: Date.parse('2026-10-02T09:00:00.000Z'),
 };
 
+/**
+ * Two target groups, one with a long name: joiners stated, leavers not predicted, and the
+ * long-named group's joiners withheld (its members were not read).
+ */
+export const outcomeTwoTargets: PreviewOutcome = {
+  ...outcomeVerified,
+  targets: [
+    { ...verifiedTarget, lose: { state: 'withheld', reason: 'removal-unverified' } },
+    {
+      groupId: FAKE_LONG_GROUP,
+      wouldBe: verifiedTarget.wouldBe,
+      gain: { state: 'withheld', reason: 'members-not-read' },
+      lose: { state: 'withheld', reason: 'removal-unverified' },
+    },
+  ],
+  changed: {
+    sample: changes.filter((change) => change.change === 'join').slice(0, 3),
+    total: { state: 'withheld', reason: 'removal-unverified' },
+  },
+};
+
+/** The impact block for {@link outcomeTwoTargets}. */
+export const twoTargetImpact: PreviewImpact = {
+  groups: [
+    ...fakeImpact.groups,
+    {
+      groupId: FAKE_LONG_GROUP,
+      pushApps: { state: 'withheld', reason: 'apps-incomplete' },
+      otherRules: { state: 'known', items: [] },
+    },
+  ],
+  snapshotAt: fakeImpact.snapshotAt,
+};
+
 /** No impact block (a new rule with no targets). */
 export const noImpact: PreviewImpact = { groups: [], snapshotAt: null };
 
-/** The pinned user, decided by the real engine against the fake draft. */
-export function pinnedVerdict(department: string): NonNullable<PinnedUserView> {
-  const user = fakeUser(0, department);
+/** The test user, decided by the real engine against the fake draft. */
+export function pinnedVerdict(
+  department: string,
+  status: UserStatus = 'ACTIVE',
+  statusScope: StatusScope = 'in',
+): NonNullable<PinnedUserView> {
+  const user = fakeUser(0, department, status);
   const draft = { ...fakeRule, conditionExpression: FAKE_EXPRESSION };
   return {
-    kind: 'verdict',
-    name: `${user.profile.firstName} ${user.profile.lastName}`,
-    user,
-    groupContext: [],
+    chosen: { userId: user.id, name: `${user.profile.firstName} ${user.profile.lastName}` },
+    subject: { status: 'loaded', userId: user.id, user, groups: [], groupContext: [] },
     verdict: assessRuleForUser(draft, { user, groupContext: [] }),
-    statusScope: 'in',
+    statusScope,
   };
 }
 
-/** The pinned user before it is checked. */
+/** The test user chosen (the one open in the Okta tab) and not yet read. */
 export const pinnedOffer: NonNullable<PinnedUserView> = {
-  kind: 'offer',
-  name: 'Ada Example0',
-  quote: PINNED_USER_QUOTE,
+  chosen: { userId: '00uFAKE0000000000000', name: 'Ada Example0' },
+  subject: { status: 'idle' },
+  verdict: null,
+  statusScope: null,
 };

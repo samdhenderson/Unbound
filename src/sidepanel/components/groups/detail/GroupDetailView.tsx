@@ -40,6 +40,7 @@ import { useGroupMemberExplorer } from './groupDetailView/useGroupMemberExplorer
 import { useGroupRungLoads } from './groupDetailView/useGroupRungLoads';
 import { useGroupRungRefresh } from './groupDetailView/useGroupRungRefresh';
 import { useRuleGroupNames } from './groupDetailView/useRuleGroupNames';
+import { useGroupSourceNames } from '../../../hooks/useGroupSourceNames';
 import { useGroupCohortVerb } from './useGroupCohortVerb';
 import { useGroupSelectionActions } from './useGroupSelectionActions';
 import GroupActionBar from './GroupActionBar';
@@ -56,6 +57,7 @@ import { useMemberMfaScan } from '../../../hooks/useMemberMfaScan';
 import { useGroupMembersSection } from './useGroupMembersSection';
 import { useRemoveDeprovisioned } from './useRemoveDeprovisioned';
 import { useFeedingRuleHandoff } from './useFeedingRuleHandoff';
+import { groupSourceApp } from './groupSourceApp';
 import { invalidate } from '../../../cache/entityCache';
 import { cacheKeys } from '../../../cache/keys';
 
@@ -109,6 +111,8 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     oktaOrigin,
     isActive,
   });
+  // Imported groups' source apps, from the snapshot: no request.
+  const resolveGroupSource = useGroupSourceNames({ oktaOrigin, enabled: isActive });
   // `resummarize` keeps the membership-source meter honest after a write: the
   // cache invalidation fixes the *next* read, but the meter is React state and
   // would otherwise show pre-mutation counts for as long as the view stayed open.
@@ -132,6 +136,9 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     oktaOrigin: oktaOrigin ?? null,
     onResult: results.onResult,
   });
+
+  // Where an app group comes from, for About this group: on the summary, no request.
+  const sourceApp = useMemo(() => groupSourceApp(group), [group]);
 
   const membersSection = useGroupMembersSection(
     group,
@@ -301,13 +308,14 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
       >
         {/* Between the strip and the tabs: the panes are conditionally rendered,
             so a pane-local mount would die on a tab switch. */}
-        {userCheck.subject.status !== 'idle' && (
+        {userCheck.chosen && userCheck.openPicker && (
           <GroupUserCheckSection
+            chosen={userCheck.chosen}
             subject={userCheck.subject}
             check={userCheck.check}
-            groupName={group.name}
             resolveGroupName={resolveRuleGroupName}
-            onClear={userCheck.clear}
+            onChoose={userCheck.openPicker}
+            onCheck={userCheck.read}
             onRetry={userCheck.retry}
           />
         )}
@@ -328,9 +336,11 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           memberCohort={memberCohort}
           proveMemberSource={proveMemberSource}
           resolveRuleGroupName={resolveRuleGroupName}
+          resolveGroupSource={resolveGroupSource}
           filterMembersBy={filterMembersBy}
           openInsights={openInsights}
           mfaCoverageLanding={mfaCoverageLanding}
+          sourceApp={sourceApp}
         />
       </Rung>
 

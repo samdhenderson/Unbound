@@ -48,7 +48,7 @@ export type QualificationSubjectState =
 
 /** Options for {@link useQualificationSubject}. */
 export interface UseQualificationSubjectOptions {
-  /** The tab whose content script serves the two requests; `null` when none. */
+  /** The tab whose content script serves the subject's reads; `null` when none. */
   targetTabId: number | null;
   /**
    * The rung identity this subject belongs to. A change retracts the subject

@@ -189,7 +189,7 @@ function rule(
  * maintainer that fills it instead.
  */
 export const demoRules: OktaGroupRule[] = [
-  rule(1, 'Everyone → VPN', 'user.status == "ACTIVE"', [fakeId('00g', 14)]),
+  rule(1, 'Everyone → VPN', 'user.getInternalProperty("status") == "ACTIVE"', [fakeId('00g', 14)]),
   rule(2, 'Engineering by department', 'user.department == "Engineering"', [fakeId('00g', 2)]),
   rule(
     3,
@@ -283,10 +283,13 @@ function app(
 /** The provisioning features Okta reports for the demo's group-push apps. */
 const GROUP_PUSH_FEATURES = ['GROUP_PUSH', 'IMPORT_NEW_USERS'] as const;
 
+/** What Okta reports for an app that can master a user's profile. */
+const PROFILE_SOURCE_FEATURES = ['PROFILE_MASTERING'] as const;
+
 /** The org's app inventory. */
 export const demoApps: OktaAppListItem[] = [
   app(1, 'salesforce', 'Salesforce', 'SAML_2_0', 'ACTIVE', GROUP_PUSH_FEATURES),
-  app(2, 'workday', 'Workday HR', 'SAML_2_0'),
+  app(2, 'workday', 'Workday', 'SAML_2_0', 'ACTIVE', PROFILE_SOURCE_FEATURES),
   app(3, 'github', 'GitHub Enterprise', 'SAML_2_0', 'ACTIVE', GROUP_PUSH_FEATURES),
   app(4, 'slack', 'Slack', 'SAML_2_0', 'ACTIVE', GROUP_PUSH_FEATURES),
   app(5, 'zoom', 'Zoom', 'SAML_2_0', 'ACTIVE', GROUP_PUSH_FEATURES),
@@ -297,6 +300,7 @@ export const demoApps: OktaAppListItem[] = [
   app(10, 'docusign', 'DocuSign', 'SAML_2_0'),
   app(11, 'netsuite', 'NetSuite', 'SAML_2_0', 'INACTIVE'),
   app(12, 'pagerduty', 'PagerDuty', 'SAML_2_0'),
+  app(13, 'active_directory', 'Corp AD', 'AUTO_LOGIN', 'ACTIVE', PROFILE_SOURCE_FEATURES),
 ];
 
 /**

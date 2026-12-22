@@ -38,6 +38,7 @@ import {
 } from '../../members/memberAnalytics';
 import type { AttributeReferencingRule } from '../../../../shared/rules/groupAttributeIndex';
 import type { SourceStatus } from '../../../hooks/useGroupSource';
+import type { GroupSourceApp } from './groupSourceApp';
 import type { OktaUser, MemberMfaResult, MfaScanStatus } from '../../../../shared/types';
 import type { MfaCoverageLanding } from './useInsightsSectionArrival';
 
@@ -99,6 +100,8 @@ interface GroupInsightsPaneProps {
    * Omitted, the section arrives closed like the others.
    */
   mfaCoverageLanding?: MfaCoverageLanding;
+  /** Where an app group comes from, for "About this group". Omitted for a group Okta owns. */
+  sourceApp?: GroupSourceApp | null;
 }
 
 /** No value can be an active filter here, because this pane has no member list. */
@@ -130,6 +133,7 @@ const GroupInsightsPane: React.FC<GroupInsightsPaneProps> = ({
   lastUpdated,
   lastMembershipUpdated,
   mfaCoverageLanding,
+  sourceApp = null,
 }) => {
   const rosterReady = memberStatus === 'done' && members !== null;
 
@@ -241,6 +245,7 @@ const GroupInsightsPane: React.FC<GroupInsightsPaneProps> = ({
           created={created}
           lastUpdated={lastUpdated}
           lastMembershipUpdated={lastMembershipUpdated}
+          sourceApp={sourceApp}
         />
       </DetailSection>
 

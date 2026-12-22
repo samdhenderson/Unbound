@@ -14,6 +14,7 @@
 
 import type { SchedulerState, SchedulerMetrics } from './scheduler/types';
 import type { PlanEstimate, PlanLegInput } from './scheduler/plan';
+import type { GroupDirectoryProfile } from './schemas/okta';
 
 /** An Okta user as returned by the Users API, with a partly-typed profile. */
 export interface OktaUser {
@@ -32,10 +33,9 @@ export interface OktaUser {
     }>;
   };
   /**
-   * How the *account* is mastered, as opposed to how one attribute is.
-   * `provider.type` is `'OKTA'` when Okta owns the credential, or
-   * `'ACTIVE_DIRECTORY'`/`'IMPORT'`/`'FEDERATION'` otherwise: the signal that
-   * decides whether `login` may be edited. Narrow on purpose: the zod schema
+   * The credential provider: who validates the password. `provider.type` is one of
+   * `ACTIVE_DIRECTORY | FEDERATION | IMPORT | LDAP | OKTA | SOCIAL`; `IMPORT` is an
+   * imported password hash. The panel reads it to decide whether `login` may be edited. Narrow on purpose: the zod schema
    * strips `credentials.password`/`recovery_question` at the boundary.
    */
   credentials?: {
@@ -176,6 +176,11 @@ export interface RuleConflict {
   severity: 'high' | 'medium' | 'low';
   /** IDs of the groups both rules assign to. */
   affectedGroups: string[];
+  /**
+   * The `user.*` attributes both conditions read. Absent on a conflict held from before the
+   * field existed, which states no attributes rather than none.
+   */
+  sharedAttributes?: string[];
 }
 
 /** A rule shaped for UI display (simplified condition, extracted attrs, conflicts). */
@@ -214,7 +219,6 @@ export interface FormattedRule {
   missingGroupIds?: string[];
   created: string;
   lastUpdated: string;
-  affectsCurrentGroup?: boolean;
   conflicts?: RuleConflict[];
 }
 
@@ -427,7 +431,6 @@ export interface MessageResponse<T = any> extends ApiResponse<T> {
   count?: number;
   rules?: OktaGroupRule[];
   formattedRules?: FormattedRule[];
-  stats?: RuleStats;
   conflicts?: RuleConflict[];
 }
 
@@ -470,22 +473,6 @@ export type OperationPlanUpdate = {
 
 /** The {@link OperationPlanUpdate} payload as it travels over `chrome.runtime`. */
 export type UpdateOperationPlanMessage = { action: 'updateOperationPlan' } & OperationPlanUpdate;
-
-/** Aggregate counts across a set of rules. */
-export interface RuleStats {
-  /** Every rule counted, whatever its {@link GroupRuleStatus}. */
-  total: number;
-  /** Rules whose status is exactly `ACTIVE`. */
-  active: number;
-  /**
-   * Rules whose status is exactly `INACTIVE`, a deliberate pause. `INVALID`
-   * rules count in {@link RuleStats.total} but in neither `active` nor
-   * `inactive`, so the two need not sum to the total; they are surfaced per-row
-   * as a `danger` mark instead of as a count.
-   */
-  inactive: number;
-  conflicts: number;
-}
 
 /** Callback invoked during long-running bulk operations to report progress. */
 export interface ProgressCallback {
@@ -671,6 +658,12 @@ export interface GroupSummary {
   selected?: boolean;
   sourceAppId?: string;
   sourceAppName?: string;
+  /**
+   * The directory fields of an app group's profile (`dn`, `samAccountName`, …),
+   * present only when at least one parsed. Absent on a live-search row, which
+   * does not carry them; the detail page reads the group by id instead.
+   */
+  directory?: GroupDirectoryProfile;
   created?: Date;
   pushMappings?: PushGroupMapping[];
 }

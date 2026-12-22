@@ -27,15 +27,19 @@
  *   emits each argument as a {@link GroupNameQuery}: the group search
  *   (`GET /api/v1/groups?search=`) whose results include every group the function can match.
  *   The read layer walks that search whole, then the rosters of every group it found. A group
- *   search that folds case returns extra groups, never fewer, so the roster union still holds
- *   every member of every matching group; the evaluator then decides each user against the
+ *   search that folds case returns every case variant, so the roster union holds every
+ *   member of every matching group; the evaluator then decides each user against the
  *   real names. The function matches across every group source, so this holds only if the
- *   search returns every group type. Until `groupSearchCoversEveryType` is verified the
- *   functions are refused (`group-search-scope-unverified`).
+ *   search returns every group type and, since `isMemberOfGroupName` matches across ASCII case (ADR 0039),
+ *   every case variant. Until `groupSearchCoversEveryType` and `groupSearchFoldsCase` are
+ *   verified the functions are refused (`group-search-scope-unverified`,
+ *   `group-search-case-unverified`). `isMemberOfAnyGroupName` still translates; Okta refuses it
+ *   at save, so the evaluator never matches it.
  * - Status is never narrowed. Every user search ends in `(status eq "ACTIVE" or … every
  *   status)`, so the candidate set does not depend on which statuses a bare `search` returns
  *   and the step-down can split the matches by status itself. A status clause the condition
- *   states is kept.
+ *   states (`user.getInternalProperty("status") == "X"`) is kept. `user.status` and the other
+ *   top-level names bound nothing: the evaluator withholds them (`top-level-field`).
  * - Pure: no I/O, no logging. Literals, attribute names and group names are tenant data; they
  *   leave here only inside a search string, JSON-quoted (the form Okta's `search` takes for a
  *   string).
@@ -64,7 +68,7 @@ export type CandidateWithheldReason =
   | 'negation'
   /** An attribute read under a transform (`String.toLowerCase(user.x)`, …). */
   | 'transformed-attribute'
-  /** `String.endsWith`: `ew` is System Log only. */
+  /** `String.endsWith`: Okta refuses it in a rule, and `ew` is System Log only. */
   | 'substring-test'
   /** A `stringContains` / `…NameContains` literal under three characters, which `co` refuses. */
   | 'short-substring'
@@ -84,6 +88,14 @@ export type CandidateWithheldReason =
   | 'group-search-scope-unverified'
   /** A name-based group function: a group search was verified to miss some group type. */
   | 'group-search-scope-partial'
+  /** A name-based group function: whether a group search returns every case variant of a name is not verified. */
+  | 'group-search-case-unverified'
+  /** A name-based group function: a group search was verified to match case exactly. */
+  | 'group-search-case-exact'
+  /** `<` or `<=`: a user without the attribute matches, and no search returns users without it. */
+  | 'null-orders-lowest'
+  /** `>` below zero or `>=` at or below it: met by a missing value read as 0, which test 5 allows. */
+  | 'null-as-zero'
   /** `isMemberOfGroupNameRegex`: no group search matches a regular expression. */
   | 'group-name-regex'
   /** A group function not called with non-empty string literals of the right arity. */
@@ -98,9 +110,9 @@ export type CandidateWithheldReason =
   | 'attribute-name'
   /** A literal holding a control character, unsafe to hand Okta's search parser. */
   | 'literal-unsearchable'
-  /** A schema attribute shares its name with a top-level user field. */
-  | 'top-level-shadowed'
-  /** `user.status` compared with a string that is not an Okta status. */
+  /** `user.<name>` names a top-level account field, which the evaluator never answers. */
+  | 'top-level-field'
+  /** `user.getInternalProperty("status")` compared with a string that is not an Okta status. */
   | 'unknown-status'
   /** `String.startsWith(user.x, "")`: Okta's `sw ""` is unpinned. */
   | 'empty-prefix'
@@ -194,7 +206,7 @@ export const EVERY_STATUS = userStatusSchema.options
   .map((status) => `status eq "${status}"`)
   .join(' or ');
 
-/** Okta's statuses, for checking a `user.status` literal. */
+/** Okta's statuses, for checking a status literal. */
 const STATUSES: ReadonlySet<string> = new Set(userStatusSchema.options);
 
 /** Evaluator relational operator → Okta search operator (subject on the left). */
@@ -237,16 +249,24 @@ type Scalar = string | number | boolean | null;
 /** The schema's type for an attribute, as the search needs to know it. */
 type AttributeType = 'string' | 'number' | 'integer' | 'boolean';
 
+/**
+ * `user.getInternalProperty("status")` as a comparison subject. A symbol, so no
+ * attribute name, however it is spelled, can stand for it.
+ */
+const INTERNAL_STATUS: unique symbol = Symbol('internal-status');
+
+/** What a comparison reads: a `user.*` attribute name, or the account status. */
+type SubjectName = string | typeof INTERNAL_STATUS;
+
 /** How a `user.*` read resolves for search purposes, or why it cannot. */
 type Subject =
   | { readonly kind: 'profile'; readonly name: string; readonly type: AttributeType }
   | { readonly kind: 'status' }
   | { readonly kind: 'refused'; readonly reason: CandidateWithheldReason };
 
-/** A profile attribute's declared schema type, the bare `status` field, or a refusal. */
+/** A profile attribute's declared schema type, or a refusal. */
 type Declared =
   | { readonly kind: 'profile'; readonly declared: string | null }
-  | { readonly kind: 'status' }
   | { readonly kind: 'refused'; readonly reason: CandidateWithheldReason };
 
 const none = (reason: CandidateWithheldReason): Constraint => ({ kind: 'none', reason });
@@ -292,27 +312,22 @@ function isTransformedRead(node: jsep.Expression): boolean {
 }
 
 /**
- * How a `user.*` read resolves, mirroring the evaluator: the profile first, then, only for a
- * user who does not carry the attribute, a top-level field from `USER_TOP_LEVEL_FIELDS`. A
- * schema attribute that shares a top-level field's name is refused (`top-level-shadowed`),
- * because no single search covers both halves. Also the unknown and unsafe-name checks every
+ * How a `user.*` read resolves, mirroring the evaluator: a name in `USER_TOP_LEVEL_FIELDS`
+ * is refused (`top-level-field`), as the evaluator withholds it whatever the profile holds;
+ * anything else is a profile attribute. Also the unknown and unsafe-name checks every
  * subject shares.
  */
 function declaredOf(name: string, schema: OktaUserProfileSchema): Declared {
+  if (USER_TOP_LEVEL_FIELDS.has(name)) return { kind: 'refused', reason: 'top-level-field' };
   const declared = schemaTypeOf(schema, name);
-  const topLevel = USER_TOP_LEVEL_FIELDS.has(name);
-  if (declared !== undefined && topLevel) return { kind: 'refused', reason: 'top-level-shadowed' };
-  if (declared === undefined) {
-    return name === 'status'
-      ? { kind: 'status' }
-      : { kind: 'refused', reason: 'unknown-attribute' };
-  }
+  if (declared === undefined) return { kind: 'refused', reason: 'unknown-attribute' };
   if (!ATTRIBUTE_NAME.test(name)) return { kind: 'refused', reason: 'attribute-name' };
   return { kind: 'profile', declared };
 }
 
 /** A scalar subject a comparison can search on, or why not. */
-function subjectOf(name: string, schema: OktaUserProfileSchema): Subject {
+function subjectOf(name: SubjectName, schema: OktaUserProfileSchema): Subject {
+  if (name === INTERNAL_STATUS) return { kind: 'status' };
   const resolved = declaredOf(name, schema);
   if (resolved.kind !== 'profile') return resolved;
   const { declared } = resolved;
@@ -398,7 +413,7 @@ function distinctSources(sources: readonly RosterSource[]): RosterUnion {
  * `user.attr != null`: the attribute holds any value. See the module remarks for why `pr` is
  * gated.
  */
-function presence(name: string, { schema, facts }: Context): Constraint {
+function presence(name: SubjectName, { schema, facts }: Context): Constraint {
   const subject = subjectOf(name, schema);
   if (subject.kind === 'refused') return none(subject.reason);
   // Every user has a status: the clause bounds no one.
@@ -427,11 +442,23 @@ export function groupNameScopeRefusal(
 ): CandidateWithheldReason | undefined {
   const { state } = facts.groupSearchCoversEveryType;
   if (state.status === 'pending') return 'group-search-scope-unverified';
-  return state.value ? undefined : 'group-search-scope-partial';
+  if (!state.value) return 'group-search-scope-partial';
+  const folds = facts.groupSearchFoldsCase.state;
+  if (folds.status === 'pending') return 'group-search-case-unverified';
+  return folds.value ? undefined : 'group-search-case-exact';
 }
 
-/** `subject <operator> literal`, normalised to subject-on-the-left. */
-function comparison(operator: string, name: string, value: Scalar, context: Context): Constraint {
+/**
+ * `subject <operator> literal`, normalised to subject-on-the-left. The account status
+ * narrows by `status eq`: the evaluator matches it only for a user holding exactly that
+ * status, and the search returns every such user.
+ */
+function comparison(
+  operator: string,
+  name: SubjectName,
+  value: Scalar,
+  context: Context,
+): Constraint {
   if (INEQUALITY.has(operator)) return value === null ? presence(name, context) : none('negation');
   const subject = subjectOf(name, context.schema);
   if (subject.kind === 'refused') return none(subject.reason);
@@ -451,10 +478,29 @@ function comparison(operator: string, name: string, value: Scalar, context: Cont
 
   const relational = RELATIONAL_SEARCH_OPERATORS.get(operator);
   if (!relational) return none('unsupported-clause');
-  // The evaluator orders numbers only; a relational test on any other type is
-  // unevaluable, so it never matches and needs no candidate.
+  // A missing value met `< 3` (ADR 0039, test 5), so `<` and `<=` can match users without
+  // the attribute, whom no search returns.
+  if (relational === 'lt' || relational === 'le') return none('null-orders-lowest');
+  // Okta's ordering of text in a search is not checked against the evaluator's.
   if (subject.type !== 'number' && subject.type !== 'integer') return none('literal-type');
+  // Test 5 also fits a missing value read as 0, which meets `> -2` or `>= 0` unseen by a search.
+  if (typeof value === 'number' && (relational === 'gt' ? value < 0 : value <= 0)) {
+    return none('null-as-zero');
+  }
   return atom(`profile.${subject.name} ${relational} ${searchLiteral(value)}`);
+}
+
+/** `user.getInternalProperty("status")`, exactly. */
+function isInternalStatusRead(node: jsep.Expression): boolean {
+  const call = asCallExpression(node);
+  if (!call || calleeNameOf(call) !== 'user.getInternalProperty') return false;
+  const [argument] = call.arguments;
+  return call.arguments.length === 1 && !!argument && asLiteral(argument)?.value === 'status';
+}
+
+/** What a comparison side reads, or `undefined` when it is neither an attribute nor the status. */
+function subjectNameOf(node: jsep.Expression): SubjectName | undefined {
+  return isInternalStatusRead(node) ? INTERNAL_STATUS : attributeNameOf(node);
 }
 
 /** A binary comparison clause. */
@@ -464,8 +510,8 @@ function binaryClause(binary: jsep.BinaryExpression, context: Context): Constrai
     EQUALITY.has(operator) || INEQUALITY.has(operator) || RELATIONAL_SEARCH_OPERATORS.has(operator);
   if (!isComparison) return none('unsupported-clause');
 
-  const leftName = attributeNameOf(binary.left);
-  const rightName = attributeNameOf(binary.right);
+  const leftName = subjectNameOf(binary.left);
+  const rightName = subjectNameOf(binary.right);
   if (leftName !== undefined && rightName === undefined) {
     const value = scalarOf(binary.right);
     if (value !== undefined) return comparison(operator, leftName, value, context);
@@ -555,7 +601,7 @@ function arrayContainsClause(call: jsep.CallExpression, { schema, facts }: Conte
   }
   const resolved = declaredOf(attribute, schema);
   if (resolved.kind === 'refused') return none(resolved.reason);
-  if (resolved.kind === 'status' || resolved.declared !== 'array') return none('attribute-type');
+  if (resolved.declared !== 'array') return none('attribute-type');
   const needle = scalarOf(needleNode);
   if (needle === undefined || needle === null) return none('literal-type');
   // `JSON.stringify(Infinity)` is `null`: a non-finite number has no search literal.
@@ -709,20 +755,23 @@ function finish(fragment: Fragment): string {
  * | `user.attr == n` (number / integer attribute)      | `profile.attr eq n`               |
  * | `user.attr == true` (boolean attribute)            | `profile.attr eq true`            |
  * | `user.attr` alone (boolean attribute)              | `profile.attr eq true`            |
- * | `user.attr < n`, `<=`, `>`, `>=` (number attribute) | `profile.attr lt/le/gt/ge n`      |
+ * | `user.attr > n`, `>=` (number attribute)            | `profile.attr gt/ge n`            |
  * | `String.startsWith(user.attr, "s")` (string attr)  | `profile.attr sw "s"`             |
  * | `String.stringContains(user.attr, "abc")` (string attr, 3+ characters) | `profile.attr co "abc"` |
  * | `user.attr != null` (number, integer, boolean)     | `profile.attr pr`, once `userSearchPresentZeroFalse` is verified |
  * | `user.attr != null` (string)                       | `profile.attr pr`, once `userSearchPresentEmptyString` is verified |
  * | `Arrays.contains(user.arr, "v")` (scalar items)    | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified |
- * | `user.status == "ACTIVE"` (no profile `status`)    | `status eq "ACTIVE"`              |
+ * | `user.getInternalProperty("status") == "ACTIVE"`  | `status eq "ACTIVE"`              |
+ * | `user.status`, `user.id` or another top-level name | no constraint (`top-level-field`) |
+ * | `user.getInternalProperty("id") == "00u…"`         | no constraint (`unsupported-clause`): no recorded fact pins `id eq` |
  * | `isMemberOfGroup("00g…")`, `isMemberOfAnyGroup(…)` | the rosters of those groups       |
- * | `isMemberOfGroupName("n")`, `isMemberOfAnyGroupName(…)` | the rosters of every group `profile.name eq "n"` finds, once `groupSearchCoversEveryType` is verified |
+ * | `isMemberOfGroupName("n")`, `isMemberOfAnyGroupName(…)` | the rosters of every group `profile.name eq "n"` finds, once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified |
  * | `isMemberOfGroupNameStartsWith("n")`               | the rosters of every group `profile.name sw "n"` finds, likewise |
  * | `isMemberOfGroupNameContains("abc")` (3+ characters) | the rosters of every group `profile.name co "abc"` finds, likewise |
  *
  * A literal on the left is mirrored (`5 < user.x` is `user.x > 5`). Everything else is refused
- * with a {@link CandidateWithheldReason}: `String.endsWith` (`ew` is System Log only), a
+ * with a {@link CandidateWithheldReason}: `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it,
+ * `String.endsWith` (Okta refuses it in a rule; `ew` is System Log only), a
  * `stringContains` or `…NameContains` literal under three characters (Okta's `co` refuses it),
  * any attribute under a transform (`String.toLowerCase(user.x)`: whether `eq` folds case is
  * unverified, and other transforms have no search operator at all), the other `Arrays.*`

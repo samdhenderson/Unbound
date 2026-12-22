@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OktaUserProfileSchema } from '../../../schemas/okta';
 import { createDoc } from '../document';
-import { lintArgCounts, lintArgTypes } from './calls';
+import { lintArgCounts, lintArgTypes, lintCsvAttributes } from './calls';
 import { lintUnevaluable } from './functions';
 import { lint } from './index';
 
@@ -42,6 +42,7 @@ describe('lintArgCounts', () => {
     ['isMemberOfAnyGroup()', 0],
     ['String.stringSwitch(user.department, "d", "k") == "x"', 3],
     ['String.toLowerCase(user.department, "x") == "y"', 2],
+    ['String.replaceFirst(user.department) == "x"', 1],
   ])('reports %s', (source, argCount) => {
     const [finding] = lintArgCounts(createDoc(source));
     expect(finding).toMatchObject({ code: 'arg-count', data: { argCount } });
@@ -51,10 +52,8 @@ describe('lintArgCounts', () => {
     'String.substring(user.department, 0, 2) == "x"',
     'isMemberOfAnyGroup("00gFAKE0000000000001", "00gFAKE0000000000002", "00gFAKE0000000000003")',
     'String.stringSwitch(user.department, "d", "k1", "v1", "k2", "v2") == "x"',
-    // A namespace and an unpinned function have no signature to count against;
-    // a refused call is left to refused-function.
+    // A namespace has no signature to count against.
     'Time.now() == "x"',
-    'String.replaceFirst(user.department) == "x"',
   ])('reports nothing for %s', (source) => {
     expect(lintArgCounts(createDoc(source))).toEqual([]);
   });
@@ -74,9 +73,10 @@ describe('lintArgCounts', () => {
   });
 
   it('keeps unevaluable-here for a clause whose first reason is not fn-arity', () => {
-    const source = 'user.getInternalProperty("status") == String.substring(user.department, 0)';
+    const source =
+      'user.getInternalProperty(user.department) == String.substring(user.department, 0)';
     expect(lintUnevaluable(createDoc(source))).toMatchObject([
-      { code: 'unevaluable-here', data: { reasonCode: 'unknown-fn' } },
+      { code: 'unevaluable-here', data: { reasonCode: 'internal-property' } },
     ]);
   });
 
@@ -100,7 +100,7 @@ describe('lintArgTypes', () => {
 
   it.each([
     ['String.substring(user.department, "0", 2) == "x"', 1, 'number', 'string'],
-    ['Arrays.size(user.department) > 1', 0, 'array', 'string'],
+    ['Arrays.size(user.level) > 1', 0, 'array', 'number'],
     ['isMemberOfAnyGroup("00gFAKE0000000000001", 42)', 1, 'string', 'number'],
     ['String.stringSwitch(user.department, "d", "k", 3) == "x"', 3, 'string', 'number'],
     ['String.len(String.len(user.department)) > 1', 0, 'string', 'number'],
@@ -117,6 +117,10 @@ describe('lintArgTypes', () => {
     'Arrays.contains(user.roles, "admin")',
     // A refused call is left to refused-function.
     'Convert.toInt(42) > 1',
+    // Okta reads comma-separated text in any Arrays slot as a list.
+    'Arrays.size(user.department) > 1',
+    "Arrays.contains('us,uk', String.toLowerCase(user.department))",
+    "Arrays.contains(user.roles, 'admin') && Arrays.isEmpty('a,b')",
   ])('reports nothing for %s', (source) => {
     expect(lintArgTypes(createDoc(source), { schema })).toEqual([]);
   });
@@ -131,5 +135,42 @@ describe('lintArgTypes', () => {
       expect(lintArgTypes(createDoc(source), { schema })).toEqual([]);
     }
     expect(lintArgTypes(createDoc('String.startsWith(user.level, "4")'), {})).toEqual([]);
+  });
+});
+
+describe('lintCsvAttributes', () => {
+  it('notes a text attribute in an Arrays.* list slot, naming both', () => {
+    const findings = lintCsvAttributes(createDoc('Arrays.contains(user.department, "Sales")'), {
+      schema,
+    });
+    expect(findings).toMatchObject([
+      {
+        code: 'csv-attribute',
+        severity: 'info',
+        data: { function: 'Arrays.contains', attribute: 'department' },
+      },
+    ]);
+  });
+
+  it('is silent for a list attribute, a literal list, or without a schema', () => {
+    expect(
+      lintCsvAttributes(createDoc('Arrays.contains(user.roles, "admin")'), { schema }),
+    ).toEqual([]);
+    expect(
+      lintCsvAttributes(createDoc('Arrays.contains({"a", "b"}, user.department)'), { schema }),
+    ).toEqual([]);
+    expect(lintCsvAttributes(createDoc('Arrays.contains(user.department, "Sales")'))).toEqual([]);
+  });
+});
+
+describe('lintUnevaluable leaves syntax SpEL lacks to its own lint', () => {
+  it('reports no unevaluable-here for ===, ; or a chained comparison', () => {
+    for (const source of [
+      'user.department === "Sales"',
+      'user.department == "Sales";',
+      'user.level > 3 == true',
+    ]) {
+      expect(lintUnevaluable(createDoc(source), { schema })).toEqual([]);
+    }
   });
 });

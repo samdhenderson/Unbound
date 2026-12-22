@@ -84,6 +84,8 @@ describe('suggestAt — functions', () => {
       'Arrays.size()',
       'Arrays.toCsvString()',
       'Arrays.get()',
+      'Arrays.add()',
+      'Arrays.flatten()',
     ]);
   });
 
@@ -120,8 +122,8 @@ describe('suggestAt — functions', () => {
     }
     expect(at('Time.|')).toBeNull();
     expect(at('Instant|')).toBeNull();
-    expect(at('String.replaceF|')).toBeNull();
-    expect(at('Arrays.fl|')).toBeNull();
+    expect(at('Arrays.rem|')).toBeNull();
+    expect(at('Arrays.cl|')).toBeNull();
   });
 });
 

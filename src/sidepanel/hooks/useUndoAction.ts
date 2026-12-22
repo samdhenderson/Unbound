@@ -382,7 +382,7 @@ async function undoBulkProfileRun(
 /** Why a rule-target undo was blocked on the fresh read, as a sentence for the UI. */
 const RULE_UNDO_BLOCKED: Record<BlockReason, string> = {
   broken:
-    'This rule is Broken. Okta won’t accept edits to its target groups until its condition is fixed in Okta.',
+    'This rule is Broken. Okta can no longer evaluate it, so its target groups were not restored.',
   zero: 'The edit recorded no previous target groups, so there is nothing to write back.',
   'over-limit': 'The previous target groups number more than Okta allows on one rule (100).',
   unchanged: 'The rule already has its previous target groups and name. Nothing was written.',
@@ -401,7 +401,7 @@ const RULE_UNDO_BLOCKED: Record<BlockReason, string> = {
 const RULE_CONDITION_UNDO_BLOCKED: Record<BlockReason, string> = {
   ...RULE_UNDO_BLOCKED,
   broken:
-    'This rule is Broken. Okta won’t accept edits to its definition until its condition is fixed in Okta.',
+    'This rule is Broken. Okta can no longer evaluate it, so its definition was not restored.',
   unchanged:
     'The rule already has its previous name, target groups and condition. Nothing was written.',
 };

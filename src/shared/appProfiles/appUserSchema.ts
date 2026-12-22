@@ -301,7 +301,10 @@ export function checkMappedValue(
   const parsed = parseRuleExpression(mapped.expression);
   if (!parsed.ok) return { status: 'unchecked', cause: 'expression-not-evaluated' };
   const evaluation = evaluateRuleNode(parsed.ast, { user: subject.user });
-  if (!evaluation.resolved) return { status: 'unchecked', cause: 'expression-not-evaluated' };
+  // A false that may instead be a stop is no value the mapping is known to yield.
+  if (!evaluation.resolved || evaluation.orStops) {
+    return { status: 'unchecked', cause: 'expression-not-evaluated' };
+  }
   const expected = canonicalValue(evaluation.value);
   if (expected === null) return { status: 'unchecked', cause: 'mapping-yields-null' };
   if (!fitsValueType(expected, attribute.valueType)) {

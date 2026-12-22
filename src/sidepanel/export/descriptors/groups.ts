@@ -27,6 +27,32 @@ import {
  * passthrough, so a group missing `_embedded` still validates.
  */
 export const groupWithStatsSchema = oktaGroupListItemSchema.extend({
+  // Active Directory groups carry `dn` and `windowsDomainQualifiedName`; a caught
+  // field degrades to absent so one odd value never drops the row.
+  profile: oktaGroupListItemSchema.shape.profile
+    .unwrap()
+    .extend({
+      dn: z.string().optional().catch(undefined),
+      windowsDomainQualifiedName: z.string().optional().catch(undefined),
+    })
+    .optional(),
+  /** The app an `APP_GROUP` is sourced from; `_links.apps` is the fallback pointer. */
+  source: z
+    .object({ id: z.string().optional().catch(undefined) })
+    .passthrough()
+    .nullish()
+    .catch(undefined),
+  _links: z
+    .object({
+      apps: z
+        .object({ href: z.string().optional().catch(undefined) })
+        .passthrough()
+        .optional()
+        .catch(undefined),
+    })
+    .passthrough()
+    .optional()
+    .catch(undefined),
   created: z.string().nullish(),
   lastUpdated: z.string().nullish(),
   /** When the roster last changed. Nullish: Okta documents no guarantee it is set. */
@@ -50,6 +76,13 @@ export const groupWithStatsSchema = oktaGroupListItemSchema.extend({
 
 /** A validated group row including optional `expand=stats` counts. */
 export type GroupWithStats = z.infer<typeof groupWithStatsSchema>;
+
+/** The source app id of an app-sourced group: `source.id`, else the id in `_links.apps.href`. */
+function sourceAppId(g: GroupWithStats): string | undefined {
+  const id = g.source?.id;
+  if (id) return id;
+  return g._links?.apps?.href?.match(/\/apps\/([^/?#]+)/)?.[1];
+}
 
 /**
  * The columns available when exporting groups. `base` reads the top-level group
@@ -99,6 +132,29 @@ export const groupColumns: ExportColumn<GroupWithStats>[] = [
     group: 'profile',
     defaultEnabled: true,
     accessor: (g) => g.profile?.description,
+  },
+  {
+    // The id, not the app's label: the label needs `expand=app`, which the engine's
+    // single-valued `expand` cannot send alongside `stats`.
+    id: 'sourceAppId',
+    label: 'Source app ID',
+    group: 'base',
+    defaultEnabled: false,
+    accessor: sourceAppId,
+  },
+  {
+    id: 'dn',
+    label: 'Distinguished name',
+    group: 'profile',
+    defaultEnabled: false,
+    accessor: (g) => g.profile?.dn,
+  },
+  {
+    id: 'windowsDomainQualifiedName',
+    label: 'Windows name',
+    group: 'profile',
+    defaultEnabled: false,
+    accessor: (g) => g.profile?.windowsDomainQualifiedName,
   },
   {
     id: 'memberCount',

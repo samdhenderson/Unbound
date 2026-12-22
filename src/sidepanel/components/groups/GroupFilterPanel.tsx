@@ -47,6 +47,11 @@ interface GroupFilterPanelProps {
   setPushAppFilter: Dispatch<SetStateAction<Set<string>>>;
   /** Push-target apps available as filter chips. */
   availablePushApps: { id: string; name: string }[];
+  /** Set of source app ids to filter by (empty = all). */
+  sourceFilter: Set<string>;
+  setSourceFilter: Dispatch<SetStateAction<Set<string>>>;
+  /** Source apps this org's groups come from. Empty hides the Source row. */
+  availableSources: { id: string; name: string }[];
   /** Active sort field. */
   sortBy: SortField;
   /** Whether the active sort is descending. */
@@ -59,7 +64,7 @@ interface GroupFilterPanelProps {
 
 /**
  * The expandable filter panel: active-filter chips, the type/size/push/rule grid,
- * the push-target-app row, and the sort row. Filters route through the shared
+ * the source and push-target-app rows, and the sort row. Filters route through the shared
  * `FilterPill` and sorts through `SortPill`.
  */
 const GroupFilterPanel: React.FC<GroupFilterPanelProps> = ({
@@ -75,6 +80,9 @@ const GroupFilterPanel: React.FC<GroupFilterPanelProps> = ({
   pushAppFilter,
   setPushAppFilter,
   availablePushApps,
+  sourceFilter,
+  setSourceFilter,
+  availableSources,
   sortBy,
   sortDesc,
   toggleSort,
@@ -86,10 +94,12 @@ const GroupFilterPanel: React.FC<GroupFilterPanelProps> = ({
     push: () => setPushFilter(''),
     rule: () => setRuleFilter(''),
     pushApps: () => setPushAppFilter(new Set()),
+    sources: () => setSourceFilter(new Set()),
   };
   const chips = groupFilterChips(
-    { typeFilter, sizeFilter, pushFilter, pushAppFilter, ruleFilter },
+    { typeFilter, sizeFilter, pushFilter, pushAppFilter, sourceFilter, ruleFilter },
     availablePushApps,
+    availableSources,
   );
   return (
     <div className="p-(--sp-card) bg-white rounded-md border border-neutral-200 space-y-(--sp-field) animate-rise-in">
@@ -173,38 +183,18 @@ const GroupFilterPanel: React.FC<GroupFilterPanelProps> = ({
         </div>
       </div>
 
-      {/* Push Target App Filter */}
-      {availablePushApps.length > 0 && (
-        <div>
-          <label className="block text-xs font-medium text-neutral-600 mb-1.5">
-            Push Target App
-          </label>
-          <div className="flex flex-wrap gap-(--sp-inline)">
-            <FilterPill
-              active={pushAppFilter.size === 0}
-              onClick={() => setPushAppFilter(new Set())}
-            >
-              All
-            </FilterPill>
-            {availablePushApps.map((app) => (
-              <FilterPill
-                key={app.id}
-                active={pushAppFilter.has(app.id)}
-                onClick={() => {
-                  setPushAppFilter((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(app.id)) next.delete(app.id);
-                    else next.add(app.id);
-                    return next;
-                  });
-                }}
-              >
-                {app.name}
-              </FilterPill>
-            ))}
-          </div>
-        </div>
-      )}
+      <AppPickRow
+        label="Source"
+        apps={availableSources}
+        picked={sourceFilter}
+        setPicked={setSourceFilter}
+      />
+      <AppPickRow
+        label="Push Target App"
+        apps={availablePushApps}
+        picked={pushAppFilter}
+        setPicked={setPushAppFilter}
+      />
 
       {/* Sort Controls */}
       <div>
@@ -226,6 +216,45 @@ const GroupFilterPanel: React.FC<GroupFilterPanelProps> = ({
             />
           ))}
         </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * A multi-select row of apps (`All` plus one pill per app), OR across the picks.
+ * Renders nothing when there is no app to offer.
+ */
+const AppPickRow: React.FC<{
+  label: string;
+  apps: { id: string; name: string }[];
+  picked: Set<string>;
+  setPicked: Dispatch<SetStateAction<Set<string>>>;
+}> = ({ label, apps, picked, setPicked }) => {
+  if (apps.length === 0) return null;
+  return (
+    <div>
+      <label className="block text-xs font-medium text-neutral-600 mb-1.5">{label}</label>
+      <div className="flex flex-wrap gap-(--sp-inline)">
+        <FilterPill active={picked.size === 0} onClick={() => setPicked(new Set())}>
+          All
+        </FilterPill>
+        {apps.map((app) => (
+          <FilterPill
+            key={app.id}
+            active={picked.has(app.id)}
+            onClick={() => {
+              setPicked((prev) => {
+                const next = new Set(prev);
+                if (next.has(app.id)) next.delete(app.id);
+                else next.add(app.id);
+                return next;
+              });
+            }}
+          >
+            {app.name}
+          </FilterPill>
+        ))}
       </div>
     </div>
   );

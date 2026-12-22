@@ -65,24 +65,28 @@ Rung 4 is the only one that scales with the row count. If it fires often, fix ru
 
 The evaluator keeps what the org holds apart from what we can see:
 
-| The attribute is…                              | The answer is                      |
-| ---------------------------------------------- | ---------------------------------- |
-| Present, holding a value                       | That value                         |
-| Present holding `""`                           | `""`, a value and not "no value"   |
-| Present and explicitly `null`                  | `null`                             |
-| **Absent from the profile**                    | **`null`**                         |
-| A top-level field missing from the response    | `unevaluable`, `field-not-fetched` |
-| A top-level field we deliberately do not carry | `unevaluable`, `field-not-fetched` |
-| Present but not a scalar                       | `unevaluable`, `operand-type`      |
+| The attribute is…                                   | The answer is                      |
+| --------------------------------------------------- | ---------------------------------- |
+| Present, holding a value                            | That value                         |
+| Present holding `""`                                | `""`, a value and not "no value"   |
+| Present and explicitly `null`                       | `null`                             |
+| **Absent from the profile**                         | **`null`**                         |
+| A top-level field read as `user.<name>`             | `unevaluable`, `top-level-field`   |
+| The account status or id missing from the response  | `unevaluable`, `field-not-fetched` |
+| A field we deliberately do not carry, read anywhere | `unevaluable`, `field-not-fetched` |
+| Present but not a scalar                            | `unevaluable`, `attribute-shape`   |
 
 An absent profile attribute is `null` because that is how Okta says "no value": its wire format
 (what goes over the network) omits a null attribute, and Okta EL (the language inside group rule
 conditions) is SpEL (the Spring Expression Language), so `null == "x"` is `false`
 ([ADR-0004](adr/0004-absent-attribute-is-null.md)). The absence that is ours still withholds. A
-top-level Okta user field (`status`, `created`, `lastLogin`, …) resolves from the user root
-through an explicit allow-list, because it is not on the profile. A field on that list but
-missing from the response, or one we strip at the boundary (`credentials`), declines as
-`field-not-fetched`, because the org may hold a value we cannot read.
+group rule cannot read a top-level account field (`status`, `created`, `lastLogin`, …) as
+`user.<name>`: Okta documents `user.getInternalProperty("status")` instead and does not document
+what the stored form does (it may refuse the rule), so the whole rule declines as
+`top-level-field`, wherever the read sits. The panel reads `getInternalProperty("status")` and
+`("id")` from the account. A status or id missing from the response declines as
+`field-not-fetched`, and so does the whole rule when it reads a field we do not carry
+(`credentials`, `type`), because the org may hold a value we cannot read.
 
 This split rests on the zod boundary (where the content script checks each Okta response against a schema) preserving org-custom attributes (`oktaProfileSchema` is
 `.passthrough()`) and on no path handing the evaluator a projected profile. If a trimmed
@@ -108,6 +112,14 @@ tenant text: a linear-time engine (a Thompson NFA, which tracks every possible s
 caps on length, state count and step budget. A pattern outside its syntax subset or over a cap
 is `unevaluable` with `regex-unsupported-syntax` or `regex-too-complex`, and the reason
 sentence says the check was not performed, never that the user failed it.
+
+A part Okta may stop on is guessed neither way. Okta does not document what its functions do
+with a missing value, nor an ordering of unlike types, an index past a list, or text used as true
+or false. The evaluator reads each as "false, or the whole rule stops", keeps the verdict every
+reading gives (a marked `false` is `no-match`), and withholds `may-throw` where a `true` depends
+on it. A clause that is a marked `false` gets its own chip, **False or stops**, not **Fail**: a
+warning tone and a hand, with "no match either way" as its reason
+([ADR-0037](adr/0037-an-operand-okta-may-stop-on-withholds.md)).
 
 ## Evidence is structural, never lexical
 
@@ -145,7 +157,7 @@ never rounded to `no-match`.
 | `membership-attribution-deduced`    | Rule-bucketed, but _which_ rule was deduced rather than established                                 |
 | `credited-rule-unchanged`           | Okta credits a rule this edit does not stop, so the ones that stop are not all that holds it        |
 | `rule-inactive`                     | The only implicated rules are `INACTIVE`; they place nobody                                         |
-| `app-mastered-group`                | An `APP_GROUP` roster is managed by its application                                                 |
+| `app-mastered-group`                | An `APP_GROUP` roster is set by the app it is imported from                                         |
 | `rule-excludes-user`                | Every implicated rule's exclusion list names the user, or a group they are in; it never placed them |
 
 **A membership states its source.** `membershipVerdict()` returns `Rule`, `Rule · N`, `Direct`,
@@ -198,22 +210,26 @@ filter chip, button and prose), because a reader who meets two words assumes two
 facts. Each word below comes from one map keyed by the type, so a gate never reads
 it and a rewrite moves every surface at once (ADR-0024).
 
-| Concept (type)                          | Word                                                                                                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GroupRuleStatus` `ACTIVE`              | **Active**                                                                                                                                                                 |
-| `GroupRuleStatus` `INACTIVE`            | **Inactive** — never _Paused_; the verb that sets it is _Deactivate_                                                                                                       |
-| `GroupRuleStatus` `INVALID`             | **Broken**, in `danger`                                                                                                                                                    |
-| Rule lifecycle verbs                    | **Activate rule**, **Deactivate rule** — a banner offering it included                                                                                                     |
-| Group type `OKTA_GROUP` / `APP_GROUP` … | **Okta**, **App**, **Built-in** — never the raw enum                                                                                                                       |
-| A check on a rung                       | **Check** + the counterpart the picker asks for (below)                                                                                                                    |
-| A list's search field                   | **Search** + the plural noun: _Search applications…_                                                                                                                       |
-| A computed answer written in place      | **Download CSV**                                                                                                                                                           |
-| An event's outcome (`OutcomeClass`)     | **Refused** for `FAILURE` or `DENY`, never _Failed_ or _Denied_; **Succeeded** for `SUCCESS` or `ALLOW`, in an event's detail only; any other value prints Okta's own word |
-| A landed event of a tier-1 type         | **Notable**                                                                                                                                                                |
-| A fact an event did not carry           | **Not logged**, stated where the field belongs; a section with none is left out                                                                                            |
+| Concept (type)                                        | Word                                                                                                                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GroupRuleStatus` `ACTIVE`                            | **Active**                                                                                                                                                                 |
+| `GroupRuleStatus` `INACTIVE`                          | **Inactive** — never _Paused_; the verb that sets it is _Deactivate_                                                                                                       |
+| `GroupRuleStatus` `INVALID`                           | **Broken**, in `danger`                                                                                                                                                    |
+| Rule lifecycle verbs                                  | **Activate rule**, **Deactivate rule** — a banner offering it included                                                                                                     |
+| Group type `OKTA_GROUP` / `APP_GROUP` …               | **Okta**, **App**, **Built-in** — never the raw enum                                                                                                                       |
+| An `APP_GROUP` membership's source                    | **Imported from** + the source app's label; **Imported from an app** until the snapshot names it. Never _mastered_                                                         |
+| `credentials.provider` on a user                      | **Password checked by** + the provider: the credential source, never the profile source                                                                                    |
+| A verdict not reached (`unevaluable`, `undetermined`) | **Cannot be determined**, from `verdictWords.ts`; never _Not determined_                                                                                                   |
+| A check on a rung                                     | **Check** + the counterpart the picker asks for (below)                                                                                                                    |
+| A list's search field                                 | **Search** + the plural noun: _Search applications…_                                                                                                                       |
+| A computed answer written in place                    | **Download CSV**                                                                                                                                                           |
+| An event's outcome (`OutcomeClass`)                   | **Refused** for `FAILURE` or `DENY`, never _Failed_ or _Denied_; **Succeeded** for `SUCCESS` or `ALLOW`, in an event's detail only; any other value prints Okta's own word |
+| A landed event of a tier-1 type                       | **Notable**                                                                                                                                                                |
+| A fact an event did not carry                         | **Not logged**, stated where the field belongs; a section with none is left out                                                                                            |
 
-**A check is named for its counterpart.** The label names what the admin picks;
-the `title` says what is answered and what it costs. In the table below a rung is a screen
+**A check is named for its counterpart.** The strip verb names what the admin picks, and its
+`title` says what is answered. Inside the check's section the button that reads is bare
+**Check**: the field and the section title carry the counterpart, and the button carries the cost. In the table below a rung is a screen
 inside a tab, the detail page of one entity.
 
 | Rung  | Check       | Answers                                          |
@@ -263,9 +279,7 @@ is better than loosening a rule here.
 
 What remains permanently withheld in a group rule condition is Okta EL's `Time.*` and `Convert.*`
 functions (Okta rejects them there), `Instant` and `DateTime` (the org's time zone is not readable
-from where the panel evaluates), `String.replaceFirst` (its target is a Java regex),
-`Arrays.add`, `Arrays.remove`, `Arrays.clear` and `Arrays.flatten` (they return a collection, which
-no comparison here accepts), `Groups.*` (documented for group claims only), and the Identity Engine
+from where the panel evaluates), `Arrays.remove` and `Arrays.clear` (not yet evaluated), `Groups.*` (documented for group claims only), and the Identity Engine
 functions with no Classic spelling: `Version.greaterThan`, `Version.lessThan`, `isMemberOfCriteria`,
 `getGroupsCriteria`, `Within.days`, `Within.hours`, `Within.minutes` and `Within.seconds`.
 

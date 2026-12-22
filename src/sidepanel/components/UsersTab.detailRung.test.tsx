@@ -220,7 +220,7 @@ beforeEach(() => {
 //    composes for it. "It says something" is the load-bearing half — UNKNOWN,
 //    app-mastered and rule-managed-but-unattributed can all render as blank space.
 describe('detail rung: memberships render with their source line', () => {
-  it('words a rule-attributed, a direct and an app-mastered membership as `membershipSourceLine` does', async () => {
+  it('words a rule-attributed, a direct and an imported membership as `membershipSourceLine` does', async () => {
     route(new RegExp(`^/api/v1/users/${ADA_ID}/groups`), () => ({
       success: true,
       data: [gRuleFed, gDirect, gAppMastered],
@@ -705,12 +705,11 @@ describe('detail rung: qualification checks', () => {
     await uev.click(checkRule);
     await uev.click(await screen.findByRole('button', { name: /Engineering auto-assign/ }));
 
-    expect(await detail().findByText('Qualifies')).toBeInTheDocument();
-    expect(detail().getByText('Rule matches this user')).toBeInTheDocument();
+    expect(await detail().findByText('Rule matches this user')).toBeInTheDocument();
     expect(schedulerEndpoints().length).toBe(before);
 
     await uev.click(detail().getByRole('button', { name: 'Clear' }));
-    expect(detail().queryByText('Qualifies')).not.toBeInTheDocument();
+    expect(detail().queryByText('Rule matches this user')).not.toBeInTheDocument();
   });
 
   it('Check group fetches only the group search and reports the feeding rule', async () => {
@@ -724,7 +723,8 @@ describe('detail rung: qualification checks', () => {
     await uev.type(screen.getByPlaceholderText('Search groups...'), 'eng');
     await uev.click(await screen.findByText('Engineering Staff', { selector: 'div' }));
 
-    expect(await detail().findByText(/An active rule qualifies this user/)).toBeInTheDocument();
+    // The would-be-added verdict's own line: no other group verdict carries it.
+    expect(await detail().findByText('Okta applies rules asynchronously.')).toBeInTheDocument();
     const fetched = schedulerEndpoints().slice(before);
     expect(fetched.every((e) => e.startsWith('/api/v1/groups?q='))).toBe(true);
     expect(fetched.length).toBeGreaterThan(0);

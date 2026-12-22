@@ -7,8 +7,9 @@
  * - Pure. Every gate here reads a code (the parse state, the rule's status, the
  *   `putAcceptsExpressionChange` fact) and never a sentence, so the copy beside each code can
  *   be rewritten without moving a decision.
- * - A withheld save is omitted, never shipped disabled. The rung states
- *   {@link saveWithheldText} once instead, so the reader knows why the verb is not there.
+ * - A withheld save is omitted, never shipped disabled. Each reason lives on the card that
+ *   causes it ({@link SAVE_WITHHELD_HOME}): a **Copy only** badge, a **Required** badge or the
+ *   field's own error. Only a copy-only reason has a sentence ({@link copyOnlyReasonText}).
  * - The entry labels ride the same gate. **Edit condition** and **New rule** promise a save,
  *   so they are used only where one can be offered. Otherwise the entry reads **Draft
  *   condition** / **Draft new rule**, which promises only a draft.
@@ -35,7 +36,7 @@ import type { DraftEnvelope } from './useRuleDrafts';
  */
 export const RULE_BUILDER_EDITS_ENVELOPE = true;
 
-/** Why Save or Create is not offered. A code; the sentence is {@link saveWithheldText}. */
+/** Why Save or Create is not offered. A code; where it shows is {@link SAVE_WITHHELD_HOME}. */
 export type BuilderSaveWithheld =
   /** No Okta tab is connected, so nothing can be written. */
   | 'not-connected'
@@ -101,8 +102,8 @@ function missingEnvelope(envelope: DraftEnvelope | undefined): BuilderSaveWithhe
 /**
  * Decide whether the builder offers Save (existing rule) or Create (new rule).
  *
- * The first reason that holds wins, persistent ones first, so the one notice the rung
- * shows names what the reader would have to change before anything else matters.
+ * The first reason that holds wins, persistent ones first, so the card that carries it names
+ * what the reader would have to change before anything else matters.
  */
 export function builderSaveGate({
   rule,
@@ -128,9 +129,9 @@ export function builderSaveGate({
 
   if (rule.status === 'INVALID') return { offered: false, reason: 'broken' };
   const availability = conditionSaveAvailability(facts);
-  // With nothing staged yet, the persistent reason still leads, so the reader learns
-  // before typing that a changed condition will not save.
-  if ((expressionChanged || !changed) && !availability.available) {
+  // Only a changed condition rests on the PUT fact: an untouched rule, or one whose name or
+  // targets changed, is not marked Copy only.
+  if (expressionChanged && !availability.available) {
     return { offered: false, reason: availability.reason };
   }
   if (parseState === 'empty') return { offered: false, reason: 'empty' };
@@ -140,48 +141,135 @@ export function builderSaveGate({
   return { offered: true, activate: rule.status === 'INACTIVE' };
 }
 
-/** The clause that says why a new rule's envelope cannot be filled in here. */
-const ENVELOPE_CLAUSE = RULE_BUILDER_EDITS_ENVELOPE
-  ? 'Add them to create the rule.'
-  : 'This panel does not set them yet, so copy the expression into a new rule in Okta.';
+/**
+ * Whether **Copy expression** leads the strip: a write is withheld for a reason other than
+ * `unchanged`. With nothing edited, nothing leads.
+ */
+export function copyLeads(gate: BuilderSaveGate): boolean {
+  return !gate.offered && gate.reason !== 'unchanged';
+}
+
+/** A card on the builder rung that can carry a reason Save is withheld. */
+export type BuilderCard = 'name' | 'condition' | 'targets';
+
+/** How a card shows a withheld save. */
+export type WithheldMark =
+  /** The condition can be copied, never saved here: a **Copy only** badge with its reason. */
+  | 'copy-only'
+  /** A field the save needs is empty: a **Required** badge. */
+  | 'required'
+  /** The field's own error state already says it (the parse error, at its location). */
+  | 'field-error'
+  /** A finding row on the card already says it, with its fix (the admin-group block). */
+  | 'finding';
+
+/** Where one withheld reason shows. */
+export interface WithheldHome {
+  readonly card: BuilderCard;
+  readonly mark: WithheldMark;
+}
+
+/** The reasons a **Copy only** badge carries. */
+export type CopyOnlyReason = 'not-connected' | 'broken' | ConditionSaveBlock;
 
 /**
- * The one sentence the rung shows while Save or Create is withheld.
+ * Where each withheld reason shows. `unchanged` shows nowhere: with no edit there is
+ * nothing to say, and **Copy expression** leading the strip is the whole answer.
+ */
+export const SAVE_WITHHELD_HOME: Readonly<Record<BuilderSaveWithheld, readonly WithheldHome[]>> = {
+  'not-connected': [{ card: 'condition', mark: 'copy-only' }],
+  broken: [{ card: 'condition', mark: 'copy-only' }],
+  'put-unverified': [{ card: 'condition', mark: 'copy-only' }],
+  'put-refused': [{ card: 'condition', mark: 'copy-only' }],
+  empty: [{ card: 'condition', mark: 'required' }],
+  unparseable: [{ card: 'condition', mark: 'field-error' }],
+  unchanged: [],
+  'needs-name': [{ card: 'name', mark: 'required' }],
+  'needs-targets': [{ card: 'targets', mark: 'required' }],
+  'needs-name-and-targets': [
+    { card: 'name', mark: 'required' },
+    { card: 'targets', mark: 'required' },
+  ],
+  'admin-target': [{ card: 'targets', mark: 'finding' }],
+};
+
+/** What one card shows about a withheld save. */
+export interface CardMark {
+  /** Show **Required**. */
+  readonly required: boolean;
+  /** The **Copy only** reason, on the Condition card; `null` otherwise. */
+  readonly copyOnly: CopyOnlyReason | null;
+}
+
+/** Input to {@link builderCardMarks}. */
+export interface BuilderCardMarksInput {
+  /** The gate's answer. */
+  gate: BuilderSaveGate;
+  /** Whether this is a new rule. */
+  isNew: boolean;
+  /** The draft's name. */
+  name: string;
+  /** The draft's target group ids. */
+  groupIds: readonly string[];
+  /** The condition's parse state. */
+  parseState: RuleSourceState;
+}
+
+/** Whether a reason is one a **Copy only** badge carries. */
+function isCopyOnly(reason: BuilderSaveWithheld): reason is CopyOnlyReason {
+  return SAVE_WITHHELD_HOME[reason].some((home) => home.mark === 'copy-only');
+}
+
+/**
+ * Each card's marks. The gate names only its first reason, so a new rule's **Required**
+ * marks are read from the draft itself: every empty field a create needs is marked at once.
+ */
+export function builderCardMarks({
+  gate,
+  isNew,
+  name,
+  groupIds,
+  parseState,
+}: BuilderCardMarksInput): Readonly<Record<BuilderCard, CardMark>> {
+  const homes = gate.offered ? [] : SAVE_WITHHELD_HOME[gate.reason];
+  const requiredBy = (card: BuilderCard) =>
+    homes.some((home) => home.card === card && home.mark === 'required');
+  // An empty condition has nothing to copy, so it is Required alone.
+  const copyOnly =
+    !gate.offered && isCopyOnly(gate.reason) && parseState !== 'empty' ? gate.reason : null;
+  return {
+    name: { required: requiredBy('name') || (isNew && name.trim() === ''), copyOnly: null },
+    condition: { required: requiredBy('condition') || parseState === 'empty', copyOnly },
+    targets: {
+      required: requiredBy('targets') || (isNew && groupIds.length === 0),
+      copyOnly: null,
+    },
+  };
+}
+
+/**
+ * Why the condition can be copied but not saved here: the **Copy only** badge's reason.
  *
- * @param reason - Why it is withheld.
+ * @param reason - The copy-only reason.
  * @param facts - Defaults to `RULE_CONDITION_FACTS`; worded by `conditionSaveNotice`.
  */
-export function saveWithheldText(
-  reason: BuilderSaveWithheld,
+export function copyOnlyReasonText(
+  reason: CopyOnlyReason,
   facts: RuleConditionFacts = RULE_CONDITION_FACTS,
 ): string {
   switch (reason) {
     case 'not-connected':
       return 'No Okta tab is connected, so nothing here can be saved. Copy the expression instead.';
     case 'broken':
-      return 'This rule is Broken. Okta accepts only a delete for a Broken rule, so a changed condition is not saved here. Copy the expression into a new rule instead.';
+      return 'This rule is Broken. Okta can no longer evaluate it, so a changed condition is not saved here. Copy the expression into a new rule instead.';
     case 'put-unverified':
     case 'put-refused':
       return conditionSaveNotice(facts) ?? '';
-    case 'empty':
-      return 'There is no condition here, so there is nothing to save.';
-    case 'unparseable':
-      return 'This text does not parse, so it is not saved. Copy still copies it exactly as written.';
-    case 'unchanged':
-      return 'This is the condition Okta holds, so there is nothing to save.';
-    case 'needs-name':
-      return `A new rule needs a name. ${ENVELOPE_CLAUSE}`;
-    case 'needs-targets':
-      return `A new rule needs at least one target group. ${ENVELOPE_CLAUSE}`;
-    case 'needs-name-and-targets':
-      return `A new rule needs a name and at least one target group. ${ENVELOPE_CLAUSE}`;
-    case 'admin-target':
-      return 'A target group this draft adds holds admin roles, so nothing is saved until it is removed.';
   }
 }
 
 /**
- * The label for the way into the builder from a rule's _When_ card, and the builder's
+ * The label for the way into the builder from a rule page's strip, and the builder's
  * crumb. **Edit condition** only where a changed condition can be saved.
  *
  * @param status - The rule's status. A Broken rule never saves.

@@ -147,6 +147,11 @@ describe('operators', () => {
     expect(read('user.a')).toBeUndefined();
   });
 
+  it('does not read CSV text in the list slot, or `matches`, as a condition', () => {
+    expect(read("Arrays.contains('us,uk', user.countryCode)")).toBeUndefined();
+    expect(read('user.title matches "Eng.*"')).toBeUndefined();
+  });
+
   it('writes the same meaning for the Identity Engine dialect, which the printer spells', () => {
     const oie = writeCondition('oie', 'is', SUBJECT, VALUE);
     expect(oie).toBeDefined();

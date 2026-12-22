@@ -69,6 +69,11 @@ interface TooltipProps {
    */
   disabled?: boolean;
   /**
+   * Let the chip wrap, up to a narrow measure, for a reason that is a sentence rather than a
+   * name (`ReasonMark`). Off by default: a label that names a control stays on one line.
+   */
+  multiline?: boolean;
+  /**
    * Renders the trigger. Spread the supplied {@link TooltipTriggerProps} onto the
    * element the tooltip describes.
    */
@@ -100,7 +105,12 @@ interface ChipAnchor {
  * </Tooltip>
  * ```
  */
-const Tooltip: React.FC<TooltipProps> = ({ label, disabled = false, children }) => {
+const Tooltip: React.FC<TooltipProps> = ({
+  label,
+  disabled = false,
+  multiline = false,
+  children,
+}) => {
   const id = useId();
   const reducedMotion = useReducedMotion();
   const [anchor, setAnchor] = useState<ChipAnchor | null>(null);
@@ -193,9 +203,9 @@ const Tooltip: React.FC<TooltipProps> = ({ label, disabled = false, children }) 
         ref={chipRef}
         id={id}
         role="tooltip"
-        className={`whitespace-nowrap rounded-sm bg-neutral-900 px-(--sp-inline) py-1 text-xs font-medium leading-none text-white ${
-          reducedMotion ? '' : 'animate-rise-in'
-        }`}
+        className={`rounded-sm bg-neutral-900 px-(--sp-inline) py-1 text-xs font-medium text-white ${
+          multiline ? 'w-max max-w-72 leading-snug' : 'whitespace-nowrap leading-none'
+        } ${reducedMotion ? '' : 'animate-rise-in'}`}
         style={{ fontFamily: 'var(--font-primary)' }}
       >
         {label}

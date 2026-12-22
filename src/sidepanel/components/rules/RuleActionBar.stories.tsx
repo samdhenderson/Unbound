@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import RuleActionBar from './RuleActionBar';
@@ -18,7 +17,7 @@ const rule = (over: Partial<FormattedRule> = {}): FormattedRule => ({
   ...over,
 });
 
-/** The rule-detail rung's action strip: one read-only verb, the rest behind **More**. */
+/** The rule-detail rung's action strip: the builder's way in, then the lifecycle verb. */
 const meta = {
   title: 'Components/App screens/Rules/RuleActionBar',
   component: RuleActionBar,
@@ -28,45 +27,36 @@ const meta = {
     docs: {
       description: {
         component:
-          'Every verb whose object is the whole rule. The row holds only what is ' +
-          'read-only — *Preview impact*, which works out who no other rule assigns and ' +
-          'writes nothing, and which is therefore also the `primary`.\n\n' +
-          'Activate and deactivate both change what Okta does to real memberships, so both ' +
-          'start behind **More**, with the documented consequence beside the control. There ' +
-          'is no Delete and no Edit condition because neither has a live handler, and no ' +
-          '*Edit groups*: its object is the target-groups card, so it lives in that card’s ' +
-          'header (`RuleTargetsEditor`).\n\n' +
-          '*Check user* is read-only too, so it sits in the row — but it fetches a subject ' +
-          '(two requests), so it is never `primary` and names its cost in its tooltip. With no ' +
-          'Okta tab it is omitted, never disabled.',
+          'Every verb whose object is the whole rule. The row leads with the way into the ' +
+          'condition builder, the `primary`: **Edit condition** where a changed condition can ' +
+          'be saved, **Draft condition** where it cannot, **Resume draft** while a draft is ' +
+          'held.\n\n' +
+          'The lifecycle verb follows it on the row, with no sentence beside it: Activate and ' +
+          'Deactivate undo each other, and the confirm carries the consequence. A Broken rule ' +
+          'has neither, because Okta neither ' +
+          'activates nor deactivates an `INVALID` rule. The page’s reads (impact, the user ' +
+          'check) are cards with their own buttons.',
       },
     },
   },
   args: {
     rule: rule(),
-    onPreviewImpact: fn(),
-    onCheckUser: fn(),
+    onEditCondition: fn(),
     tierOpen: false,
     onTierOpenChange: fn(),
     isLifecycleLoading: false,
-    isConfirmingActivate: false,
     onRequestActivate: fn(),
-    onCancelActivate: fn(),
-    onConfirmActivate: fn(),
     onRequestDeactivate: fn(),
     // Nothing scrolls in a story, so the strip renders at its resting geometry.
     sticky: false,
   },
   argTypes: {
     rule: { description: 'The rule every verb in the strip acts on.' },
-    onPreviewImpact: { description: 'Opens the read-only impact preview.' },
-    onCheckUser: {
-      description: 'Opens the user picker for a qualification check. Omitted with no tab.',
-    },
+    onEditCondition: { description: 'Opens the condition builder on this rule.' },
+    hasConditionDraft: { description: 'Whether a draft of this condition is held.' },
     tierOpen: { description: 'Whether the disclosure tier is showing. Owned by the tab.' },
     onTierOpenChange: { description: 'Called with the tier’s next open state.' },
     isLifecycleLoading: { description: 'True while a confirmed lifecycle write is in flight.' },
-    isConfirmingActivate: { description: 'Whether the activation confirm is armed.' },
     sticky: { description: 'Pin the strip below the header.' },
   },
 } satisfies Meta<typeof RuleActionBar>;
@@ -74,105 +64,74 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The row only: one read-only verb, with everything that writes behind **More**. */
-export const Default: Story = {};
-
-/** An ACTIVE rule with the tier open — the lifecycle verb is the destructive one. */
-export const TierOpenActive: Story = {
-  args: { tierOpen: true },
-};
-
-/** An INACTIVE rule: the same row offers activation, and says what activating costs. */
-export const TierOpenInactive: Story = {
-  args: { tierOpen: true, rule: rule({ status: 'INACTIVE' }) },
-};
-
-/** The activation confirm is armed, so its modal is open and states the consequence. */
-export const ConfirmingActivate: Story = {
-  args: { tierOpen: true, rule: rule({ status: 'INACTIVE' }), isConfirmingActivate: true },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement.ownerDocument.body);
-    await expect(canvas.getByRole('dialog')).toBeVisible();
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Activate' }));
-    await expect(args.onConfirmActivate).toHaveBeenCalledTimes(1);
-  },
-};
-
-/** A lifecycle write is in flight — every verb in the tier is disabled. */
-export const TierOpenLifecycleRunning: Story = {
-  args: { tierOpen: true, isLifecycleLoading: true },
-};
-
-/**
- * The tier holds the lifecycle verb and nothing else. *Add target group* is gone with the
- * replacement-rule flow it fronted; groups are edited in place, from the card.
- */
-export const TierWithoutAddTargetGroup: Story = {
-  args: { tierOpen: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(
-      canvas.queryByRole('button', { name: 'Add target group' }),
-    ).not.toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: /Deactivate rule/ })).toBeInTheDocument();
-  },
-};
-
-/** *Check user* is in the row, not `primary`, and states its cost. */
-export const CheckAUserInTheRow: Story = {
+/** The row: the builder's way in, `primary`, then Deactivate, with no **More**. */
+export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const check = canvas.getByRole('button', { name: 'Check user' });
-    await expect(check).toHaveAttribute('title', expect.stringMatching(/two requests/));
-    await userEvent.click(check);
-    await expect(args.onCheckUser).toHaveBeenCalledTimes(1);
-  },
-};
-
-/** No Okta tab to read a subject from: the verb is omitted, never disabled. */
-export const NoTabToCheckFrom: Story = {
-  args: { onCheckUser: undefined },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
+    // The checked-in facts mark the in-place condition change unverified, so it drafts.
+    await userEvent.click(canvas.getByRole('button', { name: 'Draft condition' }));
+    await expect(args.onEditCondition).toHaveBeenCalledTimes(1);
+    await expect(canvas.getByRole('button', { name: 'Deactivate rule' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+    // Reads are cards on the page now, not strip verbs.
     await expect(canvas.queryByRole('button', { name: 'Check user' })).not.toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Preview impact' })).toBeInTheDocument();
-  },
-};
-
-/** A rule assigning to no groups: *Preview impact* is omitted rather than disabled. */
-export const NoTargetGroups: Story = {
-  args: { rule: rule({ groupIds: [], groupNames: [] }), onPreviewImpact: undefined },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Preview impact' })).not.toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'More' })).toBeInTheDocument();
   },
 };
 
-/** **More** is a real disclosure: `aria-expanded` flips and the tier it controls appears. */
-export const MoreIsADisclosure: Story = {
-  render: (args) => {
-    // eslint-disable-next-line react-hooks/rules-of-hooks -- a story render fn is a component
-    const [open, setOpen] = useState(false);
-    return <RuleActionBar {...args} tierOpen={open} onTierOpenChange={setOpen} />;
+/** A draft of this condition is held: the verb resumes it. */
+export const DraftHeld: Story = {
+  args: { hasConditionDraft: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Resume draft' }),
+    ).toBeInTheDocument();
   },
+};
+
+/** An ACTIVE rule: Deactivate stands alone on the row. */
+export const Active: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Deactivate rule' }));
+    await expect(args.onRequestDeactivate).toHaveBeenCalledTimes(1);
+    await expect(canvas.queryByRole('button', { name: 'Activate rule' })).not.toBeInTheDocument();
+  },
+};
+
+/** An INACTIVE rule: the row offers activation instead. */
+export const Inactive: Story = {
+  args: { rule: rule({ status: 'INACTIVE' }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Activate rule' }));
+    await expect(args.onRequestActivate).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** A Broken rule: Okta neither activates nor deactivates it, so there is no lifecycle verb. */
+export const BrokenRule: Story = {
+  args: { rule: rule({ status: 'INVALID' }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const more = canvas.getByRole('button', { name: 'More' });
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
-
-    await userEvent.click(more);
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await expect(canvas.getByRole('button', { name: /Deactivate rule/ })).toBeVisible();
-
-    await userEvent.click(more);
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(canvas.getByRole('button', { name: 'Draft condition' })).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole('button', { name: /Activate rule|Deactivate rule/ }),
+    ).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   },
 };
 
-/** The 360px floor with the tier open: consequence sentences wrap beside their buttons. */
-export const NarrowTierOpen: Story = {
-  args: { tierOpen: true },
+/** A lifecycle write is in flight: the verb spins. */
+export const LifecycleRunning: Story = {
+  args: { isLifecycleLoading: true },
+};
+
+/** The 360px floor: both verbs still on the row. */
+export const Narrow: Story = {
   parameters: { viewport: { value: 'sidepanelCompact' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Deactivate rule' })).toBeVisible();
+  },
 };

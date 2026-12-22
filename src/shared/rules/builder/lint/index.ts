@@ -19,14 +19,22 @@
 
 import type { RuleDoc } from '../document';
 import { lintLiteralTypes, lintListEquality, lintUnknownAttributes } from './attributes';
-import { lintArgCounts, lintArgTypes } from './calls';
+import { lintArgCounts, lintArgTypes, lintCsvAttributes } from './calls';
 import { lintEnvelope } from './envelope';
 import { lintRefusedFunctions, lintUnevaluable } from './functions';
 import { lintGroupNameReferences } from './groupRefs';
-import { lintCompareTypes, lintOutsideSources } from './operands';
+import { lintCompareTypes, lintOutsideSources, lintTopLevelFields } from './operands';
 import { lintCascadeDownstream, lintCascadeUpstream, lintDuplicateCondition } from './orgRules';
 import { lintCaseVariants, lintZeroMatches } from './population';
-import { lintNotBoolean, lintParse, lintSquareBrackets } from './syntax';
+import { lintChainedComparison, lintMixedConnectives } from './readings';
+import {
+  lintNotBoolean,
+  lintParse,
+  lintSemicolon,
+  lintSquareBrackets,
+  lintStrayComma,
+  lintStrictEquality,
+} from './syntax';
 import type { Finding, LintContext } from './types';
 
 export type {
@@ -58,11 +66,18 @@ export function lint(doc: RuleDoc, ctx: LintContext): Finding[] {
   const findings: Finding[] = [
     ...lintParse(doc),
     ...lintSquareBrackets(doc),
+    ...lintStrictEquality(doc),
+    ...lintSemicolon(doc),
+    ...lintStrayComma(doc),
+    ...lintChainedComparison(doc),
+    ...lintMixedConnectives(doc),
     ...lintNotBoolean(doc, ctx),
     ...lintRefusedFunctions(doc, ctx),
     ...lintArgCounts(doc, ctx),
     ...lintArgTypes(doc, ctx),
+    ...lintCsvAttributes(doc, ctx),
     ...lintOutsideSources(doc, ctx),
+    ...lintTopLevelFields(doc, ctx),
     ...lintUnevaluable(doc, ctx),
     ...lintUnknownAttributes(doc, ctx),
     ...lintListEquality(doc, ctx),

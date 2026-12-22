@@ -53,11 +53,7 @@ const RuleTargetRow: React.FC<RuleTargetRowProps> = ({
   // The control's name needs the group's identity even when no name was loaded.
   const spoken = group.name ?? group.id;
   const consequence =
-    change === 'added'
-      ? additionConsequence(name)
-      : change === 'removed'
-        ? removalConsequence(name)
-        : null;
+    change === 'added' ? additionConsequence() : change === 'removed' ? removalConsequence() : null;
 
   return (
     <ListRow

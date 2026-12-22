@@ -35,7 +35,6 @@ const orgRules = (rules: FormattedRule[]) =>
   ({
     rules,
     rawRules: [],
-    stats: { total: rules.length, active: rules.length, inactive: 0, conflicts: 0 },
     conflicts: [],
     source: 'walk',
     obtainedAt: 0,

@@ -114,11 +114,12 @@ describe('offeredSteps', () => {
       'partAfter',
       'length',
       'replace',
+      'replaceFirst',
       'substring',
       'append',
       'stringSwitch',
     ]);
-    expect(offeredSteps('list', rule)).toEqual(['size', 'csv', 'item']);
+    expect(offeredSteps('list', rule)).toEqual(['size', 'csv', 'item', 'add']);
     expect(offeredSteps('list', { surface: 'profileMapping' })).toEqual([
       'size',
       'csv',

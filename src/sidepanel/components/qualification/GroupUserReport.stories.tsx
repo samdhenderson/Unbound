@@ -3,6 +3,7 @@ import { expect, fn, within } from 'storybook/test';
 import GroupUserReport from './GroupUserReport';
 import { NavigationProvider } from '../../contexts/NavigationContext';
 import { assessGroupForUser } from '../../../shared/membership/qualification';
+import { groupVerdictBadge } from './storyQueries';
 import {
   ENGINEERING,
   SECOPS,
@@ -25,7 +26,7 @@ const blocks = rule({
 const undecided = rule({
   id: '0prFAKEUNDEC01',
   name: 'Senior staff into SecOps',
-  conditionExpression: 'user.employeeNumber > 5',
+  conditionExpression: '!(user.employeeNumber > 5)',
 });
 const excludes = rule({
   id: '0prFAKEEXCL01',
@@ -44,21 +45,21 @@ const meta = {
     docs: {
       description: {
         component:
-          'One group × one user: the provenance-first verdict as a mark and a sentence, then every rule feeding the group as a compact `RuleUserReport`, granting rules first.\n\n' +
-          'The kinds that carry no rules — app-managed, inventory unavailable, no feeding rule — render the sentence alone: the absence is the answer.',
+          'One group × one user: the provenance-first verdict as a badge at the right end of the first line, then every rule feeding the group as a compact `RuleUserReport`, granting rules first. Each card puts its own verdict in the same slot.\n\n' +
+          'The only line under the badge is the one fact it cannot carry: that Okta applies a qualifying rule asynchronously. The kinds that carry no rules — app-managed, inventory unavailable, no feeding rule — render the badge alone: the absence is the answer.',
       },
     },
   },
   decorators: [
     (Story) => (
       <NavigationProvider handlers={{ group: fn() }}>
-        <div className="max-w-md p-4">
+        <div className="max-w-[440px] p-4">
           <Story />
         </div>
       </NavigationProvider>
     ),
   ],
-  args: { groupName: 'SecOps', user, groupContext, resolveGroupName },
+  args: { user, groupContext, resolveGroupName },
 } satisfies Meta<typeof GroupUserReport>;
 
 export default meta;
@@ -68,7 +69,8 @@ export const WouldBeAdded: Story = {
   args: { verdict: verdictOf([blocks, grants]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/An active rule qualifies this user/)).toBeInTheDocument();
+    await expect(groupVerdictBadge(canvasElement, 'Qualifies')).toBeInTheDocument();
+    await expect(canvas.getByText('Okta applies rules asynchronously.')).toBeInTheDocument();
     // Granting rule first, whatever order the inventory held them in.
     const names = canvas.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
     await expect(names).toEqual(['Engineers into SecOps', 'Directors into SecOps']);
@@ -78,16 +80,14 @@ export const WouldBeAdded: Story = {
 export const NotQualified: Story = {
   args: { verdict: verdictOf([blocks, excludes]) },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Not qualified')).toBeInTheDocument();
+    await expect(groupVerdictBadge(canvasElement, 'Not qualified')).toBeInTheDocument();
   },
 };
 
 export const Undetermined: Story = {
   args: { verdict: verdictOf([undecided, blocks]) },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText(/at least one could not be determined/),
-    ).toBeInTheDocument();
+    await expect(groupVerdictBadge(canvasElement, 'Cannot be determined')).toBeInTheDocument();
   },
 };
 
@@ -99,17 +99,14 @@ export const AlreadyMember: Story = {
       subject,
       groupNames,
     }),
-    groupName: 'Engineering',
   },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText('This user is a member of Engineering today.'),
-    ).toBeInTheDocument();
+    await expect(groupVerdictBadge(canvasElement, 'Member')).toBeInTheDocument();
   },
 };
 
 export const AppManaged: Story = {
-  args: { verdict: { kind: 'app-managed' }, groupName: 'Salesforce Users' },
+  args: { verdict: { kind: 'app-managed' } },
 };
 
 export const InventoryUnavailable: Story = {
@@ -120,5 +117,17 @@ export const NoFeedingRule: Story = {
   args: { verdict: { kind: 'no-feeding-rule' } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole('article')).not.toBeInTheDocument();
+  },
+};
+
+/** At 360px: each card's name wraps beside its verdict, and the badges stay top-right. */
+export const Compact360: Story = {
+  args: { verdict: verdictOf([excludes, blocks, grants]) },
+  parameters: { viewport: { value: 'sidepanelCompact' } },
+  play: async ({ canvasElement }) => {
+    // One badge for an exclusion, naming its route; never "Excluded" beside it.
+    const card = within(canvasElement).getByRole('article', { name: 'Everyone but Ada' });
+    await expect(within(card).getByText('On exclusion list')).toBeInTheDocument();
+    await expect(within(card).queryByText('Excluded')).toBeNull();
   },
 };

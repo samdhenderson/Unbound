@@ -1,50 +1,49 @@
 /**
  * @module sidepanel/components/rules/builder/preview/RulePreviewBody
- * @description The body of the builder's "Who this catches" section, as a pure render of
- * {@link BuilderPreviewView}: every state the preview can be in, then the one-hop impact and
- * the pinned test user.
+ * @description The builder's preview as two cards, a pure render of {@link BuilderPreviewView}:
+ * "Who this catches" (scope, the answer, one row per target group, the breakdown, the test
+ * user) and "On the target groups" (what rides on each target group).
  *
  * @remarks
- * - Gated idle: `armed`, `needs-scope` (with its group picker) and `stale-attributes` (with
- *   its re-read), each with the quote and the button that spends it.
- * - Loading: `running` shows progress, a row skeleton and Cancel.
- * - Error: `failed` shows a danger alert with Retry.
- * - Loaded: `done`; a group-scoped outcome says whose counts they are.
- * - `idle` and `withheld` say why nothing is on offer.
+ * - Fixed slots, top to bottom: the header's read button, the scope pills, the group band, the
+ *   answer, the target rows, the breakdown. A state fills the slots; it does not add sentences,
+ *   so the card holds its shape from idle through reading to the answer.
+ * - The header button is **Preview** before a read, **Re-read** after, **Retry** after a failure,
+ *   each with its cost as the second line; **Cancel** while reading; stood down with its reason
+ *   when nothing can be read. `previewPresentation` decides it.
+ * - Pressing Org-wide over a held group offers **Preview** for the org and keeps the group held;
+ *   Within a group returns to it.
  *
- * @see docs/ux-guidelines.md
+ * @see docs/rule-builder.md
  */
-import React from 'react';
-import { AlertMessage, Button, Eyebrow, Skeleton, type GroupNameResolver } from '../../../shared';
+import React, { useState } from 'react';
+import { Button, DetailSection, Eyebrow, type GroupNameResolver } from '../../../shared';
+import { costPhrase, costSentence } from '../../../../selection/verbs/costSentence';
 import type { GroupHit } from '../../RuleTargetPicker';
-import { GROUP_SCOPE_QUOTE, type ScopeGroup } from '../../../../hooks/useGroupScopedPreview';
+import type { ScopeGroup } from '../../../../hooks/useGroupScopedPreview';
 import type { BuilderPreviewView } from './useBuilderPreview';
 import type { PreviewImpact as PreviewImpactModel } from './impactModel';
 import type { PinnedUserView } from './usePinnedUserCheck';
 import type { AppsReadView } from './usePreviewAppsRead';
-import {
-  FAILURE_TEXT,
-  IDLE_TEXT,
-  NOT_CONNECTED_TEXT,
-  progressText,
-  STALE_TEXT,
-} from './previewCopy';
-import { scopedTilesText } from './scopeCopy';
-import PreviewOffer from './PreviewOffer';
-import { PreviewScopeNote, PreviewScopeOffer, PreviewScopeStale } from './PreviewScope';
+import { presentPreview, type ReadButton } from './previewPresentation';
+import { ScopeBand, ScopePills } from './PreviewScope';
+import PreviewAnswer from './PreviewAnswer';
+import PreviewTargets from './PreviewTargets';
 import PreviewStepDown from './PreviewStepDown';
-import PreviewTiles from './PreviewTiles';
-import PreviewChangedList from './PreviewChangedList';
 import PreviewImpact from './PreviewImpact';
 import PinnedUserCheck from './PinnedUserCheck';
+import ReasonHover from './ReasonHover';
+
+/** The preview card's title. */
+export const PREVIEW_TITLE = 'Who this catches';
 
 /** Props for {@link RulePreviewBody}. */
 export interface RulePreviewBodyProps {
   /** Where the preview stands. */
   view: BuilderPreviewView;
-  /** The one-hop impact on the target groups. */
+  /** The one-hop impact on the target groups; its groups are the rule's targets. */
   impact: PreviewImpactModel;
-  /** The user open in the Okta tab; `null` omits the block. */
+  /** The test user; `null` (no Okta tab) omits the block. */
   pinned: PinnedUserView;
   /** Run the armed preview, or retry a failed one. */
   onRun: () => void;
@@ -58,163 +57,154 @@ export interface RulePreviewBodyProps {
   onClearScope: () => void;
   /** Stop whatever is running. */
   onCancel: () => void;
-  /** Load the pinned user. */
-  onCheckPinned: () => void;
+  /** Open the test user's picker. */
+  onChoosePinned: () => void;
+  /** Read the chosen test user. Absent omits Check. */
+  onCheckPinned?: () => void;
+  /** Read a failed test user again. */
+  onRetryPinned?: () => void;
   /** Names group ids throughout. */
   resolveGroupName?: GroupNameResolver;
-  /** The impact block's full app list: its offer, progress or completion. */
+  /** The target-groups card's full app list: its offer, progress or completion. */
   appsRead?: AppsReadView;
   /** Read every assigned app. */
   onReadApps?: () => void;
 }
 
-/** The state-dependent half: offers, progress, failure, or the outcome. */
-const PreviewState: React.FC<
-  Omit<RulePreviewBodyProps, 'impact' | 'pinned' | 'onCheckPinned' | 'appsRead' | 'onReadApps'>
-> = ({
+/**
+ * The header's button, at one width and height in every state: two lines with the cost when it
+ * reads, one line for Cancel, and stood down with its reason when nothing can be read.
+ */
+const ReadAction: React.FC<{ read: ReadButton; onPress: () => void }> = ({ read, onPress }) => {
+  const common = { size: 'sm', className: 'min-w-24', onClick: onPress } as const;
+  let button: React.ReactNode;
+  if ('quote' in read) {
+    button = (
+      <Button
+        {...common}
+        variant="primary"
+        sublabel={costPhrase(read.quote)}
+        title={costSentence(read.quote)}
+      >
+        {read.label}
+      </Button>
+    );
+  } else if ('unavailable' in read) {
+    button = (
+      <Button {...common} variant="primary" unavailableReason={read.unavailable}>
+        {read.label}
+      </Button>
+    );
+  } else {
+    button = (
+      <Button {...common} variant="secondary">
+        {read.label}
+      </Button>
+    );
+  }
+  // A flex box, so the header holds the button's own height and adds no line box.
+  return (
+    <div className="flex">
+      <ReasonHover reason={'unavailable' in read ? read.unavailable : undefined}>
+        {button}
+      </ReasonHover>
+    </div>
+  );
+};
+
+/** The id of the held group the reader set aside for Org-wide, if any. */
+function heldGroupId(view: BuilderPreviewView): string | null {
+  return view.kind === 'done' ? (view.outcome.coverage.scope?.group.id ?? null) : null;
+}
+
+/**
+ * The preview's cards.
+ */
+const RulePreviewBody: React.FC<RulePreviewBodyProps> = ({
   view,
+  impact,
+  pinned,
   onRun,
   searchGroups,
   onPickScope,
   onWalkScope,
   onClearScope,
   onCancel,
-  resolveGroupName,
-}) => {
-  const scopeActions = {
-    onPick: onPickScope,
-    onWalk: onWalkScope,
-    onClear: onClearScope,
-  };
-  switch (view.kind) {
-    case 'idle':
-      return <p className="text-sm italic text-neutral-600">{IDLE_TEXT}</p>;
-    case 'withheld':
-      return <p className="text-sm italic text-neutral-600">{NOT_CONNECTED_TEXT}</p>;
-    case 'armed':
-      return <PreviewOffer label="Preview" quote={view.quote} onClick={onRun} primary />;
-    case 'needs-scope':
-      return (
-        <PreviewScopeOffer
-          reason={view.reason}
-          scope={view.scope}
-          searchGroups={searchGroups}
-          {...scopeActions}
-        />
-      );
-    case 'stale-attributes':
-      return (
-        <PreviewScopeStale
-          group={view.group}
-          missing={view.missing}
-          quote={view.quote}
-          onWalk={onWalkScope}
-          onClear={onClearScope}
-        />
-      );
-    case 'running':
-      return (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-(--sp-field)">
-            <p role="status" className="text-sm text-neutral-700">
-              {progressText(view.progress)}
-            </p>
-            <Button size="sm" variant="ghost" onClick={onCancel}>
-              Cancel
-            </Button>
-          </div>
-          <Skeleton variant="row" count={3} label="Reading users for the preview" />
-        </div>
-      );
-    case 'failed':
-      return (
-        <AlertMessage
-          message={{ text: FAILURE_TEXT[view.reason], type: 'danger' }}
-          action={{
-            label: 'Retry',
-            onClick: view.reason === 'scope-failed' ? onWalkScope : onRun,
-          }}
-        />
-      );
-    case 'done': {
-      const { outcome } = view;
-      const { scope } = outcome.coverage;
-      return (
-        <div className="space-y-(--sp-card)" aria-busy={view.stale || undefined}>
-          {view.stale && (
-            <p role="status" className="text-xs text-neutral-600">
-              {STALE_TEXT}
-            </p>
-          )}
-          {scope?.stop === 'failed' && (
-            <AlertMessage
-              message={{ text: FAILURE_TEXT['scope-failed'], type: 'danger' }}
-              action={{ label: 'Retry', onClick: onWalkScope }}
-            />
-          )}
-          <PreviewStepDown outcome={outcome} />
-          {scope && outcome.targets.length > 0 && (
-            <p className="text-xs text-neutral-600">{scopedTilesText(scope.group.name)}</p>
-          )}
-          <PreviewTiles targets={outcome.targets} resolveGroupName={resolveGroupName} />
-          <PreviewChangedList
-            changed={outcome.changed}
-            sampleUsers={outcome.sampleUsers}
-            expression={view.expression}
-            resolveGroupName={resolveGroupName}
-          />
-          {scope && (
-            <PreviewScopeNote
-              scope={scope}
-              quote={view.scopeQuote ?? GROUP_SCOPE_QUOTE}
-              onWalk={onWalkScope}
-              onClear={onClearScope}
-            />
-          )}
-          {scope && view.previewQuote && (
-            <PreviewOffer label="Preview by search" quote={view.previewQuote} onClick={onRun} />
-          )}
-        </div>
-      );
-    }
-  }
-};
-
-/**
- * The preview section's body.
- */
-const RulePreviewBody: React.FC<RulePreviewBodyProps> = ({
-  impact,
-  pinned,
+  onChoosePinned,
   onCheckPinned,
+  onRetryPinned,
+  resolveGroupName,
   appsRead,
   onReadApps,
-  ...state
-}) => (
-  <div className="space-y-(--sp-card)">
-    <PreviewState {...state} />
-    {impact.groups.length > 0 && (
-      <div className="space-y-1">
-        <Eyebrow as="h3">What rides on the target groups</Eyebrow>
-        <PreviewImpact
-          impact={impact}
-          resolveGroupName={state.resolveGroupName}
-          appsRead={appsRead}
-          onReadApps={onReadApps}
-        />
-      </div>
-    )}
-    {pinned && (
-      <div className="space-y-1">
-        <Eyebrow as="h3">The user open in Okta</Eyebrow>
-        <PinnedUserCheck
-          view={pinned}
-          onCheck={onCheckPinned}
-          resolveGroupName={state.resolveGroupName}
-        />
-      </div>
-    )}
-  </div>
-);
+}) => {
+  // Keyed by group, so a newly held group shows its own answer first.
+  const [orgOver, setOrgOver] = useState<string | null>(null);
+  const held = heldGroupId(view);
+  const slots = presentPreview(view, held !== null && orgOver === held, Boolean(searchGroups));
+  const press = () => {
+    const { read } = slots;
+    if (!('spend' in read)) return;
+    if (read.spend === 'run') onRun();
+    else if (read.spend === 'walk') onWalkScope();
+    else onCancel();
+  };
+  const outcome = view.kind === 'done' && !slots.orgOffer ? view.outcome : null;
+  return (
+    <div className="flex flex-col gap-(--sp-rung)">
+      <DetailSection
+        title={PREVIEW_TITLE}
+        actions={<ReadAction read={slots.read} onPress={press} />}
+      >
+        <div className="space-y-(--sp-card)">
+          <div className="space-y-2">
+            <ScopePills
+              mode={slots.mode}
+              org={slots.orgPill}
+              group={slots.groupPill}
+              onOrg={() => setOrgOver(held)}
+              onGroup={() => setOrgOver(null)}
+            />
+            {slots.mode === 'group' && (
+              <ScopeBand
+                view={view}
+                searchGroups={searchGroups}
+                onPick={onPickScope}
+                onClear={onClearScope}
+              />
+            )}
+          </div>
+          <PreviewAnswer view={view} orgOffer={slots.orgOffer} />
+          <PreviewTargets
+            groupIds={impact.groups.map((group) => group.groupId)}
+            outcome={outcome}
+            reading={view.kind === 'running'}
+            stale={view.kind === 'done' && view.stale}
+            expression={view.kind === 'done' ? view.expression : ''}
+            resolveGroupName={resolveGroupName}
+          />
+          {outcome && <PreviewStepDown outcome={outcome} />}
+          {pinned && (
+            <div className="space-y-1 border-t border-neutral-100 pt-(--sp-card)">
+              <Eyebrow as="h3">Test against</Eyebrow>
+              <PinnedUserCheck
+                view={pinned}
+                onChoose={onChoosePinned}
+                onCheck={onCheckPinned}
+                onRetry={onRetryPinned}
+                resolveGroupName={resolveGroupName}
+              />
+            </div>
+          )}
+        </div>
+      </DetailSection>
+      <PreviewImpact
+        impact={impact}
+        resolveGroupName={resolveGroupName}
+        appsRead={appsRead}
+        onReadApps={onReadApps}
+      />
+    </div>
+  );
+};
 
 export default RulePreviewBody;

@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Finding, LintCode } from '../../../../shared/rules/builder/lint';
-import { fixLabel, lintCopy, VARIANT_VALUE_MAX_CHARS } from './lintCopy';
+import { fixLabel, lintCopy, rowMarkReason, VARIANT_VALUE_MAX_CHARS } from './lintCopy';
 
 const RULE = '00rFAKE0000000000001';
 const GROUP = '00gFAKE0000000000001';
@@ -40,6 +40,62 @@ const SAMPLES: Record<LintCode, readonly Finding[]> = {
       fix: { code: 'use-braces', patches: [patch] },
     },
     { code: 'list-square-brackets', severity: 'danger', span: [0, 5] },
+  ],
+  'strict-equality': [
+    {
+      code: 'strict-equality',
+      severity: 'danger',
+      span: [5, 8],
+      fix: { code: 'use-spel-equality', patches: [{ start: 5, end: 8, text: '==' }] },
+    },
+    {
+      code: 'strict-equality',
+      severity: 'danger',
+      span: [5, 8],
+      fix: { code: 'use-spel-equality', patches: [{ start: 5, end: 8, text: '!=' }] },
+    },
+  ],
+  semicolon: [
+    {
+      code: 'semicolon',
+      severity: 'danger',
+      span: [9, 10],
+      fix: { code: 'drop-semicolon', patches: [patch] },
+    },
+    { code: 'semicolon', severity: 'danger', span: [9, 10] },
+  ],
+  'stray-comma': [
+    {
+      code: 'stray-comma',
+      severity: 'danger',
+      span: [26, 27],
+      fix: { code: 'drop-comma', patches: [patch] },
+    },
+  ],
+  'chained-comparison': [
+    {
+      code: 'chained-comparison',
+      severity: 'danger',
+      span: [0, 9],
+      fix: { code: 'parenthesise-comparison', patches: [patch] },
+    },
+    { code: 'chained-comparison', severity: 'danger', span: [0, 9] },
+  ],
+  'mixed-connectives': [
+    {
+      code: 'mixed-connectives',
+      severity: 'info',
+      span: [4, 12],
+      fix: { code: 'parenthesise-and', patches: [patch] },
+    },
+  ],
+  'csv-attribute': [
+    {
+      code: 'csv-attribute',
+      severity: 'info',
+      span: [16, 26],
+      data: { function: 'Arrays.contains', attribute: 'costCenter' },
+    },
   ],
   'not-a-boolean': (
     [
@@ -91,12 +147,43 @@ const SAMPLES: Record<LintCode, readonly Finding[]> = {
   'source-outside-surface': [
     { code: 'source-outside-surface', severity: 'danger', span: [0, 1], data: { source: 'app' } },
   ],
+  'top-level-field': [
+    {
+      code: 'top-level-field',
+      severity: 'danger',
+      span: [0, 1],
+      data: { attribute: 'status' },
+      fix: { code: 'use-internal-property', patches: [patch] },
+    },
+    {
+      code: 'top-level-field',
+      severity: 'warning',
+      span: [0, 1],
+      data: { attribute: 'id' },
+      fix: { code: 'use-internal-property', patches: [patch] },
+    },
+    { code: 'top-level-field', severity: 'warning', span: [0, 1], data: { attribute: 'created' } },
+  ],
   'compare-type-mismatch': [
     {
       code: 'compare-type-mismatch',
       severity: 'warning',
       span: [0, 1],
       data: { operator: 'eq', left: 'number', right: 'string' },
+    },
+  ],
+  'refused-at-save': [
+    {
+      code: 'refused-at-save',
+      severity: 'danger',
+      span: [0, 9],
+      data: { reasonCode: 'matches-operator' },
+    },
+    {
+      code: 'refused-at-save',
+      severity: 'danger',
+      span: [0, 9],
+      data: { reasonCode: 'refused-function', functionName: 'String.endsWith' },
     },
   ],
   'unevaluable-here': [
@@ -332,6 +419,16 @@ describe('lintCopy', () => {
     expect(lintCopy(SAMPLES['source-outside-surface'][0])).toContain('reads from app');
   });
 
+  it('names Okta’s documented accessor for a top-level field, and fixes to it', () => {
+    const [status, id, created] = SAMPLES['top-level-field'];
+    expect(lintCopy(status)).toContain('user.getInternalProperty("status")');
+    expect(fixLabel(status)).toBe('Use user.getInternalProperty("status")');
+    expect(lintCopy(id)).toContain('user.getInternalProperty("id")');
+    expect(fixLabel(id)).toBe('Use user.getInternalProperty("id")');
+    expect(lintCopy(created)).toContain('user.created');
+    expect(fixLabel(created)).toBeNull();
+  });
+
   it('states a counted reference’s count, and the pin fix names the same count', () => {
     const [counted, none, uncounted] = SAMPLES['name-based-group-reference'];
     expect(lintCopy(counted)).toContain('matches 3 groups today');
@@ -356,6 +453,47 @@ describe('lintCopy', () => {
     );
     expect(lintCopy(partial)).toContain('no user holds “Engineering” exactly');
     expect(lintCopy(candidates)).toContain('In the 50 users the preview checked');
+  });
+
+  it('states that a rule’s == matches case exactly, as a live org showed (ADR 0039, test 8)', () => {
+    const [group] = SAMPLES['case-variants'];
+    const text = lintCopy(group);
+    expect(text).toContain('In a group rule, == matches case exactly, so they do not match.');
+  });
+
+  it('names the syntax Okta refuses at save, and labels each fix (ADR 0039, tests 48 and 49)', () => {
+    const [strict, strictNot] = SAMPLES['strict-equality'];
+    const [semi] = SAMPLES.semicolon;
+    const [chained, unfixable] = SAMPLES['chained-comparison'];
+    const [mixed] = SAMPLES['mixed-connectives'];
+    expect(lintCopy(strict)).toBe(
+      'Okta refuses === when the rule is saved, and SpEL has no !== either. Write == or !=.',
+    );
+    expect(fixLabel(strict)).toBe('Use ==');
+    expect(fixLabel(strictNot)).toBe('Use !=');
+    expect(lintCopy(semi)).toBe('Okta refuses a semicolon when the rule is saved.');
+    expect(fixLabel(semi)).toBe('Remove the ;');
+    const [comma] = SAMPLES['stray-comma'];
+    expect(lintCopy(comma)).toContain('SpEL has no comma outside a call or list');
+    expect(fixLabel(comma)).toBe('Remove the ,');
+    expect(fixLabel(chained)).toBe('Add parentheses');
+    expect(fixLabel(unfixable)).toBeNull();
+    expect(lintCopy(mixed)).toContain('groups AND first');
+    expect(fixLabel(mixed)).toBe('Add parentheses');
+  });
+
+  it('gives the reason alone for a row mark, and the prefix in the list', () => {
+    const [unevaluable] = SAMPLES['unevaluable-here'];
+    expect(rowMarkReason(unevaluable)).toBe('Calls a function this panel does not evaluate.');
+    expect(lintCopy(unevaluable)).toBe(
+      'The preview cannot answer for this clause. Calls a function this panel does not evaluate.',
+    );
+  });
+
+  it('names the attribute in a csv-attribute note', () => {
+    const [csv] = SAMPLES['csv-attribute'];
+    expect(lintCopy(csv)).toContain('user.costCenter is text, not a list');
+    expect(lintCopy(csv)).toContain('only when written in the call');
   });
 
   it('cuts a long case-variant value at the cap, with an ellipsis', () => {

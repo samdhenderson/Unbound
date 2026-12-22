@@ -1,7 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { GROUP_MEMBERSHIP_FUNCTIONS, SUPPORTED_FUNCTIONS } from '../../ruleEvaluator';
+import {
+  EVALUATED_INTERNAL_PROPERTIES,
+  GROUP_MEMBERSHIP_FUNCTIONS,
+  REFUSED_FUNCTIONS,
+  SUPPORTED_FUNCTIONS,
+} from '../../ruleEvaluator';
 import { MAX_EXPRESSION_LENGTH } from '../ruleParser';
 import { MAX_RULE_NAME_LENGTH, MAX_RULE_TARGETS } from '../ruleTargets';
 import {
@@ -34,8 +39,10 @@ function claimsRefusalList(): string[] {
 
 describe('GROUP_RULE_DIALECT functions', () => {
   it('models only functions the evaluator supports as transforms and tests', () => {
+    // Okta refuses these at save (ADR 0039, tests 26 and 27). They keep their rows so a
+    // condition already written with one reads as written; the evaluator withholds it.
     const modelled = [...namesWithRole('transform'), ...namesWithRole('test')];
-    expect(modelled.filter((name) => !isEvaluable(name))).toEqual([]);
+    expect(modelled.filter((name) => !isEvaluable(name))).toEqual([...REFUSED_FUNCTIONS]);
   });
 
   it('lists every "other" function as evaluator-supported', () => {
@@ -92,15 +99,16 @@ describe('evaluabilityOf', () => {
   it('separates always, group-context and never', () => {
     expect(evaluabilityOf('String.toLowerCase')).toBe('always');
     expect(evaluabilityOf('isMemberOfAnyGroup')).toBe('with-group-context');
-    expect(evaluabilityOf('String.replaceFirst')).toBe('never');
+    expect(evaluabilityOf('Arrays.remove')).toBe('never');
   });
 
-  it('reports the internal-property accessor not yet evaluable', () => {
+  it('reports the internal-property accessor evaluable for every property it declares', () => {
     for (const prop of GROUP_RULE_DIALECT.internalProperties) {
       expect({ prop: prop.name, evaluable: isEvaluable(prop.accessor) }).toEqual({
         prop: prop.name,
-        evaluable: false,
+        evaluable: true,
       });
+      expect(EVALUATED_INTERNAL_PROPERTIES.has(prop.name)).toBe(true);
     }
   });
 });

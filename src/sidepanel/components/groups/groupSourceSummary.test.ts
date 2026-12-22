@@ -39,12 +39,6 @@ describe('groupTypeBadge', () => {
   it('falls back to the built-in badge for an unrecognized type', () => {
     expect(groupTypeBadge('SOMETHING_NEW' as GroupSummary['type']).label).toBe('Built-in');
   });
-
-  it('carries token classes only — never a raw colour', () => {
-    for (const type of ['OKTA_GROUP', 'APP_GROUP', 'BUILT_IN'] as const) {
-      expect(groupTypeBadge(type).className).not.toMatch(/#[0-9a-f]{3,6}/i);
-    }
-  });
 });
 
 describe('groupIdentityLine', () => {
@@ -210,6 +204,14 @@ describe('summarizeGroupRow', () => {
       summarizeGroupRow(group({ type: 'OKTA_GROUP', sourceAppName: 'Okta' }), null).sourceApp,
     ).toBeNull();
     expect(summarizeGroupRow(group({ type: 'APP_GROUP' }), null).sourceApp).toBeNull();
+  });
+
+  it('labels a named source as "From <source>", and an Okta group not at all', () => {
+    expect(
+      summarizeGroupRow(group({ type: 'APP_GROUP', sourceAppName: 'Corp AD' }), null).sourceLabel,
+    ).toBe('From Corp AD');
+    expect(summarizeGroupRow(group({ type: 'APP_GROUP' }), null).sourceLabel).toBeNull();
+    expect(summarizeGroupRow(group({ type: 'OKTA_GROUP' }), null).sourceLabel).toBeNull();
   });
 
   it('uses the singular member noun for a group of one', () => {

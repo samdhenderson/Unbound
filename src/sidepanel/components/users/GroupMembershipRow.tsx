@@ -24,9 +24,11 @@ import {
   LoadingSpinner,
   OpenInOktaLink,
   type GroupNameResolver,
+  type GroupSourceResolver,
 } from '../shared';
 import Icon from '../shared/Icon';
 import MembershipRuleEvidence from './MembershipRuleEvidence';
+import MembershipReadsLine from './MembershipReadsLine';
 import MembershipProofAction, {
   provenMembership,
   type MembershipProofOutcome,
@@ -57,6 +59,11 @@ export interface GroupMembershipRowProps {
    * in. Built once by the pane; the row fetches nothing.
    */
   resolveGroupName?: GroupNameResolver;
+  /**
+   * Names imported groups' source apps, from the org snapshot: this group's own
+   * (the caption) and any imported group the credited rule reads.
+   */
+  resolveGroupSource?: GroupSourceResolver;
   /** Whether this group is the one being browsed elsewhere in the panel. */
   isCurrentGroup: boolean;
   /** Whether the disclosure is open. Owned by the pane, so filtering cannot close a row. */
@@ -100,6 +107,7 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
   user,
   groupContext,
   resolveGroupName,
+  resolveGroupSource,
   isCurrentGroup,
   expanded,
   onToggle,
@@ -117,7 +125,7 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
   // A deduction is not shown as a verdict while Okta is being asked to settle it.
   const isSettling =
     proofOutcome?.status === 'pending' && isMembershipAttributionDeduced(membership);
-  const line = membershipSourceLine(membership);
+  const line = membershipSourceLine(membership, resolveGroupSource?.(group.id));
   const verdict = membershipVerdict(membership);
   // `useId`, not the group id: a DOM id built from untrusted Okta data is a
   // hazard, and React already hands out a unique one.
@@ -233,6 +241,11 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
             <span>{isSettling ? 'Asking Okta what added this user' : line.caption}</span>
             {!isSettling && line.detail && <span> {line.detail}</span>}
           </p>
+          <MembershipReadsLine
+            membership={membership}
+            resolveGroupName={resolveGroupName}
+            resolveGroupSource={resolveGroupSource}
+          />
         </div>
 
         <IconButton

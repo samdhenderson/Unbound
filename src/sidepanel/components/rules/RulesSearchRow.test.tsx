@@ -21,6 +21,7 @@ function renderRow(over: Partial<React.ComponentProps<typeof RulesSearchRow>> = 
     filtersOpen: false,
     onToggleFilters: vi.fn(),
     activeFilterCount: 0,
+    filtersId: 'rules-filter-card',
     ...over,
   };
   return { props, ...render(<RulesSearchRow {...props} />) };
@@ -41,20 +42,26 @@ describe('RulesSearchRow search', () => {
 });
 
 describe('RulesSearchRow filter disclosure', () => {
-  it('reports its pressed state and toggles', async () => {
+  // Retargeted: the toggle now names the card it discloses, so it reports
+  // `aria-expanded` + `aria-controls` where it reported `aria-pressed`.
+  it('reports its expanded state, names the card it controls, and toggles', async () => {
     const uev = userEvent.setup();
     const { props } = renderRow();
 
     const toggle = screen.getByRole('button', { name: /Filters/ });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'rules-filter-card');
 
     await uev.click(toggle);
     expect(props.onToggleFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('is pressed while the panel is open', () => {
+  it('is expanded while the panel is open', () => {
     renderRow({ filtersOpen: true });
-    expect(screen.getByRole('button', { name: /Filters/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Filters/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   /*

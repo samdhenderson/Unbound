@@ -83,21 +83,20 @@ beforeEach(() => {
 });
 
 describe('fetchGroupRulesRequest', () => {
-  it('labels rules with group names from the snapshot, plus stats and conflicts', async () => {
+  it('labels rules with group names from the snapshot, plus conflicts', async () => {
     stubGroupsCache([{ id: 'gX', name: 'Group X' }]);
     const ruleA = rawRule({ id: 'rA', name: 'A' });
     const ruleB = rawRule({ id: 'rB', name: 'B' }); // same group + attribute → conflict
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([ruleA, ruleB])]]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, 'gX', { origin: ORIGIN });
+    const result = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
 
     expect(result.success).toBe(true);
-    expect(result.stats).toEqual({ total: 2, active: 2, inactive: 0, conflicts: 1 });
+    expect(result.rules?.map((r) => r.status)).toEqual(['ACTIVE', 'ACTIVE']);
     expect(result.conflicts).toHaveLength(1);
-    // Name taken from the snapshot, and flagged as the current group.
+    // Name taken from the snapshot.
     expect(result.rules?.[0].groupNames).toEqual(['Group X']);
     expect(result.rules?.[0].allGroupNamesMap).toEqual({ gX: 'Group X' });
-    expect(result.rules?.[0].affectsCurrentGroup).toBe(true);
     // No per-group GET is issued — names come from the snapshot, not the API.
     expect(makeApiRequest.mock.calls.filter((c) => c[0] === '/api/v1/groups/gX')).toHaveLength(0);
   });
@@ -106,7 +105,7 @@ describe('fetchGroupRulesRequest', () => {
     stubGroupsCache([{ id: 'gX', name: 'Group X' }]);
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([rawRule()])]]);
 
-    await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
     expect(orgSnapshotStore.getCollection).toHaveBeenCalledWith('groups', ORIGIN);
 
     vi.mocked(orgSnapshotStore.getCollection).mockClear();
@@ -122,7 +121,7 @@ describe('fetchGroupRulesRequest', () => {
     // Default beforeEach stub: empty snapshot.
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([rawRule()])]]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    const result = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
 
     expect(result.rules?.[0].groupNames).toEqual(['gX']);
     // Never fans out to resolve the unknown id.
@@ -143,7 +142,7 @@ describe('fetchGroupRulesRequest', () => {
     });
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([ruleA, ruleB])]]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, undefined, {
+    const result = await fetchGroupRulesRequest(makeApiRequest, {
       resolveGroupNames: false,
       origin: ORIGIN,
     });
@@ -221,7 +220,7 @@ describe('fetchGroupRulesRequest', () => {
     expect(makeApiRequest).toHaveBeenNthCalledWith(2, '/api/v1/groups/rules?after=CUR&limit=200', {
       reason: 'Load group rules',
     });
-    expect(result.stats).toEqual({ total: 2, active: 1, inactive: 1, conflicts: 0 });
+    expect(result.rules?.map((r) => r.status).sort()).toEqual(['ACTIVE', 'INACTIVE']);
   });
 
   it('returns a failed rules page verbatim', async () => {
@@ -276,7 +275,7 @@ describe('fetchGroupRulesRequest', () => {
       expect(result.success).toBe(true);
       expect(result.rules?.map((r) => r.id)).toEqual(['rOK']);
       expect(result.rawRules?.map((r) => r.id)).toEqual(['rOK']);
-      expect(result.stats).toEqual({ total: 1, active: 1, inactive: 0, conflicts: 0 });
+      expect(result.conflicts).toEqual([]);
     });
 
     it('keeps a non-string group id out of every consumer-facing shape', async () => {
@@ -290,12 +289,12 @@ describe('fetchGroupRulesRequest', () => {
       const good = rawRule({ id: 'rOK', name: 'OK' });
       const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([poison, good])]]);
 
-      const result = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+      const result = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
 
       expect(result.rawRules).toEqual([good]);
       expect(result.rules?.flatMap((r) => r.groupNames)).toEqual(['gX']);
       expect(result.rules?.flatMap((r) => r.groupIds)).toEqual(['gX']);
-      expect(result.stats?.total).toBe(1);
+      expect(result.rules).toHaveLength(1);
     });
 
     it('keeps paginating when every row on a page was dropped', async () => {
@@ -329,7 +328,7 @@ describe('fetchGroupRulesRequest · missing target groups', () => {
       ],
     ]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    const result = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
 
     expect(result.rules?.[0].missingGroupIds).toEqual(['gGONE']);
   });
@@ -341,11 +340,11 @@ describe('fetchGroupRulesRequest · missing target groups', () => {
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([rawRule()])]]);
 
     stubGroupWalk(true);
-    const asked = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    const asked = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
     expect(asked.rules?.[0].missingGroupIds).toEqual([]);
 
     stubGroupWalk(false);
-    const notAsked = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    const notAsked = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
     expect(notAsked.rules?.[0].missingGroupIds).toBeUndefined();
   });
 
@@ -356,7 +355,7 @@ describe('fetchGroupRulesRequest · missing target groups', () => {
     stubGroupWalk(false);
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([rawRule()])]]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, undefined, { origin: ORIGIN });
+    const result = await fetchGroupRulesRequest(makeApiRequest, { origin: ORIGIN });
 
     expect(result.rules?.[0].missingGroupIds).toBeUndefined();
   });
@@ -365,7 +364,7 @@ describe('fetchGroupRulesRequest · missing target groups', () => {
     stubGroupWalk(true);
     const makeApiRequest = router([[/^\/api\/v1\/groups\/rules/, () => ok([rawRule()])]]);
 
-    const result = await fetchGroupRulesRequest(makeApiRequest, undefined, {
+    const result = await fetchGroupRulesRequest(makeApiRequest, {
       origin: ORIGIN,
       resolveGroupNames: false,
     });

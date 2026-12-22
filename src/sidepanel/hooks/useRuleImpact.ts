@@ -1,9 +1,16 @@
 /**
  * @module sidepanel/hooks/useRuleImpact
- * @description Owns the read-only rule-impact-preview flow for the Rules tab. It drives a
- * single {@link RuleImpactModal}: which rule is being examined, whether the intent is a plain
- * preview or a deactivation confirmation, and the async status of capturing the impact
- * summary.
+ * @description Owns the rule page's "Held only by this rule" read: which rule was read, the
+ * async status of the capture, its progress, and a cancel that hands back the last answer.
+ *
+ * @remarks
+ * - Cancel is this read's own: it trips the capture's `isStopped`, never the shared cancel, which
+ *   would also stop a target save or any other operation the panel is running. A group walk
+ *   already in flight finishes; no further request is issued.
+ * - An answer belongs to the target groups it read. When the rule's groups change (Edit groups
+ *   saved), the answer is dropped in the same render, so a stale count never stands.
+ *
+ * @see docs/features.md
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -13,9 +20,6 @@ import { createLogger } from '../../shared/utils/logger';
 import { readFailureOf, type ReadFailure } from '../../shared/readFailure';
 
 const log = createLogger('useRuleImpact');
-
-/** Why the impact modal is open: a read-only look, or a deactivation gate. */
-export type RuleImpactMode = 'preview' | 'deactivate';
 
 /** Lifecycle of the impact capture. */
 export type RuleImpactStatus = 'idle' | 'loading' | 'done' | 'error';
@@ -30,15 +34,14 @@ export interface RuleImpactProgress {
 /** The capture function this hook drives (from `useOktaApi`). */
 type CaptureRuleImpact = (
   rule: RuleImpactInput,
-  opts?: { onProgress?: (current: number, total: number, message: string) => void },
+  opts?: {
+    onProgress?: (current: number, total: number, message: string) => void;
+    isStopped?: () => boolean;
+  },
 ) => Promise<RuleImpactSummary>;
 
-/** Return shape of {@link useRuleImpact}. */
-export interface UseRuleImpactReturn {
-  /** The rule currently under examination, or null when the modal is closed. */
-  rule: RuleImpactInput | null;
-  /** Preview vs deactivation-confirmation intent. */
-  mode: RuleImpactMode;
+/** What a card renders: the status and whatever it carries. */
+export interface RuleImpactView {
   /** Async status of the capture. */
   status: RuleImpactStatus;
   /** The captured summary once `status === 'done'`. */
@@ -51,21 +54,38 @@ export interface UseRuleImpactReturn {
   failure: ReadFailure | null;
   /** Load progress while `status === 'loading'`. */
   progress: RuleImpactProgress | null;
-  /** Open the modal for a rule and immediately capture its impact. */
-  open: (rule: RuleImpactInput, mode: RuleImpactMode) => void;
-  /** Close the modal and reset state. */
+}
+
+const IDLE_VIEW: RuleImpactView = { status: 'idle', summary: null, failure: null, progress: null };
+
+/** Return shape of {@link useRuleImpact}. */
+export interface UseRuleImpactReturn extends RuleImpactView {
+  /** The rule last read, or null before the first read. */
+  rule: RuleImpactInput | null;
+  /** Capture a rule's impact (a first read, a refresh or a retry). */
+  open: (rule: RuleImpactInput) => void;
+  /**
+   * Stop the read in flight and return to the last finished answer, or to idle when there
+   * was none. The capture stops before its next request.
+   */
+  cancel: () => void;
+  /** Forget everything and drop any capture in flight. */
   close: () => void;
 }
 
 /**
- * Manage the rule-impact-preview modal lifecycle.
+ * Manage the rule page's impact read.
  *
  * @param captureRuleImpact - The read-only capture operation from `useOktaApi`.
- * @returns State and `open`/`close` controls for a {@link RuleImpactModal}.
+ * @param scope - What an answer is for (the rule's id and the groups read). A change drops it.
+ * @returns State and controls for the impact card.
  */
-export function useRuleImpact(captureRuleImpact: CaptureRuleImpact): UseRuleImpactReturn {
+export function useRuleImpact(
+  captureRuleImpact: CaptureRuleImpact,
+  scope = '',
+): UseRuleImpactReturn {
+  const [heldScope, setHeldScope] = useState(scope);
   const [rule, setRule] = useState<RuleImpactInput | null>(null);
-  const [mode, setMode] = useState<RuleImpactMode>('preview');
   const [status, setStatus] = useState<RuleImpactStatus>('idle');
   const [summary, setSummary] = useState<RuleImpactSummary | null>(null);
   const [failure, setFailure] = useState<ReadFailure | null>(null);
@@ -73,12 +93,17 @@ export function useRuleImpact(captureRuleImpact: CaptureRuleImpact): UseRuleImpa
 
   // Guards against a stale capture (e.g. reopened for another rule) writing state.
   const runIdRef = useRef(0);
+  // The last finished answer, which a cancelled refresh hands back.
+  const settledRef = useRef<RuleImpactSummary | null>(null);
+  const settledScopeRef = useRef(scope);
 
   const open = useCallback(
-    (nextRule: RuleImpactInput, nextMode: RuleImpactMode) => {
+    (nextRule: RuleImpactInput) => {
       const runId = ++runIdRef.current;
+      if (settledScopeRef.current !== scope) settledRef.current = null;
+      settledScopeRef.current = scope;
+      setHeldScope(scope);
       setRule(nextRule);
-      setMode(nextMode);
       setStatus('loading');
       setSummary(null);
       setFailure(null);
@@ -88,9 +113,11 @@ export function useRuleImpact(captureRuleImpact: CaptureRuleImpact): UseRuleImpa
         onProgress: (current, total, message) => {
           if (runId === runIdRef.current) setProgress({ current, total, message });
         },
+        isStopped: () => runId !== runIdRef.current,
       })
         .then((result) => {
           if (runId !== runIdRef.current) return;
+          settledRef.current = result;
           setSummary(result);
           setStatus('done');
           setProgress(null);
@@ -104,11 +131,21 @@ export function useRuleImpact(captureRuleImpact: CaptureRuleImpact): UseRuleImpa
           setProgress(null);
         });
     },
-    [captureRuleImpact],
+    [captureRuleImpact, scope],
   );
+
+  const cancel = useCallback(() => {
+    runIdRef.current++;
+    const previous = settledRef.current;
+    setSummary(previous);
+    setStatus(previous ? 'done' : 'idle');
+    setFailure(null);
+    setProgress(null);
+  }, []);
 
   const close = useCallback(() => {
     runIdRef.current++;
+    settledRef.current = null;
     setRule(null);
     setStatus('idle');
     setSummary(null);
@@ -116,5 +153,9 @@ export function useRuleImpact(captureRuleImpact: CaptureRuleImpact): UseRuleImpa
     setProgress(null);
   }, []);
 
-  return { rule, mode, status, summary, failure, progress, open, close };
+  // Retracted during render, not in an effect: an effect would show the old count for a frame.
+  if (heldScope !== scope && status !== 'idle') {
+    return { ...IDLE_VIEW, rule: null, open, cancel, close };
+  }
+  return { rule, status, summary, failure, progress, open, cancel, close };
 }

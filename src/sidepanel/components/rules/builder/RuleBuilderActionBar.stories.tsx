@@ -16,9 +16,10 @@ const meta = {
         component:
           'The condition builder’s verbs. **Save** (an existing rule) or **Create** (a new ' +
           'one) leads as the `primary` — only when the rung’s save gate offers it; otherwise ' +
-          'it is omitted, never disabled, and the rung states why once in the Condition ' +
-          'section. **Copy expression** is always here, `secondary`, and copies even text ' +
-          'that does not parse.\n\n' +
+          'it is omitted, never disabled, and the card that causes it carries the reason. ' +
+          '**Copy expression** is always here and copies even text that does not parse: ' +
+          '`secondary` after Save or Create, and the leading `primary` when neither is offered. ' +
+          '**Discard draft** confirms with a row per change it drops.\n\n' +
           '**Save & activate** (inactive rule) and **Create & activate** turn the rule on, ' +
           'which adds everyone who matches, so both ' +
           'start behind **More**. Every write verb opens the `VerbRunner` confirm first.',
@@ -44,6 +45,7 @@ const meta = {
       description: 'Opens the save confirm with activation. Inactive rules only.',
     },
     onUndo: { description: 'Steps the draft back one edit. Omitted with no earlier edit.' },
+    discardChanges: { description: 'What **Discard draft** drops, one row per change.' },
     onRedo: { description: 'Steps the draft forward. Omitted until an edit is undone.' },
     onDiscard: {
       description: 'Drops the draft, after the confirm. Omitted when there is no draft.',
@@ -86,12 +88,25 @@ export const SaveAndActivateInTier: Story = {
   },
 };
 
-/** Save withheld (unverified fact, unparseable text, nothing changed): Copy alone, no `primary`. */
+/** Save withheld (unverified fact, unparseable text, nothing changed): Copy leads, as the `primary`. */
 export const SaveWithheld: Story = {
+  args: { onUndo: fn() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Copy expression' })).toBeEnabled();
+    const strip = within(canvas.getByTestId('rule-builder-action-bar'));
+    await expect(strip.getAllByRole('button')[0]).toHaveAccessibleName('Copy expression');
+  },
+};
+
+/** Save offered: Save leads and Copy follows it. */
+export const SaveLeadsCopy: Story = {
+  args: { onSave: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const strip = within(canvas.getByTestId('rule-builder-action-bar'));
+    const names = strip.getAllByRole('button').map((button) => button.textContent?.trim());
+    await expect(names.slice(0, 2)).toEqual(['Save', 'Copy expression']);
   },
 };
 
@@ -148,9 +163,17 @@ export const NoHistory: Story = {
   },
 };
 
-/** Discard draft sits behind More and asks first; the confirm states the consequence. */
+/** Discard draft sits behind More and asks first; the confirm lists what is dropped, one row per change. */
 export const DiscardConfirm: Story = {
-  args: { onSave: fn(), onDiscard: fn() },
+  args: {
+    onSave: fn(),
+    onDiscard: fn(),
+    discardChanges: [
+      { label: 'Name', value: 'Engineering – auto-assign → Engineering – everyone' },
+      { label: 'Condition', value: 'Edited' },
+      { label: 'Removed', value: 'Engineering – All' },
+    ],
+  },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'More' }));
@@ -158,6 +181,10 @@ export const DiscardConfirm: Story = {
     await expect(args.onDiscard).not.toHaveBeenCalled();
     const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(dialog.getByText(/cannot be undone/)).toBeInTheDocument();
+    await expect(
+      dialog.getByText('Engineering – auto-assign → Engineering – everyone'),
+    ).toBeInTheDocument();
+    await expect(dialog.getByText('Removed')).toBeInTheDocument();
     await userEvent.click(dialog.getByRole('button', { name: 'Discard draft' }));
     await expect(args.onDiscard).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());

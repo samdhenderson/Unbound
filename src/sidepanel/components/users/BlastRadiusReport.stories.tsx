@@ -77,7 +77,7 @@ const RULES: RuleEffect[] = [
   {
     ruleId: '0prFAKErule00004',
     ruleName: 'Everyone',
-    expression: 'user.status == "ACTIVE"',
+    expression: 'user.getInternalProperty("status") == "ACTIVE"',
     transition: 'unchanged-match',
     targetGroupIds: ['00gFAKE00000000000005'],
     targetGroupNames: ['Everyone'],

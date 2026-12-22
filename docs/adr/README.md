@@ -4,7 +4,7 @@ Records of decisions where the **reasoning** has to outlive the rule.
 
 Seventy-four records were deleted on 2026-09-09 and the rules that were still
 live were folded into the specs in `docs/` as plain house rules. Numbering
-restarts at **0001**. The shelf now holds 36 records: 25 Accepted and 11
+restarts at **0001**. The shelf now holds 38 records: 26 Accepted and 12
 Proposed.
 
 | Record                                                               | Status   | Decision                                                                                                                                                                                         |
@@ -45,6 +45,9 @@ Proposed.
 | [0034](0034-the-scroll-root-draws-its-own-scrollbar.md)              | Accepted | The panel's scroll root hides its native scrollbar and draws an overlay thumb, so the scroller is as wide as the panel top                                                                       |
 | [0035](0035-the-header-states-a-summary-that-never-truncates.md)     | Accepted | The page header states a per-entity summary (lead, counts, notice) that wraps and never truncates; timestamps live in the rung body                                                              |
 | [0036](0036-activity-saved-views-store-enums-and-ids.md)             | Accepted | Saved Activity views store enums, range presets, entity ids and event type codes, never names, search text, IPs, countries or events; capped per org, scoped by origin                           |
+| [0037](0037-an-operand-okta-may-stop-on-withholds.md)                | Accepted | An operand Okta may stop on reads as "false, or the rule stops", withheld where the readings differ; a group rule never reads `user.status`                                                      |
+| [0038](0038-a-value-that-reads-several-ways.md)                      | Accepted | A value Okta leaves open carries every reading; a verdict stands only where they agree, and CSV text in an `Arrays` slot is a list                                                               |
+| [0039](0039-group-rules-observed-in-a-live-org.md)                   | Accepted | 54 conditions run in a live Identity Engine org: a stop is that user's no-match, settled values collapse, and a rule Okta refuses at save withholds with a typed reason                          |
 
 ## What went wrong the first time
 

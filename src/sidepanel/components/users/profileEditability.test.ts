@@ -116,7 +116,8 @@ describe('attributeEditability', () => {
       expect(verdict.editable).toBe(false);
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
-        expect(verdict.explanation).toContain('profile source outside Okta');
+        expect(verdict.explanation).toBe('Locked · profile source not loaded');
+        expect(verdict.basis).toBe('profile-sources-unread');
       }
     });
 
@@ -126,7 +127,11 @@ describe('attributeEditability', () => {
         user,
       );
 
-      expect(verdict).toMatchObject({ editable: false, reason: 'externally-mastered' });
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'externally-mastered',
+        basis: 'master-type',
+      });
     });
 
     it('leaves an OKTA-mastered attribute editable', () => {
@@ -198,7 +203,49 @@ describe('attributeEditability', () => {
         editable: false,
         reason: 'account-mastered',
         source: 'Active Directory',
+        explanation: 'Password checked by Active Directory',
       });
+    });
+
+    it('names the directory the row names, so the lock label and the Profile row agree', () => {
+      const verdict = attributeEditability(
+        login(),
+        makeUser({ type: 'ACTIVE_DIRECTORY', name: 'corp.example.com' }),
+      );
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        source: 'corp.example.com',
+        explanation: 'Password checked by corp.example.com',
+      });
+    });
+
+    it('says an identity provider for a federated login, whatever name Okta sent', () => {
+      const verdict = attributeEditability(
+        login(),
+        makeUser({ type: 'FEDERATION', name: 'FEDERATION' }),
+      );
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        explanation: 'Password checked by an identity provider',
+        basis: 'identity-provider',
+      });
+      // The article-led phrase is a label, not a source name.
+      expect(verdict).not.toHaveProperty('source');
+    });
+
+    it('says an IMPORT provider is an imported password hash, not a directory', () => {
+      const verdict = attributeEditability(login(), makeUser({ type: 'IMPORT' }));
+
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        explanation: 'Password imported as a hash',
+      });
+      expect(verdict).not.toHaveProperty('source');
+      expect(verdict).toHaveProperty('basis', 'password-import');
     });
 
     it('locks login for any provider it does not recognize', () => {
@@ -210,7 +257,11 @@ describe('attributeEditability', () => {
     it('locks login when the user carries no credentials at all — absence is not confirmation', () => {
       const verdict = attributeEditability(login(), makeUser());
 
-      expect(verdict).toMatchObject({ editable: false, reason: 'account-mastered' });
+      expect(verdict).toMatchObject({
+        editable: false,
+        reason: 'account-mastered',
+        basis: 'password-provider-unreported',
+      });
     });
 
     it('still applies the ordinary gates to an OKTA-provider login', () => {
@@ -442,8 +493,7 @@ describe('attributeEditability', () => {
       expect(verdict.editable).toBe(false);
       if (!verdict.editable) {
         expect(verdict.source).toBeUndefined();
-        expect(verdict.explanation).toContain('Workday');
-        expect(verdict.explanation).toContain('Active Directory');
+        expect(verdict.explanation).toBe('Locked · Workday or Active Directory');
       }
     });
 
@@ -475,6 +525,7 @@ describe('attributeEditability', () => {
       expect(attributeEditability(overridden, user, profileMastering([], true))).toMatchObject({
         editable: false,
         reason: 'externally-mastered',
+        basis: 'master-type',
       });
     });
 

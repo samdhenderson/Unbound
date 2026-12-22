@@ -100,8 +100,9 @@ function paramAt(params: readonly CatalogParam[], index: number): CatalogParam |
  * `arg-type-mismatch`: a call argument whose type the tree infers (a literal,
  * a schema-typed attribute, a typed function result) and that differs from the
  * parameter it fills. An `any` parameter, an `unknown` argument, and an
- * argument past every slot (left to `arg-count`) are never reported. A refused
- * call is left to `refused-function`.
+ * argument past every slot (left to `arg-count`) are never reported, nor is text
+ * in an `Arrays.*` list slot, which Okta documents as comma-separated values. A
+ * refused call is left to `refused-function`.
  *
  * @param ctx - The lint context; `schema` types attribute arguments.
  * @returns One finding per mismatched argument.
@@ -117,6 +118,8 @@ export function lintArgTypes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
       const actual = argument.type;
       if (expected === undefined || expected === 'any' || actual === 'unknown') return;
       if (expected === actual) return;
+      // Okta documents comma-separated text in an `Arrays.*` list slot.
+      if (expected === 'array' && actual === 'string' && call.name.startsWith('Arrays.')) return;
       const data: { function: string; index: number; expected: ValueType; actual: ValueType } = {
         function: call.callee,
         index,
@@ -124,6 +127,37 @@ export function lintArgTypes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
         actual,
       };
       findings.push({ code: 'arg-type-mismatch', severity: 'warning', span: argument.inner, data });
+    });
+  }
+  return findings;
+}
+
+/**
+ * `csv-attribute`: a text attribute (schema type string) in an `Arrays.*` list slot. Okta
+ * documents comma-separated values written in the call, not text read from an attribute, so
+ * the evaluator withholds a match through it (`csv-list`).
+ *
+ * @param ctx - The lint context; `schema` types the attribute.
+ * @returns One note per such argument.
+ */
+export function lintCsvAttributes(doc: RuleDoc, ctx: LintContext = {}): Finding[] {
+  if (!doc.parse.ok) return [];
+  const findings: Finding[] = [];
+  for (const call of callsOf(lintTreeOf(doc, ctx))) {
+    const params = paramsOf(call);
+    if (call.refused !== undefined || params === undefined || !call.name.startsWith('Arrays.')) {
+      continue;
+    }
+    call.args.forEach((argument, index) => {
+      if (paramAt(params, index)?.type !== 'array') return;
+      if (argument.kind !== 'attribute' || argument.type !== 'string') return;
+      if (argument.path === undefined) return;
+      findings.push({
+        code: 'csv-attribute',
+        severity: 'info',
+        span: argument.inner,
+        data: { function: call.callee, attribute: argument.path },
+      });
     });
   }
   return findings;

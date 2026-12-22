@@ -1,74 +1,72 @@
 /**
  * @module sidepanel/components/groups/detail/GroupUserCheckSection
- * @description The group rung's answer to "why isn't X a member?": a `DetailSection` naming
- * the subject. It holds the load status, the wait for the feeding rules, or the
- * {@link GroupUserReport}, with its own Clear.
+ * @description The group rung's answer to "why isn't X a member?": a `DetailSection` holding
+ * the picker row, then the load status or the {@link GroupUserReport}. Check spins until the
+ * feeding rules have loaded too, so the wait needs no line of its own.
  *
  * @remarks
  * - Mounted between the strip and the tabs. The panes are conditionally rendered, so a
  *   pane-local mount would die on a tab switch.
  */
 import React from 'react';
-import { Button, DetailSection, LoadingSpinner, type GroupNameResolver } from '../../shared';
+import { DetailSection, type GroupNameResolver } from '../../shared';
 import GroupUserReport from '../../qualification/GroupUserReport';
 import QualificationSubjectStatus from '../../qualification/QualificationSubjectStatus';
+import UserCheckPicker from '../../qualification/UserCheckPicker';
 import type { GroupUserCheck } from '../../../hooks/useGroupUserCheck';
 import type { QualificationSubjectState } from '../../../hooks/useQualificationSubject';
-import { userDisplayName } from '../../../../shared/utils/userDisplay';
+import type { ChosenUser } from '../../../hooks/useUserCheckSubject';
 
 /** Props for {@link GroupUserCheckSection}. */
 export interface GroupUserCheckSectionProps {
-  /** Never `idle` here. The caller mounts this only while a subject is in scope. */
+  /** The chosen user. The caller mounts this only while one is. */
+  chosen: ChosenUser;
+  /** The chosen user's read. */
   subject: QualificationSubjectState;
   check: GroupUserCheck;
-  /** The group's display name. Untrusted tenant text. */
-  groupName: string;
   resolveGroupName?: GroupNameResolver;
-  onClear: () => void;
+  /** Open the user picker. */
+  onChoose: () => void;
+  /** Read the chosen user. Absent omits Check. */
+  onCheck?: () => void;
   /** Loads the failed subject again; the status line offers it as Retry. */
   onRetry?: () => void;
 }
 
-/** The subject's name and login, or the id being read while nothing else is known yet. */
-function describe(subject: QualificationSubjectState): string | undefined {
-  if (subject.status === 'loaded') {
-    return `${userDisplayName(subject.user)} · ${subject.user.profile.login}`;
-  }
-  if (subject.status === 'idle') return undefined;
-  return `User ${subject.userId}`;
-}
-
 /** The group rung's per-user section. */
 const GroupUserCheckSection: React.FC<GroupUserCheckSectionProps> = ({
+  chosen,
   subject,
   check,
-  groupName,
   resolveGroupName,
-  onClear,
+  onChoose,
+  onCheck,
   onRetry,
 }) => (
-  <DetailSection
-    title="Check user"
-    description={describe(subject)}
-    actions={
-      <Button variant="ghost" size="sm" onClick={onClear}>
-        Clear
-      </Button>
-    }
-  >
-    {subject.status !== 'loaded' ? (
-      <QualificationSubjectStatus state={subject} onRetry={onRetry} />
-    ) : check.kind === 'verdict' ? (
-      <GroupUserReport
-        verdict={check.verdict}
-        groupName={groupName}
-        user={subject.user}
-        groupContext={subject.groupContext}
-        resolveGroupName={resolveGroupName}
+  <DetailSection title="Check user">
+    <div className="space-y-(--sp-card)">
+      <UserCheckPicker
+        chosen={chosen}
+        subject={subject}
+        onChoose={onChoose}
+        onCheck={onCheck}
+        busy={subject.status === 'loaded' && check.kind !== 'verdict'}
       />
-    ) : (
-      <LoadingSpinner size="sm" centered message="Waiting for the feeding rules to load." />
-    )}
+      {subject.status === 'loaded' && check.kind === 'verdict' ? (
+        <GroupUserReport
+          verdict={check.verdict}
+          user={subject.user}
+          groupContext={subject.groupContext}
+          resolveGroupName={resolveGroupName}
+        />
+      ) : (
+        <QualificationSubjectStatus
+          state={subject}
+          onRetry={onRetry}
+          waitingFor="Waiting for the feeding rules to load"
+        />
+      )}
+    </div>
   </DetailSection>
 );
 

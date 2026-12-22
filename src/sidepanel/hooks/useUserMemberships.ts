@@ -199,8 +199,7 @@ export function useUserMemberships({
    * cannot answer for this org yet.
    *
    * The join is computed here rather than stored, through `formatSnapshotRules`
-   * with no group index and no `currentGroupId`, because the inventory is org-wide and
-   * analysis never reads a resolved name.
+   * with no group index, because analysis never reads a resolved name.
    *
    * The gate is `snapshotRulesCurrent`, not "the snapshot returned rows":
    * a partial walk is a prefix of the org, a rule missing from it makes its target

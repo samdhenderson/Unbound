@@ -41,12 +41,12 @@ describe('ClauseLedger', () => {
     expect(screen.getByText('Pass')).toBeInTheDocument();
     expect(screen.queryByText('Resolved value')).not.toBeInTheDocument();
 
-    const toggle = screen.getByRole('button', { name: 'Raw expression' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const toggle = screen.getByRole('switch', { name: 'Raw expression' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     await user2.click(toggle);
 
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Resolved value')).toBeInTheDocument();
     expect(screen.queryByText('Pass')).not.toBeInTheDocument();
   });
@@ -56,8 +56,8 @@ describe('ClauseLedger', () => {
       <ClauseLedger expression='user.department == "Engineering"' user={user} defaultShowRaw />,
     );
 
-    expect(screen.getByRole('button', { name: 'Raw expression' })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.getByRole('switch', { name: 'Raw expression' })).toHaveAttribute(
+      'aria-checked',
       'true',
     );
     expect(screen.getByText('Resolved value')).toBeInTheDocument();
@@ -122,6 +122,21 @@ describe('ClauseLedger', () => {
 
     expect(screen.getByText('""')).toBeInTheDocument();
     expect(screen.queryByText('not set')).not.toBeInTheDocument();
+  });
+
+  it('states a whole-rule reason no clause carries under the summary', () => {
+    render(
+      <ClauseLedger
+        expression={'user.department == "Engineering" && user.title == "Intern";'}
+        user={user}
+      />,
+    );
+    expect(screen.getByText(UNEVALUABLE_REASON_TEXT.semicolon)).toBeInTheDocument();
+  });
+
+  it('does not repeat a reason a clause already states', () => {
+    render(<ClauseLedger expression="user.department > true" user={user} />);
+    expect(screen.getAllByText(UNEVALUABLE_REASON_TEXT['operand-type'])).toHaveLength(1);
   });
 
   it("sources the not-evaluated reason from the leaf's reasonCode, never a hardcoded sentence", () => {

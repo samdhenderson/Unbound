@@ -29,6 +29,7 @@
  */
 
 import {
+  findGroupByName,
   tryEvaluateRuleExpressionDetailed,
   type RuleGroupContext,
   type RuleMatchResult,
@@ -43,7 +44,6 @@ import {
   type LeafClauseNode,
 } from '../rules/explainExpression';
 import type { ClauseGroupMatch } from '../rules/clauseShape';
-import { matchSafeRegex } from '../rules/safeRegex';
 import { isUserExcluded } from '../utils/membershipAnalysis';
 import { groupContextOf } from './groupContext';
 import { conditionExpressionOf } from './ruleExpression';
@@ -375,29 +375,28 @@ interface AffectedGroup {
   readonly kind: 'added' | 'removed';
 }
 
+/** The membership function each name-based match stands for, as the evaluator reads it. */
+const NAME_FUNCTION: Readonly<Record<Exclude<ClauseGroupMatch, 'id'>, string>> = {
+  name: 'isMemberOfGroupName',
+  nameStartsWith: 'isMemberOfGroupNameStartsWith',
+  nameContains: 'isMemberOfGroupNameContains',
+  nameRegex: 'isMemberOfGroupNameRegex',
+};
+
 /**
- * Whether one `isMemberOf*` argument names an affected group. Name comparisons are
- * case-sensitive: two groups differing only in case are two different groups.
- *
- * `nameRegex` runs the tenant pattern through the linear-time engine,
- * never a `RegExp`. A decline reads as "does not name this group", which
- * under-reports a possible cascade rather than inventing one.
+ * Whether one `isMemberOf*` argument names an affected group, read by the evaluator's own
+ * name matcher (`findGroupByName`): `isMemberOfGroupName` matches across ASCII letter case.
+ * A name the matcher cannot settle (case, accents, spaces, a declined pattern) is
+ * `unsettled`: a possible cascade, stated with no direction rather than dropped.
  */
-function referenceNames(reference: ClauseGroupReference, group: AffectedGroup): boolean {
-  switch (reference.match) {
-    case 'id':
-      return group.id === reference.value;
-    case 'name':
-      return group.name === reference.value;
-    case 'nameStartsWith':
-      return group.name.startsWith(reference.value);
-    case 'nameContains':
-      return group.name.includes(reference.value);
-    case 'nameRegex': {
-      const result = matchSafeRegex(reference.value, group.name);
-      return result.kind === 'match' && result.matched;
-    }
-  }
+function referenceNames(
+  reference: ClauseGroupReference,
+  group: AffectedGroup,
+): boolean | 'unsettled' {
+  if (reference.match === 'id') return group.id === reference.value;
+  const found = findGroupByName(NAME_FUNCTION[reference.match], [group], reference.value);
+  if (found.kind === 'declined') return 'unsettled';
+  return found.matched !== undefined;
 }
 
 /**
@@ -485,9 +484,11 @@ function cascadeScan(
     for (const leaf of membershipLeavesUnder(tree)) {
       for (const reference of leaf.groupReferences ?? []) {
         for (const group of affected) {
-          if (!referenceNames(reference, group)) continue;
+          const names = referenceNames(reference, group);
+          if (names === false) continue;
 
-          const direction = directionOf(group.kind, leaf.groupRequirement);
+          const direction =
+            names === 'unsettled' ? 'undetermined' : directionOf(group.kind, leaf.groupRequirement);
           let perRule = found.get(group.id);
           if (!perRule) {
             perRule = new Map();

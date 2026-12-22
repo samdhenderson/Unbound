@@ -12,7 +12,7 @@
  * - Labels stay short. At the 360px side-panel floor a long pill eats the group name beside it,
  *   and the disclosure spells the detail out in full.
  */
-import type { BadgeVariant } from '../shared';
+import type { BadgeVariant, GroupSourceResolver } from '../shared';
 import { membershipSourceLine, sourceLineLabel } from '../../../shared/membership/sourceLine';
 import { isDeducedAttribution } from '../../../shared/utils/membershipAnalysis';
 import type { GroupMembership } from '../../../shared/types';
@@ -83,8 +83,8 @@ function classify(membership: GroupMembership): ClassifiedMembership {
   // RULE_BASED from here down.
   if (rules.length === 0) {
     if (group.type === 'APP_GROUP') {
-      // Not a deduction: the group's own `type` says the application masters the
-      // roster, so `deduced` is false even though this verdict names no rule.
+      // Not a deduction: the group's own `type` says the app imports the roster,
+      // so `deduced` is false even though this verdict names no rule.
       return { label: 'App', variant: 'primary', bucket: 'app', title, deduced: false };
     }
     return { label: 'Unresolved', variant: 'warning', bucket: 'unresolved', title, deduced: true };
@@ -140,7 +140,7 @@ export function membershipBucket(membership: GroupMembership): MembershipBucket 
 const BUCKET_TERMS: readonly (readonly [MembershipBucket, string])[] = [
   ['rule', 'by rule'],
   ['direct', 'direct'],
-  ['app', 'app-mastered'],
+  ['app', 'imported'],
   ['unresolved', 'unresolved'],
 ];
 
@@ -148,7 +148,7 @@ const BUCKET_TERMS: readonly (readonly [MembershipBucket, string])[] = [
 export const BUCKET_PILL_LABELS: Record<MembershipBucket, string> = {
   rule: 'Rule',
   direct: 'Direct',
-  app: 'App',
+  app: 'Imported',
   unresolved: 'Unresolved',
 };
 
@@ -187,8 +187,8 @@ export function membershipSummaryLine(memberships: readonly GroupMembership[]): 
  * The text one membership is searched by: its group name and the rendered source
  * sentence, so the reader filters what they can see.
  */
-function searchableText(membership: GroupMembership): string {
-  const line = membershipSourceLine(membership);
+function searchableText(membership: GroupMembership, sourceOf?: GroupSourceResolver): string {
+  const line = membershipSourceLine(membership, sourceOf?.(membership.group.id));
   return `${membership.group.profile.name} ${sourceLineLabel(line)}`.toLowerCase();
 }
 
@@ -197,15 +197,18 @@ function searchableText(membership: GroupMembership): string {
  *
  * @param query - The free-text filter; blank matches everything.
  * @param bucket - The selected pill; `all` matches everything.
+ * @param sourceOf - Names imported groups' source apps, so the filter matches the
+ *   caption the row shows.
  */
 export function filterMemberships(
   memberships: readonly GroupMembership[],
   query: string,
   bucket: MembershipBucketFilter,
+  sourceOf?: GroupSourceResolver,
 ): GroupMembership[] {
   const needle = query.trim().toLowerCase();
   return memberships.filter((membership) => {
     if (bucket !== 'all' && membershipBucket(membership) !== bucket) return false;
-    return needle === '' || searchableText(membership).includes(needle);
+    return needle === '' || searchableText(membership, sourceOf).includes(needle);
   });
 }

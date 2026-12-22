@@ -7,30 +7,40 @@
  * - It follows `UserActionBar`'s reference shape: the subject plus one callback per verb in, the
  *   `ActionDescriptor[]` out. `ActionBar` owns **More**. A verb whose callback is absent is
  *   omitted, never disabled: the rung's save gate (`ruleBuilderSave.builderSaveGate`) decides what
- *   is offered and the rung states once why the rest is not.
+ *   is offered, and the card that causes a withheld save carries its reason.
  * - **Save** (object: the rule) opens the confirm, then writes, and undo is offered from the
  *   results. **Create** (object: the new rule) opens the confirm, and Okta creates it inactive, so
  *   it adds no one yet. Both are in the row, `primary`. They never coexist (a subject is a rule or
- *   it is new), so the strip has at most one `primary`. With neither offered it has none, and Copy
- *   stays `secondary` rather than being promoted into the slot.
+ *   it is new), so the strip has at most one `primary`.
  * - **Save & activate** and **Create & activate** are in the tier. Activation adds everyone who
  *   matches. Their confirm
  *   (the verb's own preflight) states that the rule is turned on.
- * - **Copy expression** (object: the text) writes nothing. It is in the row, `secondary`, and
- *   omitted while there is no text to copy.
+ * - **Copy expression** (object: the text) writes nothing. It is in the row and omitted while there
+ *   is no text to copy. While a write is withheld for a cause (`copyLeads`) it leads, `primary`:
+ *   copying is then the strip's one way forward. Otherwise it is `secondary`, after the write if
+ *   there is one; with nothing edited, nothing leads.
+ * - With no verb to offer the strip renders nothing, not an empty band.
  * - **Undo edit** and **Redo edit** (object: the draft's text) each step one entry of the draft's
  *   history, and the other undoes it, so each is reversible and has no confirm. Each is in the
  *   row, `secondary`, and omitted while there is no entry to step to.
  * - **Discard draft** (object: the draft: condition, name and groups) drops the draft and its
  *   history with no symmetric undo, so it sits behind **More** and opens a confirm `Modal` that
- *   states what is dropped. It is omitted when there is no draft.
+ *   lists what is dropped, one row per change. It is omitted when there is no draft.
  *
  * @see docs/action-bars.md
  */
 import React, { useState } from 'react';
-import { ActionBar, Button, Modal, type ActionDescriptor } from '../../shared';
+import { ActionBar, Button, Fact, FactList, Modal, type ActionDescriptor } from '../../shared';
 import { useCopyToClipboard } from '../../../hooks/useCopyToClipboard';
 import type { FormattedRule } from '../../../../shared/types';
+
+/** One change a draft holds: what changed, and to what. */
+export interface DraftChange {
+  /** The field: Name, Condition, Added, Removed. */
+  label: string;
+  /** The change, short. **Untrusted** where it carries a name. */
+  value: string;
+}
 
 /** Props for {@link RuleBuilderActionBar}. */
 export interface RuleBuilderActionBarProps {
@@ -54,6 +64,13 @@ export interface RuleBuilderActionBarProps {
   onRedo?: () => void;
   /** Drop the draft, after the confirm. Omitted when there is no draft. */
   onDiscard?: () => void;
+  /** What **Discard draft** drops, one row per change, for its confirm. */
+  discardChanges?: readonly DraftChange[];
+  /**
+   * Whether **Copy expression** leads, `primary`. Defaults to whether neither Save nor Create is
+   * offered; the rung passes `ruleBuilderSave.copyLeads`, which is `false` for an unchanged rule.
+   */
+  copyLeads?: boolean;
   /** Whether a save or create is in flight; the leading verb shows it. */
   isRunning?: boolean;
   /** Pin the strip below the header. Defaults to `true`; pass `false` in a story. */
@@ -84,15 +101,32 @@ const RuleBuilderActionBar: React.FC<RuleBuilderActionBarProps> = ({
   onUndo,
   onRedo,
   onDiscard,
+  discardChanges = [],
+  copyLeads: copyLeadsProp,
   isRunning = false,
   sticky = true,
 }) => {
   const { copied, copy } = useCopyToClipboard();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
+  const copyLeads = copyLeadsProp ?? (!onSave && !onCreate);
+  const copyAction: ActionDescriptor[] = canCopy
+    ? [
+        {
+          id: 'copy-expression',
+          label: copied ? 'Copied' : 'Copy expression',
+          icon: copied ? 'clipboard-check' : 'clipboard',
+          variant: copyLeads ? 'primary' : 'secondary',
+          onClick: () => copy(getExpression()),
+          title: 'Copy the condition exactly as written. Writes nothing.',
+        } satisfies ActionDescriptor,
+      ]
+    : [];
+
   // Declaration order is reading order and overflow order: the write leads and is
-  // pinned; Copy overflows first; the "& activate" verbs never reach the row.
+  // pinned, or Copy when there is no write; the "& activate" verbs never reach the row.
   const actions: ActionDescriptor[] = [
+    ...(copyLeads ? copyAction : []),
     ...(onSave
       ? [
           {
@@ -119,18 +153,7 @@ const RuleBuilderActionBar: React.FC<RuleBuilderActionBarProps> = ({
           } satisfies ActionDescriptor,
         ]
       : []),
-    ...(canCopy
-      ? [
-          {
-            id: 'copy-expression',
-            label: copied ? 'Copied' : 'Copy expression',
-            icon: copied ? 'clipboard-check' : 'clipboard',
-            variant: 'secondary',
-            onClick: () => copy(getExpression()),
-            title: 'Copy the condition exactly as written. Writes nothing.',
-          } satisfies ActionDescriptor,
-        ]
-      : []),
+    ...(copyLeads ? [] : copyAction),
     ...(onUndo
       ? [
           {
@@ -193,12 +216,14 @@ const RuleBuilderActionBar: React.FC<RuleBuilderActionBarProps> = ({
 
   return (
     <>
-      <ActionBar
-        ariaLabel={rule ? `Actions for ${rule.name}` : 'Actions for the new rule'}
-        sticky={sticky}
-        actions={actions}
-        testId="rule-builder-action-bar"
-      />
+      {actions.length > 0 && (
+        <ActionBar
+          ariaLabel={rule ? `Actions for ${rule.name}` : 'Actions for the new rule'}
+          sticky={sticky}
+          actions={actions}
+          testId="rule-builder-action-bar"
+        />
+      )}
       <Modal
         isOpen={confirmingDiscard}
         onClose={() => setConfirmingDiscard(false)}
@@ -222,11 +247,18 @@ const RuleBuilderActionBar: React.FC<RuleBuilderActionBarProps> = ({
           </>
         }
       >
-        <p className="text-sm text-neutral-700">
-          {rule
-            ? 'This drops every unsaved change to the condition, the name and the target groups, and its edit history. The rule goes back to what Okta holds. This cannot be undone.'
-            : 'This drops the new rule’s condition, name and target groups, and its edit history. Nothing has been created in Okta. This cannot be undone.'}
-        </p>
+        <div className="space-y-3">
+          {discardChanges.length > 0 && (
+            <FactList>
+              {discardChanges.map((change) => (
+                <Fact key={change.label} label={change.label}>
+                  {change.value}
+                </Fact>
+              ))}
+            </FactList>
+          )}
+          <p className="text-sm text-neutral-700">This cannot be undone.</p>
+        </div>
       </Modal>
     </>
   );

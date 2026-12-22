@@ -54,6 +54,8 @@ interface GroupSourceIndicatorProps {
    * **nothing**: it is not a synonym for a manual add.
    */
   membership?: GroupMembership;
+  /** The source app of an imported group, when the host holds it; absent reads "an app". */
+  sourceAppName?: string;
 }
 
 /**
@@ -62,10 +64,13 @@ interface GroupSourceIndicatorProps {
  * all when no membership was supplied. The visible words are the accessible name;
  * the fuller caveat and any truncated rule name ride on `title`.
  */
-const GroupSourceIndicator: React.FC<GroupSourceIndicatorProps> = ({ membership }) => {
+const GroupSourceIndicator: React.FC<GroupSourceIndicatorProps> = ({
+  membership,
+  sourceAppName,
+}) => {
   if (!membership) return null;
 
-  const line = membershipSourceLine(membership);
+  const line = membershipSourceLine(membership, sourceAppName);
   const label = sourceLineLabel(line);
   const tone: SourceTone = line.proven ? 'answer' : 'nonAnswer';
   return (

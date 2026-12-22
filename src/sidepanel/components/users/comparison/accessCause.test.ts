@@ -27,7 +27,7 @@ const contextUser = (profile: Partial<OktaUser['profile']> = {}): OktaUser => ({
     lastName: 'Text',
     department: 'Engineering',
     title: 'Engineer',
-    employeeNumber: '42', // a STRING, so `user.employeeNumber > 5` is unevaluable
+    employeeNumber: '42', // a STRING: `user.employeeNumber > 5` is false or a stop (ADR 0039, test 36), so its negation is unevaluable
     ...profile,
   },
 });
@@ -255,9 +255,9 @@ describe('classifyAccessCauses', () => {
     });
 
     it('falls back to unevaluable-clause when nothing needs group context', () => {
-      // `user.employeeNumber` is a string, so the relational compare is
-      // unevaluable — grammar is fine, the runtime type is not.
-      const cause = one([rule({ conditionExpression: 'user.employeeNumber > 5' })]);
+      // `user.employeeNumber` is a string, so the relational compare is false or a
+      // stop, and its negation is unevaluable: grammar is fine, the runtime type is not.
+      const cause = one([rule({ conditionExpression: '!(user.employeeNumber > 5)' })]);
 
       expect(cause.remedy).toBe('cannot-determine');
       expect(cause.undeterminedReason).toBe('unevaluable-clause');
@@ -280,7 +280,7 @@ describe('classifyAccessCauses', () => {
      */
     it('MIXED, &&: a proven no-match verdict yields blocked-by-attribute with ONLY the fail row', () => {
       const cause = one([
-        rule({ conditionExpression: 'user.department == "Sales" && user.employeeNumber > 5' }),
+        rule({ conditionExpression: 'user.department == "Sales" && !(user.employeeNumber > 5)' }),
       ]);
 
       expect(cause.remedy).toBe('blocked-by-attribute');
@@ -298,7 +298,7 @@ describe('classifyAccessCauses', () => {
      */
     it('MIXED, ||: an unevaluable verdict yields cannot-determine and NO failing clauses', () => {
       const cause = one([
-        rule({ conditionExpression: 'user.department == "Sales" || user.employeeNumber > 5' }),
+        rule({ conditionExpression: 'user.department == "Sales" || !(user.employeeNumber > 5)' }),
       ]);
 
       expect(cause.remedy).toBe('cannot-determine');
@@ -322,7 +322,7 @@ describe('classifyAccessCauses', () => {
 
     it('prefers needs-group-context when several rules are unresolved for different reasons', () => {
       const cause = one([
-        rule({ id: '0prFAKEA', conditionExpression: 'user.employeeNumber > 5' }),
+        rule({ id: '0prFAKEA', conditionExpression: '!(user.employeeNumber > 5)' }),
         rule({ id: '0prFAKEB', conditionExpression: 'isMemberOfGroup("00gFAKEOTHER")' }),
       ]);
 
@@ -518,7 +518,7 @@ describe('classifyAccessCauses', () => {
           rule({
             id: '0prFAKE2',
             groupIds: ['00gFAKE2'],
-            conditionExpression: 'user.department == "Sales" && user.employeeNumber > 5',
+            conditionExpression: 'user.department == "Sales" && !(user.employeeNumber > 5)',
           }),
           rule({
             id: '0prFAKE3',
