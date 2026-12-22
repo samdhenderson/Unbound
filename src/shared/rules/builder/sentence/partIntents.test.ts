@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { afterIntent, refusalOf } from '../../../../test/factories/sentence';
 import { createDoc } from '../document';
+import { RULE_CONDITION_FACTS } from '../../ruleConditionFacts';
 import type { SentenceContext } from './editKit';
 import {
   addListItem,
@@ -127,9 +128,19 @@ describe('setMembershipBy', () => {
   });
 
   it('refuses a kind the surface does not offer while its fact is pending', () => {
+    const unverified: SentenceContext = {
+      ...ctx,
+      facts: {
+        ...RULE_CONDITION_FACTS,
+        anyGroupNameAccepted: {
+          ...RULE_CONDITION_FACTS.anyGroupNameAccepted,
+          state: { status: 'pending' },
+        },
+      },
+    };
     expect(
       refusalOf('isMemberOfGroupName("Sales")', (d) =>
-        setMembershipBy(d, ctx, [0], { by: 'anyName' }),
+        setMembershipBy(d, unverified, [0], { by: 'anyName' }),
       ),
     ).toBe('membership-not-offered');
   });

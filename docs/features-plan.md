@@ -647,8 +647,8 @@ Carried forward from the A/B build (surfaced while working, none blocking):
   by `useRuleMerge.test.ts` (save before any retire, no delete after an unconfirmed
   pause, retry touching only the unretired rules, the rename in the `PUT` body), but
   the in-place `PUT` and the rename have not been exercised against a live tenant.
-  The facts it rests on are typed, pending verification, in
-  `shared/rules/ruleTargetFacts.ts`.
+  The facts about members and names it rests on are typed in
+  `shared/rules/ruleTargetFacts.ts`, each confirmed in a live org.
 - ~~**A4 audit attribution.**~~ Resolved (`D-013b`): the current admin is resolved
   through `useOktaApi`'s `getCurrentUser()` facade. An unresolvable actor records
   `performedBy: null` with `actorResolution: 'unavailable'` rather than a fabricated

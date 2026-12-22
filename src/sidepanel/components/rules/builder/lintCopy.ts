@@ -24,6 +24,7 @@ import type {
 } from '../../../../shared/rules/builder/lint';
 import type { Arity, ValueType } from '../../../../shared/rules/dialect/catalog';
 import type { RefusalReason } from '../../../../shared/rules/dialect/groupRule';
+import { REFUSED_FUNCTIONS } from '../../../../shared/ruleEvaluator';
 import { unevaluableReasonText } from '../../../../shared/rules/unevaluableReasonText';
 import { pluralize } from '../../../../shared/utils/plural';
 import type { GroupNameResolver } from '../../shared';
@@ -301,6 +302,10 @@ export function lintCopy(finding: Finding, resolveGroupName?: GroupNameResolver)
     }
     case 'name-based-group-reference': {
       const { function: fn, match } = finding.data;
+      // Okta never runs a refused function, so what it re-reads or matches is not said.
+      if (REFUSED_FUNCTIONS.has(fn)) {
+        return `${fn} lists groups by name. isMemberOfAnyGroup lists them by ID.`;
+      }
       const head = nameBasedReferenceText(fn);
       if (!match.counted) {
         return `${head} The panel does not count its matches: ${UNCOUNTED_TEXT[match.reason]}.`;

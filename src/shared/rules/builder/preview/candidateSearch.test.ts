@@ -3,10 +3,9 @@
  * that makes the preview trustworthy — soundness. For every fake user and every
  * fixture expression, an evaluator `match` must be a user the translated
  * candidate set contains. The set is checked by a tiny SCIM-subset matcher that
- * lives only in this file, run under both case readings of Okta's `eq`/`sw`/`co`
- * (`userSearchEqCaseSensitivity` is pending): the exact reading is the narrowest
- * Okta could be, so passing it is the claim; the folded reading shows the
- * superset survives a case-insensitive search too. Group-name searches run
+ * lives only in this file, run under both case readings of Okta's `eq`/`sw`/`co`:
+ * the exact reading is the narrowest Okta could be; the folded one is what
+ * `userSearchEqCaseSensitivity` records. Group-name searches run
  * through the same matcher against fake groups, and a name-resolved group
  * context is checked to decide every user exactly as their whole group list
  * would.
@@ -131,7 +130,7 @@ const USERS: readonly FakeUser[] = [
     { department: 'Engineering', title: 'Manager', headcount: 100, score: -1 },
     [],
   ),
-  fake('ACTIVE', { title: null, headcount: 0, isContractor: true }, [G3]),
+  fake('ACTIVE', { title: null, headcount: 0, score: 0, isContractor: true }, [G3]),
   fake('PROVISIONED', { department: 'Sales', title: 'Developer Advocate', score: 10 }, [G2]),
   fake('LOCKED_OUT', { department: 'Engineering ', costCenter: 'CC-9', 'cost center': 'CC-9' }, [
     G1,
@@ -296,9 +295,11 @@ function withFacts(
 /** Every gate open: `pr` keeps `""`, `0` and `false`; `eq` matches an array element; group search covers every type and folds case. */
 const OPEN = withFacts('present-matches-empty', true);
 
+/** Every gate shut: no live org has answered. */
+const UNVERIFIED = withFacts(null, null, null, null);
+
 /** Expressions that translate only once their fact is verified, under {@link OPEN}. */
 const TRANSLATED_WHEN_VERIFIED: readonly string[] = [
-  'user.headcount != null',
   'null != user.score',
   'user.isContractor != null',
   'isMemberOfGroupName("Fake Engineering")',
@@ -607,7 +608,7 @@ describe('candidateSearch soundness', () => {
     for (const expression of [
       'user.department == "Engineering"',
       'String.stringContains(user.title, "vel")',
-      'user.headcount != null',
+      'user.score != null',
       `isMemberOfGroup("${G1}") OR user.department == "Sales"`,
       'isMemberOfGroupNameContains("Sales")',
     ]) {
@@ -643,7 +644,7 @@ describe('candidateSearch soundness', () => {
       eqMatchesElement: true,
       presentMatchesZeroFalse: false,
     };
-    for (const expression of ['user.headcount != null', 'user.isContractor != null']) {
+    for (const expression of ['user.score != null', 'user.isContractor != null']) {
       const candidates = translate(expression, schema, OPEN);
       const missed = matchedBy(expression).filter(
         (fakeUser) => !contains(candidates, fakeUser, skipping),
@@ -808,9 +809,15 @@ describe('candidateSearch translation', () => {
     expect(translate(expression)).toEqual({ kind: 'search', search: searchOf(constraint) });
   });
 
+  it('withholds "is set" on an integer attribute, which no live check covered', () => {
+    expect(translate('user.headcount != null')).toEqual({
+      kind: 'none',
+      reason: 'presence-zero-false-unverified',
+    });
+  });
+
   it('translates the gated clauses only once their fact is verified', () => {
     for (const [expression, constraint] of [
-      ['user.headcount != null', 'profile.headcount pr'],
       ['null !== user.score', 'profile.score pr'],
       ['user.isContractor != null', 'profile.isContractor pr'],
     ]) {
@@ -843,6 +850,15 @@ describe('candidateSearch translation', () => {
     expect(
       translate('Arrays.contains(user.roles, "admin")', schema, withFacts(null, false)),
     ).toEqual({ kind: 'none', reason: 'array-function' });
+  });
+
+  it.each([
+    ['user.title != null', 'profile.title pr'],
+    ['user.score != null', 'profile.score pr'],
+    ['user.isContractor != null', 'profile.isContractor pr'],
+    ['Arrays.contains(user.roles, "admin")', 'profile.roles eq "admin"'],
+  ])('under the recorded facts, %s → %s', (expression, constraint) => {
+    expect(translate(expression)).toEqual({ kind: 'search', search: searchOf(constraint) });
   });
 
   it('ANDs the conjuncts that translate and drops the rest', () => {
@@ -977,9 +993,21 @@ describe('candidateSearch translation', () => {
 // ---------------------------------------------------------------------------
 
 describe('candidateSearch refusals', () => {
-  it.each(REFUSED)('%s → none (%s)', (expression, reason) => {
-    expect(translate(expression)).toEqual({ kind: 'none', reason });
+  it.each(REFUSED)('with every gate unverified, %s → none (%s)', (expression, reason) => {
+    expect(translate(expression, schema, UNVERIFIED)).toEqual({ kind: 'none', reason });
   });
+
+  const RECORDED_OPEN = new Set([
+    'array-element-unverified',
+    'presence-unverified',
+    'presence-zero-false-unverified',
+  ]);
+  it.each(REFUSED.filter(([, reason]) => !RECORDED_OPEN.has(reason)))(
+    'under the recorded facts, %s → none (%s)',
+    (expression, reason) => {
+      expect(translate(expression)).toEqual({ kind: 'none', reason });
+    },
+  );
 
   it('refuses a top-level name even where the schema defines an attribute of that name', () => {
     const shadowing: OktaUserProfileSchema = {

@@ -47,6 +47,15 @@ const PUT_VERIFIED: RuleConditionFacts = {
   },
 };
 
+/** The facts with Okta's answer to an admin-group target unknown — test-only. */
+const ADMIN_TARGET_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  adminGroupTargetRejected: {
+    ...RULE_CONDITION_FACTS.adminGroupTargetRejected,
+    state: { status: 'pending' },
+  },
+};
+
 /** Also verified: Okta removes non-matching members on reactivation — test-only. */
 const REMOVAL_VERIFIED: RuleConditionFacts = {
   ...PUT_VERIFIED,
@@ -209,6 +218,7 @@ describe('editRuleConditionVerb — preflight', () => {
     const verb = editRuleConditionVerb(
       { ...draft, next: { expression: OLD, groupIds: [ENG, MGR] }, checkAdminTargets: check },
       hostWith(saved),
+      { facts: ADMIN_TARGET_PENDING },
     );
     const preflight = await preflightOf(verb)(contextWith(rawRule('ACTIVE')).context);
 
