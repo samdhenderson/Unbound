@@ -2,9 +2,8 @@
  * RulesTab's condition builder, saving: when **Save** is offered on an existing rule,
  * what the rung says while it is not, and what a landed save leaves behind.
  *
- * `putAcceptsExpressionChange` is pending in the checked-in facts, so the first case
- * runs on them as shipped. The rest mount `RuleConditionFactsProvider` with the fact
- * verified — the builder as it will behave once the maintainer's live-org check lands. Okta is
+ * Each case mounts `RuleConditionFactsProvider` with `putAcceptsExpressionChange` pending or
+ * verified, so neither rests on what the checked-in fact holds. Okta is
  * mocked at the facades: the org-rules source, `useOktaApi`, and the rule-edit
  * executor the verb host binds (`hooks/ruleEditRun`), whose own suite covers the
  * pause/save/resume sequence.
@@ -136,6 +135,15 @@ const VERIFIED: RuleConditionFacts = {
   },
 };
 
+/** The facts with that check not yet run. */
+const PUT_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  putAcceptsExpressionChange: {
+    ...RULE_CONDITION_FACTS.putAcceptsExpressionChange,
+    state: { status: 'pending' },
+  },
+};
+
 function renderTab(facts?: RuleConditionFacts) {
   const tab = withAddressBar('rules', <RulesTab targetTabId={1} />);
   return render(
@@ -180,6 +188,14 @@ beforeEach(() => {
     ruleStatus: 'as-before',
     before: { groupIds: ['g1'], name: 'Engineering Rule', expression: CONDITION },
     after: { groupIds: ['g1'], name: 'Engineering Rule', expression: EDITED },
+    stored: {
+      groupIds: ['g1'],
+      name: 'Engineering Rule',
+      expression: EDITED,
+      excludedUserIds: [],
+      excludedGroupIds: [],
+      lastUpdated: '2024-01-02T00:00:00.000Z',
+    },
     expressionChanged: true,
     entry: null,
     actor: { kind: 'unavailable', reason: 'failed' },
@@ -190,7 +206,7 @@ beforeEach(() => {
 // runs past Vitest's 5s default on a loaded machine; the budget is for that, not a wait.
 describe('RulesTab condition builder — saving', { timeout: 20_000 }, () => {
   it('omits Save while Okta accepting a condition change is unverified, and says why once', async () => {
-    renderTab();
+    renderTab(PUT_PENDING);
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
     // The entry promises a draft, not a save.
     await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
@@ -199,12 +215,14 @@ describe('RulesTab condition builder — saving', { timeout: 20_000 }, () => {
 
     expect(within(strip()).queryByRole('button', { name: 'Save' })).toBeNull();
     expect(within(strip()).getByRole('button', { name: 'Copy expression' })).toBeEnabled();
-    expect(screen.getAllByText(conditionSaveNotice() ?? '', { exact: false })).toHaveLength(1);
+    expect(
+      screen.getAllByText(conditionSaveNotice(PUT_PENDING) ?? '', { exact: false }),
+    ).toHaveLength(1);
   });
 
   it('marks Copy only only while the condition differs from what Okta holds', async () => {
     const user = userEvent.setup();
-    renderTab();
+    renderTab(PUT_PENDING);
     await user.click(await screen.findByRole('button', { name: 'open r1' }));
     await user.click(screen.getByRole('button', { name: 'Draft condition' }));
     await builderReady();

@@ -55,6 +55,7 @@ import {
   missingReads,
   projectionFor,
 } from '../../shared/rules/builder/preview/scopeProjection';
+import { MAX_PREVIEW_USERS } from '../../shared/rules/builder/preview/previewInputs';
 import type { PreviewRow } from '../../shared/rules/builder/preview/stepDown';
 import type { VerbCost } from '../selection/verbs/types';
 import type { CoreApi } from './useOktaApi/core';
@@ -83,7 +84,7 @@ export const FULL_PROFILE_CEILING = 10_000;
  * before its walk, and a walk that passes its mode's ceiling (the group grew since its count was
  * read) stops as `capped`.
  */
-export const MAX_SCOPED_MEMBERS = 100_000;
+export const MAX_SCOPED_MEMBERS = MAX_PREVIEW_USERS;
 
 /** What a walk of the scope group alone spends: one walk of its members, named. */
 export const GROUP_SCOPE_QUOTE: VerbCost = groupScopeQuote(0);

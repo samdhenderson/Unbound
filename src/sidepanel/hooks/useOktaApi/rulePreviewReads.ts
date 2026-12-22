@@ -13,7 +13,9 @@
  *   A search that finds more than {@link MAX_GROUPS_PER_NAME_SEARCH} groups is stopped there,
  *   reads none of their rosters, and is reported `overCap` and incomplete.
  * - `search`: `GET /api/v1/users?search=` walked whole, when the candidate set is a search. The
- *   expression arrives unencoded (`candidateSearch`) and is URL-encoded here, once.
+ *   expression arrives unencoded (`candidateSearch`) and is URL-encoded here, once. A search
+ *   that finds more than {@link MAX_PREVIEW_USERS} users is stopped, reported `capped` with no
+ *   rows, and stops the other walks: nothing they read could make an answer.
  * - `roster`: `GET /api/v1/groups/{id}/users?expand=group-rules`, one leg per distinct group the
  *   preview needs: the condition's referenced groups, every group a group search found, the
  *   rule's target groups (current members, with Okta's rule credit in the embed), and its
@@ -32,7 +34,10 @@
  *
  * @see docs/rule-builder.md
  */
-import { MAX_GROUPS_PER_NAME_SEARCH } from '../../../shared/rules/builder/preview/previewInputs';
+import {
+  MAX_GROUPS_PER_NAME_SEARCH,
+  MAX_PREVIEW_USERS,
+} from '../../../shared/rules/builder/preview/previewInputs';
 import type { z } from 'zod';
 import { oktaGroupSchema, oktaUserSchema } from '../../../shared/schemas/okta';
 import type { FormattedRule, OktaUser } from '../../../shared/types';
@@ -97,10 +102,19 @@ export interface GroupSearchResult extends WalkResult<FoundGroup> {
   readonly overCap: boolean;
 }
 
+/** The user search walk, and whether it passed the cap. */
+export interface UserSearchResult extends WalkResult<OktaUser> {
+  /**
+   * More than {@link MAX_PREVIEW_USERS} users matched. `rows` is then empty and
+   * `complete` is `false`.
+   */
+  readonly capped: boolean;
+}
+
 /** Everything {@link readRulePreviewInputs} read. */
 export interface RulePreviewReads {
   /** The search walk; `null` when the plan had no search. */
-  readonly search: WalkResult<OktaUser> | null;
+  readonly search: UserSearchResult | null;
   /** Each group search walk, by its expression. A search whose leg never ran is absent. */
   readonly groupSearches: ReadonlyMap<string, GroupSearchResult>;
   /** Each roster walk, by group id. A group whose leg never ran is absent. */
@@ -129,6 +143,8 @@ export interface RulePreviewReadHooks {
   readonly onProgress?: (progress: RulePreviewReadProgress) => void;
   /** Polled before every page: `true` stops each walk where it stands. */
   readonly shouldStop?: () => boolean;
+  /** The user search's cap. A test lowers it; defaults to {@link MAX_PREVIEW_USERS}. */
+  readonly maxSearchUsers?: number;
 }
 
 /** One leg of the operation. */
@@ -277,7 +293,11 @@ export async function readRulePreviewInputs(
     (search) => ({ kind: 'group-search', search }) as const,
   );
 
-  let search: WalkResult<OktaUser> | null = null;
+  const maxSearchUsers = hooks.maxSearchUsers ?? MAX_PREVIEW_USERS;
+  let search: UserSearchResult | null = null;
+  let searchCapped = false;
+  // A capped search leaves nothing to answer, so the other walks stop with it.
+  const shouldStop = () => searchCapped || hooks.shouldStop?.() === true;
   const groupSearches = new Map<string, GroupSearchResult>();
   const rosterGroupIds = plan.rosterGroupIds.filter(isPathableGroupId);
   const rosters = new Map<string, WalkResult<MemberWithGroupRules>>();
@@ -294,7 +314,7 @@ export async function readRulePreviewInputs(
 
   const runLeg = async (leg: Leg, planId: string | undefined): Promise<void> => {
     // Asked to stop: no leg starts, the rules read included (it polls nothing itself).
-    if (hooks.shouldStop?.()) return;
+    if (shouldStop()) return;
     if (leg.kind === 'group-search') {
       const found = await walk(api, groupSearchUrl(leg.search), {
         schema: oktaGroupSchema,
@@ -323,16 +343,20 @@ export async function readRulePreviewInputs(
         });
       }
     } else if (leg.kind === 'search') {
-      search = await walk<OktaUser>(api, userSearchUrl(leg.search), {
+      const found = await walk<OktaUser>(api, userSearchUrl(leg.search), {
         schema: oktaUserSchema,
         context: 'GET /api/v1/users?search=',
         // The expression carries admin-typed values the request log's
         // redaction cannot see through: log the path, withhold the query.
         logQuery: false,
         planId,
-        shouldStop: hooks.shouldStop,
+        shouldStop,
+        maxRows: maxSearchUsers,
         onRows,
       });
+      // The last page can pass the cap too, with no next page to refuse.
+      searchCapped = found.capped || found.rows.length > maxSearchUsers;
+      search = searchCapped ? { rows: [], complete: false, capped: true } : found;
     } else if (leg.kind === 'roster') {
       rosters.set(
         leg.groupId,
@@ -342,7 +366,7 @@ export async function readRulePreviewInputs(
           // Okta does not echo the private `expand` into its next link.
           preserveParams: ['expand'],
           planId,
-          shouldStop: hooks.shouldStop,
+          shouldStop,
           onRows,
         }),
       );
@@ -393,7 +417,7 @@ export async function readRulePreviewInputs(
 
   // Re-read through typed locals: the closures above assigned these.
   return {
-    search: search as WalkResult<OktaUser> | null,
+    search: search as UserSearchResult | null,
     groupSearches,
     rosters,
     rules: rules as readonly FormattedRule[] | null,

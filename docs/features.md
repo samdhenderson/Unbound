@@ -62,7 +62,6 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 | [SAML tracer](#saml-tracer)                                        | Disabled         |
 | [Audit trail](#audit-trail)                                        | Withheld         |
 | [Rule preview: who would leave](#rule-preview-who-would-leave)     | Withheld         |
-| [Save a changed rule condition](#save-a-changed-rule-condition)    | Withheld         |
 | [Withheld group-name previews](#withheld-group-name-previews)      | Withheld         |
 
 ## Home
@@ -559,9 +558,19 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Gaps**
 
-- The builder opened on an existing rule can draft a changed condition but cannot save it (see Save a changed rule condition).
+- The preview does not count who would leave (see Rule preview: who would leave).
 
 **Code:** `src/sidepanel/components/rules/builder/RuleBuilderView.tsx`, `src/sidepanel/components/rules/builder/ruleBuilderSave.ts`
+
+### Change a rule's condition
+
+**Status:** Shipped
+**Where:** Rules tab, rule page, Edit condition; Home, Change a rule's condition
+
+- Edit a rule's condition in blocks or text and save it after a confirm. An active rule is deactivated, saved and activated again. Undo from History.
+- Refused if the rule changed in Okta since the draft began.
+
+**Code:** `src/sidepanel/components/rules/builder/ruleBuilderSave.ts`, `src/sidepanel/hooks/ruleEditRun.ts`, `src/shared/rules/ruleBaseline.ts`
 
 ### Change a rule's target groups
 
@@ -1006,22 +1015,9 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Gaps**
 
-- Leavers read `Not predicted` while `conditionEditRemovesNonMatching` is pending; zero once it says Okta keeps members.
+- Members who stop matching read `Cannot be determined` until Okta's handling of people with a second source is checked (`removalSparesOtherSources`).
 
 **Code:** `src/sidepanel/components/rules/builder/preview/previewCopy.ts`, `src/shared/rules/ruleConditionFacts.ts`
-
-### Save a changed rule condition
-
-**Status:** Withheld
-**Where:** Rules tab, rule page, Draft condition
-
-- Drafts a changed condition on an existing rule in the builder, and copies the expression.
-
-**Gaps**
-
-- The entry reads "Draft condition", not "Edit condition", and Save is omitted, until `putAcceptsExpressionChange` is verified against a live org. New rules are not affected: Create works.
-
-**Code:** `src/sidepanel/components/rules/builder/ruleBuilderSave.ts`, `src/shared/rules/ruleConditionFacts.ts`
 
 ### Withheld group-name previews
 

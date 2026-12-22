@@ -102,6 +102,10 @@ describe('tasksFor with no subject', () => {
         ['Check a rule against a user', 'Clause by clause. You pick both.'],
         ['View a rule in plain words', 'Condition, target groups, conflicts.'],
         [
+          'Change a rule’s condition',
+          'Opens Edit condition, on a rule that is not Broken. Writes after confirm.',
+        ],
+        [
           'Change a rule’s target groups',
           'Opens Edit groups, on a rule that is not Broken. Writes after confirm.',
         ],
@@ -213,14 +217,19 @@ describe('tasksFor with no subject', () => {
     expect(choose(rules[3].action)).toEqual({
       type: 'rule',
       id: 'PICKED',
-      open: { verb: 'edit-targets' },
+      open: { verb: 'edit-condition' },
     });
     expect(choose(rules[4].action)).toEqual({
       type: 'rule',
       id: 'PICKED',
+      open: { verb: 'edit-targets' },
+    });
+    expect(choose(rules[5].action)).toEqual({
+      type: 'rule',
+      id: 'PICKED',
       open: { verb: 'preview-impact' },
     });
-    expect(rules[4].action).toMatchObject({
+    expect(rules[5].action).toMatchObject({
       note: 'Preview impact reads each target group (1 request), its roster, 1 request per 200 members, and the org’s rules.',
     });
     for (const row of tasksFor('policies', null, NO_FACTS, ALL).rows) {
@@ -330,6 +339,7 @@ describe('tasksFor with a user in use', () => {
     expect(labels(rules.rows)).toEqual([
       'Build a group rule',
       'View a rule in plain words',
+      'Change a rule’s condition',
       'Change a rule’s target groups',
       'View members a rule alone holds',
     ]);

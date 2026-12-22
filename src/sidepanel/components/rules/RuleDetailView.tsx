@@ -32,6 +32,8 @@ import { useRuleUserCheck } from '../../hooks/useRuleUserCheck';
 import { useRuleTargetEdit } from '../../hooks/useRuleTargetEdit';
 import { useRuleTargetRun } from './useRuleTargetRun';
 import { useRuleTargetMove } from './useRuleTargetMove';
+import { useRuleConditionFacts } from './builder/useRuleConditionFacts';
+import { conditionSaveAvailability } from '../../selection/verbs/ruleCondition';
 import { useRuleArrival, type RuleArrival } from './useRuleArrival';
 import RuleMovePicker from './RuleMovePicker';
 import type { FormattedRule } from '../../../shared/types';
@@ -210,10 +212,15 @@ const RuleDetailView: React.FC<RuleDetailViewProps> = ({
     });
   }, [readImpact, reduced]);
 
+  const canSaveCondition =
+    conditionSaveAvailability(useRuleConditionFacts()).available &&
+    rule.status !== 'INVALID' &&
+    targetTabId !== null;
   useRuleArrival({
     arrival,
     isActive,
     checkUser: check.checkUser,
+    editCondition: canSaveCondition ? onDraftCondition : undefined,
     canEdit: targets.canEdit,
     beginEdit: edit.begin,
     previewImpact: canReadImpact ? arriveAtImpact : undefined,

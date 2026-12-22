@@ -1,7 +1,7 @@
 # Unbound for Okta Privacy Policy
 
 **Effective Date:** September 9, 2026
-**Last Updated:** September 9, 2026
+**Last Updated:** December 22, 2026
 
 ## Overview
 
@@ -88,8 +88,10 @@ writes is:
   password-reset email to that user. Setting a password sends the password you
   type to Okta, or asks Okta to generate a temporary one and shows it to you once.
   The extension does not store either value.
-- **Group rules.** Create a rule, change a rule's name or target groups, activate
-  a rule, deactivate a rule, and delete a rule. Merging rules saves the rule you
+- **Group rules.** Create a rule, change a rule's name, condition or target groups,
+  activate a rule, deactivate a rule, and delete a rule. Changing a condition changes
+  who the rule adds to its groups, and Okta removes people only that rule added who no
+  longer match. Undo writes the previous version of the rule back. Merging rules saves the rule you
   keep in place, then deactivates and deletes the others.
 
 The extension does **not** create or delete groups, does **not** change
@@ -246,7 +248,8 @@ org's groups for those names and read the members of at most 50 groups per name;
 that search is switched off until a check on a live Okta org confirms it finds
 every kind of group. Both searches appear in the request log as their path only,
 with the query withheld, on every page, so the values you typed are not stored. The users the search or the rosters
-return (identity, status and profile) are held only by the open rule builder.
+return (identity, status and profile) are held only by the open rule builder. A
+search that finds more than 100,000 people stops there, and none of them are kept.
 They are not put in the cache above, not written to Chrome storage, IndexedDB or
 any log, and are discarded when you change the condition text, when you close the
 builder, when you switch to a different Okta org, or when the panel closes. The

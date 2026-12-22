@@ -12,8 +12,8 @@
  * - The verb host writes through `executeRuleEdit` and `executeRuleCreate`, bound to the
  *   rung's one Okta client. No second instance is mounted here.
  * - The verb host settles by re-reading the rules (the tab's after-write reload) once anything
- *   was sent. Once a save landed, it also drops the draft and moves the editor's baseline to
- *   the saved text until the reloaded rule catches up ({@link useSavedBaseline}).
+ *   was sent. Once a save landed, it also drops the draft. What a save or a drift refusal
+ *   learned Okta holds is kept until the reloaded rule catches up ({@link useKnownRule}).
  * - The verb host follows up. *Undo* opens the history's own confirm over the recorded entry
  *   ({@link useRuleConditionUndo}). *Resume* and *Activate* go through the tab's rule
  *   lifecycle. *Review* and *Open rule* open the rule's rung. *Back to edit* closes the
@@ -25,6 +25,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormattedRule } from '../../../../shared/types';
+import type { RuleBaseline } from '../../../../shared/rules/ruleBaseline';
 import type { RuleConditionFacts } from '../../../../shared/rules/ruleConditionFacts';
 import { ruleBasket } from '../../../selection/cohortBasket';
 import {
@@ -74,7 +75,10 @@ export interface UseRuleConditionRunOptions {
   /** The tab's draft store. */
   drafts: RuleDrafts;
   /** The builder's text, parse and baseline. */
-  builder: Pick<RuleBuilder, 'source' | 'state' | 'hasDraft' | 'baseline' | 'envelope'>;
+  builder: Pick<
+    RuleBuilder,
+    'source' | 'state' | 'hasDraft' | 'baseline' | 'start' | 'standing' | 'envelope'
+  >;
   /** Every loaded rule, for the `name-taken` check. */
   rules?: readonly FormattedRule[];
   /** The preview's finished answer, if any. Quoted only when it matches the text. */
@@ -85,8 +89,10 @@ export interface UseRuleConditionRunOptions {
   facts: RuleConditionFacts;
   /** Return focus to the editor. */
   focusEditor: () => void;
-  /** Called with the saved text once a save on an existing rule landed. */
-  onSaved: (expression: string) => void;
+  /** Called once a save on an existing rule landed. */
+  onSaved: () => void;
+  /** Called with the version a save or a refused save learned Okta holds. */
+  onKnown: (current: RuleBaseline) => void;
   /** Display names for the envelope's targets, staged ones included. */
   envelopeNames?: Readonly<Record<string, string>>;
   /** The admin-group preflight read the verbs call (`useAdminTargetCheck`). */
@@ -116,25 +122,25 @@ export interface RuleConditionRun {
 }
 
 /**
- * The editor's baseline right after a save: the saved text, held until the tab's
- * reload replaces the rule (its `lastUpdated` moves), so the editor never flashes
- * back to the pre-save condition in between.
+ * The version Okta holds as a save's response or a drift refusal read it, held until the
+ * tab's reload replaces the rule (its `lastUpdated` moves), so the editor never measures a
+ * draft against the older listed copy in between.
  *
  * @param rule - The rule being edited; `null` for a new rule.
- * @returns The held text (or `null`) and the setter a save calls.
+ * @returns The held version (or `null`) and its setter.
  */
-export function useSavedBaseline(rule: FormattedRule | null) {
-  const [held, setHeld] = useState<{ expression: string; against: string | undefined } | null>(
+export function useKnownRule(rule: FormattedRule | null) {
+  const [held, setHeld] = useState<{ current: RuleBaseline; against: string | undefined } | null>(
     null,
   );
-  // Adjusted during render: once the reload lands, the rule's own text is the baseline.
+  // Adjusted during render: once the reload lands, the rule's own definition is the baseline.
   if (held !== null && (rule === null || rule.lastUpdated !== held.against)) setHeld(null);
   const lastUpdated = rule?.lastUpdated;
-  const note = useCallback(
-    (expression: string) => setHeld({ expression, against: lastUpdated }),
+  const noteKnown = useCallback(
+    (current: RuleBaseline) => setHeld({ current, against: lastUpdated }),
     [lastUpdated],
   );
-  return { savedBaseline: held?.expression ?? null, noteSaved: note };
+  return { known: held?.current ?? null, noteKnown };
 }
 
 /** Display names for a rule's target groups, from whatever the list carries. */
@@ -163,6 +169,7 @@ export function useRuleConditionRun({
   facts,
   focusEditor,
   onSaved,
+  onKnown,
   envelopeNames,
   checkAdminTargets,
   adminTargets,
@@ -198,18 +205,16 @@ export function useRuleConditionRun({
     The host outlives the render that built a verb — a follow-up is pressed after the
     run settles — so it reads the latest handlers through a ref.
   */
-  const latest = useRef({ host, run, drafts, draftKey, onSaved, focusEditor });
+  const latest = useRef({ host, run, drafts, draftKey, onSaved, onKnown, focusEditor });
   useEffect(() => {
-    latest.current = { host, run, drafts, draftKey, onSaved, focusEditor };
+    latest.current = { host, run, drafts, draftKey, onSaved, onKnown, focusEditor };
   });
-  /** The text the run in flight is saving, for the baseline once it lands. */
-  const saving = useRef<string | null>(null);
 
   const undoHandlers = useMemo(
-    () => ({ onUndone: () => latest.current.host?.onWriteSettled() }),
+    () => ({ onSettled: () => latest.current.host?.onWriteSettled() }),
     [],
   );
-  const undo = useRuleConditionUndo({ targetTabId, onUndone: undoHandlers.onUndone });
+  const undo = useRuleConditionUndo({ targetTabId, onSettled: undoHandlers.onSettled });
   const openUndo = undo.open;
 
   const verbHost = useMemo<RuleConditionVerbHost | null>(() => {
@@ -220,10 +225,12 @@ export function useRuleConditionRun({
       settled: (settlement) => {
         const now = latest.current;
         if (settlement.stale) now.host?.onWriteSettled();
+        // A save or a drift refusal moves what the editor knows Okta holds, ahead of the reload.
+        if (settlement.current) now.onKnown(settlement.current);
         if (!settlement.saved) return;
-        // An edit moves the editor's baseline to what was saved; a create leaves the
-        // new-rule slot empty again. Either way the draft is now what Okta holds.
-        if (saving.current !== null) now.onSaved(saving.current);
+        // A create leaves the new-rule slot empty again. Either way the draft is now what
+        // Okta holds.
+        if (settlement.current) now.onSaved();
         now.drafts.discard(now.draftKey);
       },
       act: (kind, subject) => {
@@ -257,26 +264,26 @@ export function useRuleConditionRun({
     changed: builder.hasDraft,
     expressionChanged: builder.source !== builder.baseline,
     connected: api !== undefined && targetTabId !== null,
+    standing: builder.standing.kind,
     envelope: builder.envelope,
     adminTargets,
     facts,
   });
 
-  const { source, baseline, envelope } = builder;
+  const { source, start: from, envelope } = builder;
   // The byte-equal guard: a preview of other text is no preview of this one.
   const quoted = prediction && prediction.expression === source ? prediction : null;
   const { start } = run;
 
   const startEdit = useCallback(
     (activate: boolean) => {
-      if (!rule || !verbHost) return;
-      saving.current = source;
+      if (!rule || !verbHost || !from) return;
       const otherNames = (rules ?? []).filter((r) => r.id !== rule.id).map((r) => r.name);
       start(
         editRuleConditionVerb(
           {
             ruleId: rule.id,
-            loaded: { name: rule.name, groupIds: rule.groupIds, expression: baseline || null },
+            loaded: from,
             next: {
               expression: source,
               ...(envelope?.name !== undefined ? { name: envelope.name } : {}),
@@ -297,7 +304,7 @@ export function useRuleConditionRun({
       rule,
       verbHost,
       source,
-      baseline,
+      from,
       envelope,
       quoted,
       rules,
@@ -311,7 +318,6 @@ export function useRuleConditionRun({
   const startCreate = useCallback(
     (activate: boolean) => {
       if (rule || !verbHost || !envelope?.name || !envelope.groupIds) return;
-      saving.current = null;
       start(
         createRuleVerb(
           {

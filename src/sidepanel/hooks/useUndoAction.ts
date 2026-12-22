@@ -136,6 +136,26 @@ function rejectionReason(miss: { status: string; httpStatus?: number } | undefin
   )}`;
 }
 
+/** The sentence for a rule an undo paused and did not turn back on. */
+const UNDO_LEFT_INACTIVE =
+  'The rule was left Inactive and adds no one until it is activated from its page.';
+
+/** What a rule undo that did not land left the rule's status as; `''` when it is as found. */
+function undoStatusNote(ruleStatus: string): string {
+  if (ruleStatus === 'paused') return ` ${UNDO_LEFT_INACTIVE}`;
+  if (ruleStatus === 'unknown') {
+    return ' Okta did not confirm the rule’s status either, so whether it is active is not known.';
+  }
+  return '';
+}
+
+/** What a cancelled rule undo left: nothing written back, and whether the rule is now paused. */
+function cancelledUndo(what: 'definition' | 'target groups', ruleStatus: string): string {
+  return ruleStatus === 'paused'
+    ? `Cancelled. The previous ${what} ${what === 'definition' ? 'was' : 'were'} not written back. ${UNDO_LEFT_INACTIVE}`
+    : 'Cancelled before anything was sent. The rule is unchanged.';
+}
+
 /** The `not-undoable` outcome for a code, with its full sentence. */
 function notUndoable(code: NotUndoableCode): UndoOutcome {
   return { kind: 'not-undoable', code, reason: NOT_UNDOABLE_TEXT[code].long };
@@ -467,9 +487,15 @@ async function undoRuleTargetEdit(
   if (result.groups === 'unknown') {
     return {
       kind: 'failed',
-      error:
-        'The previous target groups were sent, but Okta did not confirm them. Reload the rule to check whether they applied.',
+      error: `The previous target groups were sent, but Okta did not confirm them. Reload the rule to check whether they applied.${undoStatusNote(result.ruleStatus)}`,
     };
+  }
+  if (
+    result.groups === 'unchanged' &&
+    result.steps.some((s) => s.step === 'save' && s.stopped) &&
+    !result.steps.some((s) => s.status === 'unknown' || s.status === 'rejected')
+  ) {
+    return { kind: 'failed', error: cancelledUndo('target groups', result.ruleStatus) };
   }
   if (result.groups === 'unchanged' || result.entry === null) {
     const miss = result.steps.find(
@@ -489,7 +515,7 @@ async function undoRuleTargetEdit(
     }
     return {
       kind: 'failed',
-      error: `Okta rejected the previous target groups; the rule keeps the groups the edit left.${reason}`,
+      error: `Okta rejected the previous target groups; the rule keeps the groups the edit left.${reason}${undoStatusNote(result.ruleStatus)}`,
     };
   }
 
@@ -576,9 +602,23 @@ async function undoRuleConditionEdit(
   if (result.definition === 'unknown') {
     return {
       kind: 'failed',
-      error:
-        'The previous definition was sent, but Okta did not confirm it. Reload the rule to check whether it applied.',
+      error: `The previous definition was sent, but Okta did not confirm it. Reload the rule to check whether it applied.${undoStatusNote(result.ruleStatus)}`,
     };
+  }
+  if (result.definition === 'mismatch') {
+    return {
+      kind: 'failed',
+      error: `Okta stored a different condition than the previous one sent, so this is not reported as restored.${
+        result.ruleStatus === 'paused' ? ` ${UNDO_LEFT_INACTIVE}` : ''
+      }`,
+    };
+  }
+  if (
+    result.definition === 'unchanged' &&
+    result.steps.some((s) => s.step === 'save' && s.stopped) &&
+    !result.steps.some((s) => s.status === 'unknown' || s.status === 'rejected')
+  ) {
+    return { kind: 'failed', error: cancelledUndo('definition', result.ruleStatus) };
   }
   if (result.definition === 'unchanged' || result.entry === null) {
     const miss = result.steps.find(
@@ -598,7 +638,7 @@ async function undoRuleConditionEdit(
     }
     return {
       kind: 'failed',
-      error: `Okta rejected the previous definition; the rule keeps the one the edit left.${reason}`,
+      error: `Okta rejected the previous definition; the rule keeps the one the edit left.${reason}${undoStatusNote(result.ruleStatus)}`,
     };
   }
 

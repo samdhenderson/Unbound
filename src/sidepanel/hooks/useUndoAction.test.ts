@@ -940,6 +940,21 @@ describe('undoing a rule-target edit', () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    ['rejected', { kind: 'failed', error: 'x', status: 400 }],
+    ['not confirmed', { kind: 'unknown', error: 'x' }],
+  ])(
+    'says the rule was left Inactive when the save is %s and the resume fails',
+    async (_, save) => {
+      api.updateGroupRule.mockResolvedValue(save);
+      api.activateGroupRule.mockResolvedValue({ kind: 'failed', error: 'x', status: 500 });
+
+      const outcome = await runUndo(ruleAction());
+
+      expect(outcome.kind === 'failed' && outcome.error).toContain('The rule was left Inactive');
+    },
+  );
+
   it('reports the restore with the rule left paused when the resume is rejected', async () => {
     api.activateGroupRule.mockResolvedValue({ kind: 'failed', error: '403' });
 
@@ -1137,6 +1152,21 @@ describe('undoing a rule-condition edit', () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    ['rejected', { kind: 'failed', error: 'x', status: 400 }],
+    ['not confirmed', { kind: 'unknown', error: 'x' }],
+  ])(
+    'says the rule was left Inactive when the save is %s and the resume fails',
+    async (_, save) => {
+      api.updateGroupRule.mockResolvedValue(save);
+      api.activateGroupRule.mockResolvedValue({ kind: 'failed', error: 'x', status: 500 });
+
+      const outcome = await runUndo(conditionAction());
+
+      expect(outcome.kind === 'failed' && outcome.error).toContain('The rule was left Inactive');
+    },
+  );
+
   it('reports the restore with the rule left paused when the resume is rejected', async () => {
     api.activateGroupRule.mockResolvedValue({ kind: 'failed', error: '403' });
 
@@ -1152,6 +1182,50 @@ describe('undoing a rule-condition edit', () => {
 
     expect(outcome.kind).toBe('failed');
     expect(mockedLogAction.mock.calls[0][2]).toBe('partial');
+    expect(mockedMark).not.toHaveBeenCalled();
+  });
+
+  it('never claims a restore when Okta stored a different condition, and says the rule is Inactive', async () => {
+    api.updateGroupRule.mockResolvedValue({ kind: 'saved', rule: liveRule(`${PREVIOUS} `) });
+
+    const outcome = await runUndo(conditionAction());
+
+    expect(outcome).toEqual({
+      kind: 'failed',
+      error:
+        'Okta stored a different condition than the previous one sent, so this is not reported as restored. The rule was left Inactive and adds no one until it is activated from its page.',
+    });
+    expect(api.activateGroupRule).not.toHaveBeenCalled();
+    expect(mockedMark).not.toHaveBeenCalled();
+  });
+
+  it('reports a cancel after the pause as cancelled, with the rule Inactive', async () => {
+    let cancelled = false;
+    api.deactivateGroupRule.mockImplementation(async () => {
+      cancelled = true;
+      return { kind: 'done' };
+    });
+    api.runOperation.mockImplementation(((
+      _name: string,
+      items: unknown[],
+      task: (item: unknown, index: number) => Promise<unknown>,
+      options?: RunBatchOptions<unknown>,
+    ) =>
+      runBatch(items, task, {
+        ...options,
+        throwIfCancelled: () => {
+          if (cancelled) throw new Error('cancelled');
+        },
+      })) as never);
+
+    const outcome = await runUndo(conditionAction());
+
+    expect(outcome).toEqual({
+      kind: 'failed',
+      error:
+        'Cancelled. The previous definition was not written back. The rule was left Inactive and adds no one until it is activated from its page.',
+    });
+    expect(calls).not.toContain('save');
     expect(mockedMark).not.toHaveBeenCalled();
   });
 

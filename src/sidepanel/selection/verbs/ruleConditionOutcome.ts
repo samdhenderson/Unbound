@@ -17,9 +17,15 @@
  *
  * @see docs/rule-builder.md
  */
+import { MAX_PREVIEW_USERS } from '@/shared/rules/builder/preview/previewInputs';
 import { pluralize, type NounForms } from '@/shared/utils/plural';
 import type { RuleRejection } from '../../hooks/useOktaApi/ruleWrites';
-import { diffGroupIds, type BlockReason, type RuleCreateStep } from '@/shared/rules/ruleEdit';
+import {
+  diffGroupIds,
+  sameGroupSet,
+  type BlockReason,
+  type RuleCreateStep,
+} from '@/shared/rules/ruleEdit';
 import type { RuleEditStep } from '@/shared/rules/ruleEdit';
 import type {
   GainLose,
@@ -30,6 +36,7 @@ import {
   RULE_CONDITION_FACTS,
   conditionEditConsequence,
   nonMatchingConsequence,
+  type RemovalMoment,
   type RuleConditionFacts,
 } from '@/shared/rules/ruleConditionFacts';
 import type {
@@ -37,7 +44,9 @@ import type {
   RuleEditExpected,
   RuleEditResult,
   RuleEditState,
+  StepStatus as ReportStatus,
 } from '../../hooks/ruleEditRun';
+import type { ExclusionDrift, RuleBaseline } from '@/shared/rules/ruleBaseline';
 import type { StepLine, StepStatus, VerbStatus } from './types';
 import { BLOCK_SENTENCE, driftLines, joinNames } from './ruleTargetsOutcome';
 
@@ -89,6 +98,14 @@ export const CONDITION_BLOCK_SENTENCE: Record<BlockReason, string> = {
   unchanged: 'Nothing changed.',
 };
 
+/** The confirm's line for a rule that is and stays inactive. */
+export const CONDITION_INACTIVE_SENTENCE =
+  'The rule is Inactive and stays Inactive. Saving adds and removes no one; that happens when the rule is activated.';
+
+/** The confirm's line when Okta's version moved and nothing the edit rests on did. */
+export const CONDITION_LATER_VERSION_SENTENCE =
+  'Okta records a later update to this rule. Its name, condition, target groups and exclusions are the ones this draft started from.';
+
 /** The pause sentence, shown in a confirm whose plan pauses the rule. */
 export const CONDITION_PAUSE_SENTENCE =
   'This rule is deactivated while it is saved. Users who are new or changed in that time aren’t evaluated until it is active again.';
@@ -105,14 +122,26 @@ export interface PreviewTargetImpact {
  * A preview the reader ran, as the confirm quotes it. Built by the builder from
  * its step-down and per-target `gainLose`; cleared there on every edit.
  */
-export interface PreviewSummary {
+export interface PreviewCounts {
   /** The exact condition text the preview evaluated. Compared byte for byte. */
   expression: string;
   /** Users the preview evaluated. */
   checked: number;
   /** One entry per target group the preview compared. */
   targets: readonly PreviewTargetImpact[];
+  withheld?: undefined;
 }
+
+/** A preview the reader ran that has no answer to quote. It carries no count. */
+export interface PreviewOverCap {
+  /** The exact condition text the preview searched for. Compared byte for byte. */
+  expression: string;
+  /** The search matched more people than a preview reads (`MAX_PREVIEW_USERS`). */
+  withheld: 'search-over-cap';
+}
+
+/** What a preview hands the confirm: its counts, or why it has none. */
+export type PreviewSummary = PreviewCounts | PreviewOverCap;
 
 /** Why a joiner or leaver count is withheld, as the clause after the dash. */
 export const WITHHELD_REASON: Record<GainLoseWithheldReason, string> = {
@@ -130,6 +159,8 @@ export const WITHHELD_REASON: Record<GainLoseWithheldReason, string> = {
 /** Why one member's departure is not predicted, as the clause after the dash. */
 export const UNDETERMINED_REASON: Record<MemberLossUndeterminedReason, string> = {
   'membership-attribution-unknown': 'Okta did not say which rule added them',
+  'other-source-unverified':
+    'this rule added them, and what Okta does with someone who is also in the group by hand or through another rule has not been verified',
   'rule-unevaluable-after': 'another rule on the group could not be evaluated for them',
 };
 
@@ -145,12 +176,13 @@ function nameOf(id: string, names: Readonly<Record<string, string>>): string {
   return names[id] ?? id;
 }
 
-/** The preview, when it applies to `expression`; `null` otherwise. */
+/** The preview's counts, when it has any and they apply to `expression`; `null` otherwise. */
 function applicable(
   prediction: PreviewSummary | null | undefined,
   expression: string,
-): PreviewSummary | null {
-  return prediction && prediction.expression === expression ? prediction : null;
+): PreviewCounts | null {
+  if (!prediction || prediction.withheld !== undefined) return null;
+  return prediction.expression === expression ? prediction : null;
 }
 
 /** Input to {@link predictionLines}. */
@@ -161,6 +193,8 @@ export interface PredictionInput {
   groupIds: readonly string[];
   /** Display names by id. */
   names: Readonly<Record<string, string>>;
+  /** The write leaves the rule inactive, so nobody moves until it is activated. */
+  staysInactive?: boolean;
 }
 
 /**
@@ -172,7 +206,7 @@ export interface PredictionInput {
  */
 export function predictionLines(
   prediction: PreviewSummary | null | undefined,
-  { expression, groupIds, names }: PredictionInput,
+  { expression, groupIds, names, staysInactive = false }: PredictionInput,
 ): string[] {
   if (!prediction) {
     return ['No preview was run, so who this change adds or removes is not predicted.'];
@@ -182,8 +216,18 @@ export function predictionLines(
       'The preview was run on a different condition, so who this change adds or removes is not predicted.',
     ];
   }
+  if (prediction.withheld !== undefined) {
+    return [
+      `The preview’s search matches more than ${MAX_PREVIEW_USERS.toLocaleString()} people, so who this change adds or removes is not predicted.`,
+    ];
+  }
   const byGroup = new Map(prediction.targets.map((t) => [t.groupId, t.gainLose]));
-  const lines = [`The preview checked ${pluralize(prediction.checked, USER)}.`];
+  const checked = `The preview checked ${pluralize(prediction.checked, USER)}.`;
+  const lines = [
+    staysInactive
+      ? `${checked} These changes happen when the rule is activated, not on save.`
+      : checked,
+  ];
   for (const id of groupIds) {
     const name = nameOf(id, names);
     const impact = byGroup.get(id);
@@ -209,9 +253,11 @@ export function predictionLines(
       }
       continue;
     }
-    lines.push(
-      `${name}: ${lose.leaving.length === 0 ? 'no one leaves' : `${pluralize(lose.leaving.length, PERSON)} ${lose.leaving.length === 1 ? 'leaves' : 'leave'}`}.`,
-    );
+    // "No one leaves" is claimed only when every member was decided.
+    if (lose.leaving.length > 0 || lose.undetermined.length === 0)
+      lines.push(
+        `${name}: ${lose.leaving.length === 0 ? 'no one leaves' : `${pluralize(lose.leaving.length, PERSON)} ${lose.leaving.length === 1 ? 'leaves' : 'leave'}`}.`,
+      );
     const tally = new Map<MemberLossUndeterminedReason, number>();
     for (const u of lose.undetermined) tally.set(u.reason, (tally.get(u.reason) ?? 0) + 1);
     for (const [reason, n] of tally) {
@@ -232,12 +278,14 @@ export function predictionLines(
  * @param expression - The condition being saved.
  * @param groupIds - The target groups the save leaves.
  * @param facts - Defaults to `RULE_CONDITION_FACTS`.
+ * @param moment - Which activation removes them.
  */
 export function membershipLine(
   prediction: PreviewSummary | null | undefined,
   expression: string,
   groupIds: readonly string[],
   facts: RuleConditionFacts = RULE_CONDITION_FACTS,
+  moment: RemovalMoment = 'reactivated',
 ): string {
   const preview = applicable(prediction, expression);
   if (preview) {
@@ -251,9 +299,9 @@ export function membershipLine(
       }
       for (const userId of lose.leaving) leaving.add(userId);
     }
-    if (complete) return nonMatchingConsequence(leaving.size, facts);
+    if (complete) return nonMatchingConsequence(leaving.size, facts, moment);
   }
-  return conditionEditConsequence(facts);
+  return conditionEditConsequence(facts, moment);
 }
 
 /**
@@ -337,21 +385,39 @@ export function stepLinesOf<S extends string>(
   return steps.map(({ step, status }) => ({ id: step, label: label(step, status), status }));
 }
 
+/** A rule status as the panel names it. */
+const STATUS_WORD = { ACTIVE: 'Active', INACTIVE: 'Inactive', INVALID: 'Broken' } as const;
+
 /**
- * What a rule holds now against what the builder loaded, for a refusal.
+ * What a rule holds now against what the draft started from, for a refusal.
  *
- * @param now - The rule as just read.
- * @param expected - What the builder loaded.
+ * @param now - The rule as Okta holds it.
+ * @param expected - What the draft started from.
  * @param names - Display names by id.
+ * @param exclusions - How the exclusions compare.
  */
 export function conditionDriftLines(
-  now: RuleEditState,
+  now: Pick<RuleBaseline, 'groupIds' | 'name' | 'expression'>,
   expected: RuleEditExpected,
   names: Readonly<Record<string, string>>,
+  exclusions: ExclusionDrift = 'same',
 ): string[] {
-  const lines = driftLines(now, expected, 'This view loaded', names);
+  const all = driftLines(now, expected, 'This draft started from', names);
+  // The first line counts target groups, which says nothing when they are the same.
+  const lines = sameGroupSet(now.groupIds, expected.groupIds) ? all.slice(1) : all;
   if (expected.expression !== undefined && now.expression !== expected.expression) {
-    lines.push('The condition was edited in Okta since.');
+    lines.push(
+      'The condition was edited in Okta since.',
+      now.expression === null
+        ? 'The rule now has no condition.'
+        : `Condition now in Okta: ${now.expression}`,
+    );
+  }
+  if (exclusions === 'changed') lines.push('Who the rule excludes was changed in Okta since.');
+  if (exclusions === 'unknown') {
+    lines.push(
+      'The rule was updated in Okta since, and who it excluded when this draft began was not loaded, so whether that changed is not known.',
+    );
   }
   return lines;
 }
@@ -370,18 +436,36 @@ function rejectionLines(rejection: RuleRejection | undefined): string[] {
 
 /** The sentence for a rule whose definition was saved and that is not on as asked. */
 function notOnLine(
-  state: 'paused' | 'unknown' | 'activation-rejected' | 'activation-unknown',
+  state:
+    | 'paused'
+    | 'paused-cancelled'
+    | 'unknown'
+    | 'activation-rejected'
+    | 'activation-cancelled'
+    | 'activation-unknown',
 ): string {
   switch (state) {
     case 'paused':
       return 'Okta rejected activating the rule again, so it is inactive and adds no one until it is activated.';
     case 'unknown':
       return 'Okta didn’t confirm activating the rule again. Activate rule turns it on whether or not that landed.';
+    case 'paused-cancelled':
+      return 'Cancelled before the rule was activated again, so it is Inactive and adds no one until it is activated.';
+    case 'activation-cancelled':
+      return 'Cancelled before the rule was turned on, so it is Inactive and adds no one until it is activated.';
     case 'activation-rejected':
       return 'Okta rejected turning the rule on, so it is Inactive and adds no one until it is activated.';
     case 'activation-unknown':
       return 'Okta didn’t confirm turning the rule on. Activate rule turns it on whether or not that landed.';
   }
+}
+
+/** Which {@link notOnLine} an asked-for activation that did not land earns. */
+function activationState(
+  resume: { status: ReportStatus; stopped?: true } | undefined,
+): 'activation-unknown' | 'activation-cancelled' | 'activation-rejected' {
+  if (resume?.status === 'unknown') return 'activation-unknown';
+  return resume?.stopped ? 'activation-cancelled' : 'activation-rejected';
 }
 
 /** Input to {@link describeConditionEdit}. */
@@ -436,9 +520,10 @@ export function describeConditionEdit(
     case 'changed-since':
       return {
         status: 'refused',
-        summary:
-          'Nothing changed. This rule changed in Okta after this view loaded it, so nothing was overwritten.',
-        lines: conditionDriftLines(result.current, result.expected, names),
+        summary: result.statusNow
+          ? `Nothing changed. This rule is now ${STATUS_WORD[result.statusNow]} in Okta, which was not so when you confirmed. Save again to see what the save does now.`
+          : 'Nothing changed. This rule changed in Okta after this draft began, so nothing was overwritten.',
+        lines: conditionDriftLines(result.current, result.expected, names, result.exclusions),
         followUps: ['review', 'back-to-edit'],
       };
     case 'blocked':
@@ -465,13 +550,43 @@ export function describeConditionEdit(
     definition !== 'unchanged';
   const what = expressionChanged ? `the condition on ${ruleName}` : ruleName;
 
+  /** Why a rule left off is off, told from the resume step's own report. */
+  const offLine = (state: 'paused' | 'unknown') =>
+    notOnLine(state === 'paused' && resume?.stopped ? 'paused-cancelled' : state);
+
+  if (definition === 'mismatch') {
+    return {
+      status: 'partly-done',
+      summary: `Okta stored a different condition on ${ruleName} than the one sent. ${
+        pause
+          ? 'The rule was left Inactive, so the stored condition adds no one.'
+          : 'The rule is still Inactive, so the stored condition adds no one.'
+      }`,
+      lines: [
+        after.expression === null
+          ? 'Okta stored no condition.'
+          : `Condition Okta stored: ${after.expression}`,
+        ...changedLines(before, after, false, names),
+        ...(entry
+          ? [
+              'Undo writes the previous definition back. The rule stays Inactive until it is activated.',
+            ]
+          : []),
+      ],
+      followUps: [...(entry ? (['undo'] as const) : []), 'review', 'back-to-edit'],
+    };
+  }
+
   if (definition === 'saved') {
     const lines = changedLines(before, after, expressionChanged, names);
+    if (!pause && save && ruleStatus === 'as-before' && !activationMissed) {
+      lines.push('The rule is Inactive, so no one was added or removed.');
+    }
     const undo: RuleConditionFollowUpKind[] = entry ? ['undo'] : [];
     if (activationMissed) {
       return {
         status: 'partly-done',
-        summary: `Saved ${what}. ${notOnLine(resume.status === 'unknown' ? 'activation-unknown' : 'activation-rejected')}`,
+        summary: `Saved ${what}. ${notOnLine(activationState(resume))}`,
         lines,
         followUps: ['activate', ...undo],
       };
@@ -479,7 +594,7 @@ export function describeConditionEdit(
     if (ruleStatus === 'paused' || ruleStatus === 'unknown') {
       return {
         status: 'partly-done',
-        summary: `Saved ${what}. ${notOnLine(ruleStatus)}`,
+        summary: `Saved ${what}. ${offLine(ruleStatus)}`,
         lines,
         followUps: ['resume', ...undo],
       };
@@ -500,9 +615,27 @@ export function describeConditionEdit(
     return {
       status: 'partly-done',
       summary: `Okta didn’t confirm saving ${ruleName}, so whether it changed is not known. Review rule reloads it and shows what Okta holds.`,
-      lines: ruleStatus === 'paused' || ruleStatus === 'unknown' ? [notOnLine(ruleStatus)] : [],
+      lines: ruleStatus === 'paused' || ruleStatus === 'unknown' ? [offLine(ruleStatus)] : [],
       followUps: [...resumeFollowUp, 'review'],
     };
+  }
+
+  // A pause Okta did not confirm, or refused, was sent: that is told below.
+  if (save?.stopped && !(pause && (pause.status === 'unknown' || pause.status === 'rejected'))) {
+    return ruleStatus === 'paused'
+      ? {
+          status: 'partly-done',
+          summary:
+            'Cancelled. The edit was not sent, so the rule keeps its previous definition. It was deactivated first and is now Inactive, so it adds no one until it is activated.',
+          lines: [],
+          followUps: ['resume', 'back-to-edit'],
+        }
+      : {
+          status: 'partly-done',
+          summary: `Cancelled before anything was sent. The rule is unchanged and is ${wasActive ? 'Active' : 'Inactive'}.`,
+          lines: [],
+          followUps: ['back-to-edit'],
+        };
   }
 
   // Nothing was saved. Say which write stopped it.
@@ -525,7 +658,7 @@ export function describeConditionEdit(
 
   const tail =
     ruleStatus === 'paused' || ruleStatus === 'unknown'
-      ? `. ${notOnLine(ruleStatus)}`
+      ? `. ${offLine(ruleStatus)}`
       : ` and is ${wasActive ? 'Active' : 'Inactive'}.`;
   return {
     status: 'partly-done',
@@ -562,6 +695,14 @@ export function describeRuleCreate(
   }
   switch (result.created) {
     case 'not-created':
+      if (result.steps.some((s) => s.step === 'create' && s.stopped)) {
+        return {
+          status: 'partly-done',
+          summary: 'Cancelled before anything was sent. No rule was created.',
+          lines: [],
+          followUps: ['back-to-edit'],
+        };
+      }
       return {
         status: 'partly-done',
         summary: `Nothing was created. Okta rejected the rule ${ruleName}.`,
@@ -596,7 +737,7 @@ export function describeRuleCreate(
   }
   return {
     status: 'partly-done',
-    summary: `Created ${ruleName}. ${notOnLine(result.ruleStatus === 'unknown' ? 'activation-unknown' : 'activation-rejected')}`,
+    summary: `Created ${ruleName}. ${notOnLine(activationState(result.steps.find((s) => s.step === 'resume')))}`,
     lines: [],
     followUps: ['activate', 'open-rule'],
   };

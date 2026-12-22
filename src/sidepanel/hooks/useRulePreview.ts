@@ -20,6 +20,8 @@
  *   rule credit, any excluded group's roster, and the org's rules for the other rules feeding
  *   each target. The arithmetic is the pure preview core (`shared/rules/builder/preview`),
  *   joined up in `rulePreviewAssembly`.
+ * - A search over the people cap is `needs-scan` with `search-over-cap`, never a result: its
+ *   rows are dropped, nothing is counted, and it is neither a failure nor a cancel.
  * - The user-type info row (`customType`) counts matches whose `type.id` (kept by
  *   `oktaUserSchema`) is not the org's default user type. The caller reads that once
  *   (`useDefaultUserTypeId`) and passes it as `defaultUserTypeId`. When it is absent, or a
@@ -70,6 +72,14 @@ export type RulePreviewWithheldReason =
   /** No Okta tab is connected, so nothing can be read. */
   'not-connected';
 
+/**
+ * Why only a group scope can preview the condition. A code; the sentence is copy.
+ *
+ * - `search-over-cap`: the search ran and matched more people than a preview reads
+ *   (`MAX_PREVIEW_USERS`).
+ */
+export type ScopeOnlyReason = CandidateWithheldReason | 'search-over-cap';
+
 /** Why a preview failed. A code; the sentence is copy. */
 export type RulePreviewFailure =
   /** The org's profile schema could not be read, so no candidate set can be built. */
@@ -88,12 +98,12 @@ export type RulePreviewState =
   /** Read and decided. */
   | { readonly status: 'done'; readonly result: RulePreviewResult }
   /**
-   * No search or roster set bounds the condition: only a scan of every user
-   * can preview it. The scan path is built separately; this state offers it.
+   * No search or roster set bounds the condition, or its search passed the cap:
+   * only a group scope can preview it.
    */
   | {
       readonly status: 'needs-scan';
-      readonly reason: CandidateWithheldReason;
+      readonly reason: ScopeOnlyReason;
       readonly canScan: true;
     }
   /** No preview can be offered. */
@@ -141,6 +151,7 @@ export interface RulePreview {
 type RunState =
   | { readonly key: string; readonly phase: 'running'; readonly progress: RulePreviewReadProgress }
   | { readonly key: string; readonly phase: 'done'; readonly result: RulePreviewResult }
+  | { readonly key: string; readonly phase: 'over-cap' }
   | { readonly key: string; readonly phase: 'failed'; readonly reason: RulePreviewFailure };
 
 /** The profile schema read's state. */
@@ -308,6 +319,11 @@ export function useRulePreview({
           setRunState(null);
           return;
         }
+        if (reads.search?.capped) {
+          log.info('Rule preview search passed its cap', { code: 'preview_over_cap' });
+          setRunState({ key: runKey, phase: 'over-cap' });
+          return;
+        }
         const result = assemble(current, tree, reads, edited, verdicts, defaultUserTypeId);
         log.info('Rule preview finished', {
           code: 'preview_done',
@@ -347,6 +363,9 @@ export function useRulePreview({
     if (runState && runState.key === key) {
       if (runState.phase === 'running') return { status: 'running', progress: runState.progress };
       if (runState.phase === 'done') return { status: 'done', result: runState.result };
+      if (runState.phase === 'over-cap') {
+        return { status: 'needs-scan', reason: 'search-over-cap', canScan: true };
+      }
       return { status: 'failed', reason: runState.reason };
     }
     if (schemaState.status === 'failed') return { status: 'failed', reason: 'schema-unavailable' };

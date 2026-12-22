@@ -331,7 +331,8 @@ export function assemble(
 
   // Exclusions: the rule's users, plus every member of its excluded groups.
   const excludedUserIds = new Set(rule?.excludedUserIds ?? []);
-  let exclusionsComplete = true;
+  // A rule whose exclusions were not loaded is not a rule without any.
+  let exclusionsComplete = rule === null || rule.excludedUserIds !== undefined;
   for (const groupId of plan.excludedGroupIds) {
     const ids = wholeRosterIds(reads, groupId);
     if (ids === null) exclusionsComplete = false;
@@ -367,6 +368,7 @@ export function assemble(
         // A new rule has no id, so no membership is credited to it and none can leave.
         ruleId: editedRuleId ?? '',
         removal: facts.conditionEditRemovesNonMatching.state,
+        sparesOtherSources: facts.removalSparesOtherSources.state,
         otherActiveRuleMatches: (userId) => {
           const member = byId.get(userId);
           return member

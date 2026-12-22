@@ -147,7 +147,7 @@ const verifiedTarget: TargetTiles = {
   groupId: FAKE_GROUP,
   wouldBe: { state: 'known', n: 296 },
   gain: { state: 'known', n: 41 },
-  lose: { state: 'known', n: 4, undetermined: ['membership-attribution-unknown'] },
+  lose: { state: 'known', n: 4, undetermined: [] },
 };
 
 /** Every fact verified: the full arithmetic, and a sample of 20 of 45 changes. */
@@ -157,6 +157,26 @@ export const outcomeVerified: PreviewOutcome = {
   targets: [verifiedTarget],
   changed: { sample: changes, total: { state: 'known', n: 45 } },
   sampleUsers,
+};
+
+/** Three members this rule added stop matching, and what Okta does with each is unverified. */
+export const outcomeLeaversUndetermined: PreviewOutcome = {
+  ...outcomeVerified,
+  targets: [
+    {
+      ...verifiedTarget,
+      lose: {
+        state: 'known',
+        n: 0,
+        undetermined: [
+          'other-source-unverified',
+          'other-source-unverified',
+          'other-source-unverified',
+        ],
+      },
+    },
+  ],
+  changed: { sample: changes, total: { state: 'withheld', reason: 'losses-undetermined' } },
 };
 
 /** Some users could not be evaluated: matches split, everything below withheld. */

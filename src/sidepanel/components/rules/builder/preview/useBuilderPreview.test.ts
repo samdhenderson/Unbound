@@ -270,6 +270,30 @@ describe('useBuilderPreview', () => {
     expect(result.current.population).toBeNull();
   });
 
+  it('offers the group picker after a search over the cap, and quotes and holds nobody', () => {
+    preview.state = { status: 'needs-scan', reason: 'search-over-cap', canScan: true };
+    const { result } = render(ENG);
+    expect(result.current.view).toEqual({
+      kind: 'needs-scope',
+      reason: 'search-over-cap',
+      scope: { phase: 'unpicked' },
+    });
+    expect(result.current.summary).toEqual({ expression: ENG, withheld: 'search-over-cap' });
+    expect(result.current.population).toBeNull();
+  });
+
+  it('keeps a held group on screen after a search over the cap, saying why it is not the org', () => {
+    holdScope([user(1, 'Engineering')], 'finished');
+    preview.state = { status: 'needs-scan', reason: 'search-over-cap', canScan: true };
+    const { result } = render(ENG);
+    expect(result.current.view).toMatchObject({
+      kind: 'done',
+      previewQuote: null,
+      searchWithheld: 'search-over-cap',
+    });
+    expect(result.current.summary).toEqual({ expression: ENG, checked: 1, targets: [] });
+  });
+
   it('cancels any armed preview and walks for the current text', () => {
     const { result } = render(ENG);
     act(() => result.current.walkScope());

@@ -28,6 +28,8 @@ import {
   ONE_HOP_TEXT,
   progressCount,
   READING_WORD,
+  SEARCH_OVER_CAP_NEXT,
+  SEARCH_OVER_CAP_TEXT,
   UNAVAILABLE_TEXT,
   undecidedLossLine,
   undeterminedCountText,
@@ -117,9 +119,24 @@ const sentences: Array<[string, string]> = [
     'undecided',
     undecidedLossLine(['membership-attribution-unknown'] as MemberLossUndeterminedReason[]),
   ],
+  ['search-over-cap', SEARCH_OVER_CAP_TEXT],
+  ['search-over-cap:next', SEARCH_OVER_CAP_NEXT],
   ['snapshot:age', snapshotReadText('3 days ago')],
   ['snapshot:never', SNAPSHOT_NEVER_TEXT],
 ];
+
+describe('undecidedLossLine', () => {
+  it('gives each reason its own count', () => {
+    const line = undecidedLossLine([
+      'membership-attribution-unknown',
+      'rule-unevaluable-after',
+      'membership-attribution-unknown',
+    ]);
+    expect(line).toMatch(
+      /^2 members: .*which rule added them\. 1 member: .*could not be evaluated/,
+    );
+  });
+});
 
 describe('previewCopy', () => {
   it.each(sentences)('%s is a non-empty sentence with no hedge', (_label, text) => {

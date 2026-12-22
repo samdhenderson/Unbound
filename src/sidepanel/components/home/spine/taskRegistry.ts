@@ -760,6 +760,19 @@ const TASKS: Readonly<Record<TaskKind, readonly TaskDef[]>> = {
       }),
     },
     {
+      id: 'condition',
+      base: () => ({
+        label: 'Change a rule’s condition',
+        detail: 'Opens Edit condition, on a rule that is not Broken. Writes after confirm.',
+        action: {
+          kind: 'choose',
+          chooser: 'rule',
+          opens: 'rule',
+          to: (p) => ruleVerb(p.id, { verb: 'edit-condition' }),
+        },
+      }),
+    },
+    {
       id: 'targets',
       base: () => ({
         label: 'Change a rule’s target groups',

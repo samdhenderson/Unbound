@@ -17,7 +17,11 @@ import { unevaluableReasonText } from '../../../../../shared/rules/unevaluableRe
 import type { CandidateWithheldReason } from '../../../../../shared/rules/builder/preview/candidateSearch';
 import type { MemberLossUndeterminedReason } from '../../../../../shared/rules/builder/preview/stepDown';
 import { pluralize } from '../../../../../shared/utils/plural';
-import { MAX_GROUPS_PER_NAME_SEARCH } from '../../../../../shared/rules/builder/preview/previewInputs';
+import {
+  MAX_GROUPS_PER_NAME_SEARCH,
+  MAX_PREVIEW_USERS,
+} from '../../../../../shared/rules/builder/preview/previewInputs';
+import type { ScopeOnlyReason } from '../../../../hooks/useRulePreview';
 import type { RulePreviewReadProgress } from '../../../../hooks/useOktaApi/rulePreviewReads';
 import type { CountWithheldReason, StepDownShown, TileWithheldReason } from './previewOutcome';
 import { scopeProgressText } from './scopeCopy';
@@ -91,6 +95,8 @@ export const WITHHELD_WORD = {
 /** Why one current member's departure could not be decided. */
 export const LOSS_UNDETERMINED_TEXT: Record<MemberLossUndeterminedReason, string> = {
   'membership-attribution-unknown': 'Okta did not say which rule added them.',
+  'other-source-unverified':
+    'this rule added them and they no longer match. Okta removes people only this rule added; whether they are also in the group by hand or through another rule, and what Okta does then, has not been verified.',
   'rule-unevaluable-after': 'another active rule on the group could not be evaluated for them.',
 };
 
@@ -166,8 +172,15 @@ export const ASSIGNED_APPS_TEXT = {
   retry: 'Retry apps',
 } as const;
 
+/** The condition's search matched more people than a preview reads. */
+export const SEARCH_OVER_CAP_TEXT = `More than ${MAX_PREVIEW_USERS.toLocaleString()} people match this condition’s search, so there is no org-wide preview.`;
+
+/** What to do about it, while no group is picked. */
+export const SEARCH_OVER_CAP_NEXT = 'Pick a group above to preview within it.';
+
 /** The needs-scope lead. */
-export function needsScopeText(reason: CandidateWithheldReason): string {
+export function needsScopeText(reason: ScopeOnlyReason): string {
+  if (reason === 'search-over-cap') return SEARCH_OVER_CAP_TEXT;
   return `A user search cannot bound this condition: ${CANDIDATE_WITHHELD_TEXT[reason]}`;
 }
 
@@ -197,9 +210,14 @@ export function progressText(
 
 /** The leavers tile's note on members it could not decide. */
 export function undecidedLossLine(reasons: readonly MemberLossUndeterminedReason[]): string {
-  const first = reasons[0];
-  const lead = `${pluralize(reasons.length, 'member')}: ${UNDETERMINED_WORD.toLowerCase()}`;
-  return first === undefined ? lead : `${lead}: ${LOSS_UNDETERMINED_TEXT[first]}`;
+  const tally = new Map<MemberLossUndeterminedReason, number>();
+  for (const reason of reasons) tally.set(reason, (tally.get(reason) ?? 0) + 1);
+  return [...tally]
+    .map(
+      ([reason, n]) =>
+        `${pluralize(n, 'member')}: ${UNDETERMINED_WORD.toLowerCase()}: ${LOSS_UNDETERMINED_TEXT[reason]}`,
+    )
+    .join(' ');
 }
 
 /** Why an impact row is not stated. */

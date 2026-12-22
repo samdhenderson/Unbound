@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormattedRule } from '../../../../shared/types';
 import { sameGroupSet } from '../../../../shared/rules/ruleEdit';
+import type { RuleBaseline } from '../../../../shared/rules/ruleBaseline';
 import type { GroupNameResolver } from '../../shared';
 import type { DraftEnvelope, RuleDraftKey, RuleDrafts } from './useRuleDrafts';
 
@@ -33,6 +34,8 @@ export interface UseRuleEnvelopeOptions {
   staged: DraftEnvelope | undefined;
   /** The condition text the editor started from, which a new draft keeps. */
   baseline: string;
+  /** The version the draft starts from; `null` for a new rule. */
+  start: RuleBaseline | null;
   /** The rung's group-name resolver: the rule's map first, then the tab's. */
   resolveGroupName: GroupNameResolver;
   /** Ask the tab's resolver for ids the section is about to print. */
@@ -86,12 +89,13 @@ export function useRuleEnvelope({
   drafts,
   staged,
   baseline,
+  start,
   resolveGroupName,
   requestGroupNames,
   isActive,
 }: UseRuleEnvelopeOptions): RuleEnvelope {
-  const startName = rule?.name ?? '';
-  const startIds = useMemo<readonly string[]>(() => rule?.groupIds ?? [], [rule]);
+  const startName = start?.name ?? '';
+  const startIds = useMemo<readonly string[]>(() => start?.groupIds ?? [], [start]);
   const name = staged?.name ?? startName;
   const groupIds = staged?.groupIds ?? startIds;
   const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
@@ -103,9 +107,9 @@ export function useRuleEnvelope({
         ...(!sameGroupSet(next.groupIds, startIds) ? { groupIds: next.groupIds } : {}),
       };
       const empty = envelope.name === undefined && envelope.groupIds === undefined;
-      drafts.writeEnvelope(draftKey, empty ? undefined : envelope, baseline);
+      drafts.writeEnvelope(draftKey, empty ? undefined : envelope, baseline, start);
     },
-    [drafts, draftKey, baseline, startName, startIds],
+    [drafts, draftKey, baseline, start, startName, startIds],
   );
 
   const setName = useCallback((next: string) => stage({ name: next, groupIds }), [stage, groupIds]);

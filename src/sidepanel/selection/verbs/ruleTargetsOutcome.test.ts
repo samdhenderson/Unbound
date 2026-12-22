@@ -84,6 +84,58 @@ describe('describeTargetWrite', () => {
     expect(described.followUps).toEqual(['resume', 'back-to-edit']);
   });
 
+  it('reports a cancel after the pause as cancelled, says the rule is Inactive, and offers Activate', () => {
+    const described = describeTargetWrite(
+      ran({
+        steps: [
+          { step: 'pause', status: 'done' },
+          { step: 'save', status: 'not-run', stopped: true },
+        ],
+        groups: 'unchanged',
+        ruleStatus: 'paused',
+      }),
+      input,
+    );
+    expect(described.summary).toBe(
+      'Cancelled. The target groups were not sent, so the rule keeps its previous ones. It was deactivated first and is now Inactive, so it adds no one until it is activated.',
+    );
+    expect(described.followUps).toEqual(['resume', 'back-to-edit']);
+  });
+
+  it('does not say the rule was deactivated when Okta never confirmed it', () => {
+    const { summary } = describeTargetWrite(
+      ran({
+        steps: [
+          { step: 'pause', status: 'unknown' },
+          { step: 'save', status: 'not-run', stopped: true },
+        ],
+        groups: 'unchanged',
+        ruleStatus: 'unknown',
+      }),
+      input,
+    );
+    expect(summary).not.toMatch(/Cancelled|is now Inactive/);
+    expect(summary).toMatch(/didn’t confirm/);
+  });
+
+  it('reports a cancel after the save as saved, with the rule left Inactive', () => {
+    const described = describeTargetWrite(
+      ran({
+        steps: [
+          { step: 'pause', status: 'done' },
+          { step: 'save', status: 'done' },
+          { step: 'resume', status: 'not-run', stopped: true },
+        ],
+        ruleStatus: 'paused',
+      }),
+      input,
+    );
+    expect(described.summary).toBe(
+      'Saved 2 target groups on Rule. Cancelled before the rule was activated again, so it is Inactive and adds no one until it is activated.',
+    );
+    expect(described.followUps).toEqual(['resume']);
+  });
+
   it('says an inactive rule stays Inactive after a rejected save', () => {
     const described = describeTargetWrite(
       ran({
