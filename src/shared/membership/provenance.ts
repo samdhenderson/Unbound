@@ -16,8 +16,11 @@
  *   `attribution`. Okta's answer names rules without describing them, so overwriting the
  *   classifier's evaluable rules with bare references would cost the UI its clause-by-clause
  *   explanation.
+ * - An `APP_GROUP` with `no-rules` gets no provenance: its source is the application, so
+ *   the absence of a group rule is not a manual add.
  * - Rule names are end-user-controllable Okta data: nothing here is logged.
  */
+import { isDeducedAttribution } from '../utils/membershipAnalysis';
 import type { GroupMembership, MembershipProvenance } from '../types';
 import type { MemberRuleAttribution } from './memberRuleAttribution';
 
@@ -53,6 +56,21 @@ export function withMembershipProvenance(
   membership: GroupMembership,
   answer: MemberRuleAttribution,
 ): GroupMembership {
+  if (answer.state === 'no-rules' && membership.group.type === 'APP_GROUP') return membership;
   const provenance = membershipProvenanceOf(answer);
   return provenance ? { ...membership, provenance } : membership;
+}
+
+/**
+ * Whether this membership's source is still open, so Okta should be asked about it.
+ * An `APP_GROUP` never is: no group rule feeds it, and Okta has nothing to add.
+ *
+ * @returns `true` for a deduced or unclassified membership Okta has not answered for.
+ */
+export function needsOktaAnswer(membership: GroupMembership): boolean {
+  return (
+    !membership.provenance &&
+    membership.group.type !== 'APP_GROUP' &&
+    isDeducedAttribution(membership.attribution)
+  );
 }

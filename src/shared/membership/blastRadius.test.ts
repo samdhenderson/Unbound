@@ -211,6 +211,30 @@ describe('a membership not credited to a rule withholds the removal', () => {
     expect(onlyGroup(report)).toMatchObject({ kind: 'removed', currentBucket: 'rule' });
     expect(report.counts.removed).toBe(1);
   });
+
+  it('declines when Okta also credits a rule this edit does not stop', () => {
+    // Evaluated here the second rule matches neither before nor after, yet Okta credits it.
+    const credited = ruleOf({
+      id: '0prFAKEcredited',
+      groupIds: [ENGINEERING.id],
+      conditionExpression: 'user.title=="Nobody"',
+      userAttributes: ['title'],
+    });
+    const membership = membershipOf(ENGINEERING, {
+      rules: [ENG_FEEDER],
+      provenance: {
+        source: 'okta',
+        rules: [ENG_FEEDER, credited].map(({ id, name }) => ({ id, name })),
+      },
+    });
+    const report = analyze({ rules: [ENG_FEEDER, credited], memberships: [membership] });
+
+    expect(onlyGroup(report)).toMatchObject({
+      kind: 'not-predicted',
+      withheldReason: 'credited-rule-unchanged',
+    });
+    expect(report.counts.removed).toBe(0);
+  });
 });
 
 // 3. A deduced attribution

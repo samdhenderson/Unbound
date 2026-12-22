@@ -13,7 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useUserMemberships } from './useUserMemberships';
-import { peek, resetEntityCache } from '../cache/entityCache';
+import { peek, peekEntry, resetEntityCache } from '../cache/entityCache';
+import { TTL_SHORT } from '../cache/keys';
 import type { FormattedRule, GroupMembership, OktaUser } from '../../shared/types';
 
 vi.mock('./getUserGroupsRequest', () => ({
@@ -158,5 +159,76 @@ describe('useUserMemberships hands the classifier the whole group list', () => {
     expect(engineering?.membershipType).toBe('RULE_BASED');
     expect(engineering?.attribution).toBe('exact');
     expect(engineering?.rules.map((r) => r.id)).toEqual(['0prFAKEmember']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Okta's answers, recorded where every surface reads them
+// ---------------------------------------------------------------------------
+
+describe('recordOktaAnswers', () => {
+  const NO_RULE = new Map([['00gFAKEeng', { state: 'no-rules' as const }]]);
+
+  /** The hook with one loaded membership, plus the row a surface would ask about. */
+  async function loaded() {
+    vi.mocked(loadOrgRules).mockResolvedValue(orgRules([]));
+    const { result } = renderHook(() => useUserMemberships({ targetTabId: 1 }));
+    await act(async () => {
+      await result.current.loadMemberships(user);
+    });
+    const asked = result.current.memberships;
+    if (!asked) throw new Error('expected the membership load to succeed');
+    return { result, asked };
+  }
+
+  it('writes the answer to the list and to the shared cache', async () => {
+    const { result, asked } = await loaded();
+
+    act(() => result.current.recordOktaAnswers(user.id, asked, NO_RULE));
+
+    const answer = { source: 'okta', rules: [] };
+    expect(result.current.memberships?.[0].provenance).toEqual(answer);
+    expect(peek<GroupMembership[]>(['userMemberships', user.id])?.[0].provenance).toEqual(answer);
+  });
+
+  it('does not extend how long the cached list counts as fresh', async () => {
+    vi.useFakeTimers();
+    try {
+      const { result, asked } = await loaded();
+      vi.advanceTimersByTime(TTL_SHORT - 1000);
+      act(() => result.current.recordOktaAnswers(user.id, asked, NO_RULE));
+
+      expect(peekEntry(['userMemberships', user.id])?.isFresh).toBe(true);
+      vi.advanceTimersByTime(1001);
+      expect(peekEntry(['userMemberships', user.id])?.isFresh ?? false).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a list reloaded since the question alone', async () => {
+    const { result, asked } = await loaded();
+    await act(async () => {
+      await result.current.loadMemberships(user, { force: true });
+    });
+
+    act(() => result.current.recordOktaAnswers(user.id, asked, NO_RULE));
+
+    expect(result.current.memberships?.[0].provenance).toBeUndefined();
+    expect(peek<GroupMembership[]>(['userMemberships', user.id])?.[0].provenance).toBeUndefined();
+  });
+
+  it('records nothing when Okta said nothing', async () => {
+    const { result, asked } = await loaded();
+
+    act(() =>
+      result.current.recordOktaAnswers(
+        user.id,
+        asked,
+        new Map([['00gFAKEeng', { state: 'unknown' as const }]]),
+      ),
+    );
+
+    expect(result.current.memberships).toBe(asked);
   });
 });

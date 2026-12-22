@@ -99,6 +99,8 @@ function withheldReasonText(effect: GroupEffect): string {
       return 'Okta credits this membership to a direct add, not to a rule, so changing a rule will not remove it.';
     case 'membership-attribution-deduced':
       return 'Which rule grants this membership was never established, so the effect of this change cannot be predicted.';
+    case 'credited-rule-unchanged':
+      return 'Okta credits this membership to a rule this change does not affect, so we cannot say the membership ends.';
     case 'rule-unevaluable-after':
       return 'Another rule targeting this group could not be evaluated here, so we cannot say the membership ends.';
     case 'rule-inactive':

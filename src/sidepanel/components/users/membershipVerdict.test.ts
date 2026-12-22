@@ -78,7 +78,7 @@ describe('membershipVerdict — the design table, row by row', () => {
     );
 
     expect(verdict.label).toBe('App');
-    expect(verdict.variant).toBe('neutral');
+    expect(verdict.variant).toBe('primary');
   });
 
   it('labels an unclassified membership Unresolved', () => {

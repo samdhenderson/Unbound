@@ -335,7 +335,7 @@ const UsersChapter: React.FC = () => (
           text: 'App on GitHub Enterprise: the application owns this roster and Okta mirrors it, so there is no rule to name.',
         },
       ]}
-      outro="An open row gives you the rule's condition checked clause by clause against the person, any apps the group also grants, and a link to the group in Okta. Where two rules tie, the row offers to ask Okta directly: one request, and the deduction is replaced by Okta's own answer."
+      outro="An open row gives you the rule's condition checked clause by clause against the person, any apps the group also grants, and a link to the group in Okta. Where the panel can't settle a group from your rules, as with that tie, it asks Okta, one request per group, and shows Okta's answer in its place."
       minHeight={280}
     >
       <GroupsScene />

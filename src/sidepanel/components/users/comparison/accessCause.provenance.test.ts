@@ -228,3 +228,32 @@ describe('group-membership clauses are answered, not shrugged at', () => {
     expect(cause.requiredGroups ?? []).toEqual([]);
   });
 });
+
+describe("Okta's own answer outranks the classifier's", () => {
+  const deduced = { membershipType: 'RULE_BASED', attribution: 'ambiguous' } as const;
+
+  it('reports manual-add when Okta names no rule, even with no rule inventory', () => {
+    const cause = classifyAccessCauses({
+      onlyCompared: [membership({ ...deduced, provenance: { source: 'okta', rules: [] } })],
+      contextUser,
+      rules: null,
+    })[0];
+
+    expect(cause.remedy).toBe('manual-add');
+  });
+
+  it('assesses the rule when Okta names one for a membership the classifier called DIRECT', () => {
+    const cause = classify(
+      [
+        membership({
+          membershipType: 'DIRECT',
+          attribution: 'exact',
+          provenance: { source: 'okta', rules: [{ id: salesRule.id, name: salesRule.name }] },
+        }),
+      ],
+      [salesRule],
+    );
+
+    expect(cause.remedy).toBe('blocked-by-attribute');
+  });
+});

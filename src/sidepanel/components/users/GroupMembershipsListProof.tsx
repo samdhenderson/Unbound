@@ -19,8 +19,6 @@
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { Button } from '../shared';
-import Icon from '../shared/Icon';
-import { membershipSourceLine, sourceLineLabel } from '../../../shared/membership/sourceLine';
 import { withMembershipProvenance } from '../../../shared/membership/provenance';
 import type { MemberRuleAttribution } from '../../../shared/membership/memberRuleAttribution';
 import type { GroupMembership } from '../../../shared/types';
@@ -34,10 +32,53 @@ export type MembershipProofOutcome =
   | { status: 'proven'; membership: GroupMembership }
   | { status: 'unanswered' };
 
+/** One row's outcome, with the membership it was asked about. */
+interface ProofEntry {
+  readonly source: GroupMembership;
+  readonly outcome: MembershipProofOutcome;
+}
+
+/**
+ * The entries with one row settled. An answer for a membership the row no longer
+ * shows is dropped, and no answer at all (a cancelled run) goes back to not-asked.
+ */
+function settleEntry(
+  entries: Record<string, ProofEntry>,
+  rowKey: string,
+  source: GroupMembership,
+  answer: MemberRuleAttribution | undefined,
+): Record<string, ProofEntry> {
+  if (entries[rowKey]?.source !== source) return entries;
+  if (!answer) {
+    const next = { ...entries };
+    delete next[rowKey];
+    return next;
+  }
+  const membership = withMembershipProvenance(source, answer);
+  const outcome: MembershipProofOutcome = membership.provenance
+    ? { status: 'proven', membership }
+    : { status: 'unanswered' };
+  return { ...entries, [rowKey]: { source, outcome } };
+}
+
+/**
+ * The membership a row states: Okta's answer once there is one, else the
+ * classifier's own.
+ */
+export function provenMembership(
+  membership: GroupMembership,
+  outcome: MembershipProofOutcome | undefined,
+): GroupMembership {
+  return outcome?.status === 'proven' ? outcome.membership : membership;
+}
+
 /** What {@link useMembershipProofs} hands back to the list. */
 export interface MembershipProofs {
-  /** The outcome for one row, or `undefined` when it was never asked about. */
-  outcomeFor: (rowKey: string) => MembershipProofOutcome | undefined;
+  /**
+   * The outcome for one row, or `undefined` when this membership was never asked
+   * about. An answer about an earlier load of the same row does not count.
+   */
+  outcomeFor: (rowKey: string, membership: GroupMembership) => MembershipProofOutcome | undefined;
   /**
    * Ask Okta about one membership. A row already in flight is not re-sent.
    * `rowKey` identifies the row the answer belongs to, defaulting to the group.
@@ -46,8 +87,8 @@ export interface MembershipProofs {
   /**
    * Ask Okta about every membership the panel could not settle itself: the
    * backstop rung of the certainty ladder. Safe to call on every render with the
-   * same list: a row is asked about **at most once per hook instance**, whatever
-   * the answer was. Pass only rows that are genuinely unsettled; this rung costs a
+   * same list: a loaded row is asked about **at most once**, whatever the answer
+   * was. Pass only rows that are genuinely unsettled; this rung costs a
    * call per row. Does nothing without a batch resolver.
    */
   proveAll: (memberships: readonly GroupMembership[]) => void;
@@ -77,50 +118,47 @@ export function useMembershipProofs(
     memberships: readonly GroupMembership[],
   ) => Promise<ReadonlyMap<string, MemberRuleAttribution>>,
 ): MembershipProofs {
-  const [outcomes, setOutcomes] = useState<Record<string, MembershipProofOutcome>>({});
+  const [entries, setEntries] = useState<Record<string, ProofEntry>>({});
 
   const prove = useCallback(
     (membership: GroupMembership, key?: string) => {
       if (!onProve) return;
       const rowKey = key ?? membership.group.id;
 
-      setOutcomes((current) => {
-        if (current[rowKey]?.status === 'pending') return current;
-        return { ...current, [rowKey]: { status: 'pending' } };
-      });
+      setEntries((current) => ({
+        ...current,
+        [rowKey]: { source: membership, outcome: { status: 'pending' } },
+      }));
 
       void onProve(membership, rowKey)
         // A rejected request is an absent answer, never a manual add.
         .catch((): MemberRuleAttribution => ({ state: 'unknown' }))
         .then((answer) => {
-          const proven = withMembershipProvenance(membership, answer);
-          setOutcomes((current) => ({
-            ...current,
-            [rowKey]: proven.provenance
-              ? { status: 'proven', membership: proven }
-              : { status: 'unanswered' },
-          }));
+          setEntries((current) => settleEntry(current, rowKey, membership, answer));
         });
     },
     [onProve],
   );
 
   /**
-   * Rows this instance has already sent, whatever came back. `outcomes` cannot
+   * Rows this instance has already sent, whatever came back. `entries` cannot
    * serve: `unanswered` is terminal and would otherwise be re-asked every render.
+   * Keyed by the membership object, so a reload's new classification is asked afresh.
    */
-  const asked = useRef<Set<string>>(new Set());
+  const asked = useRef<WeakSet<GroupMembership>>(new WeakSet());
 
   const proveAll = useCallback(
     (memberships: readonly GroupMembership[]) => {
       if (!onProveAll) return;
-      const fresh = memberships.filter((m) => !asked.current.has(m.group.id));
+      const fresh = memberships.filter((m) => !asked.current.has(m));
       if (fresh.length === 0) return;
-      for (const membership of fresh) asked.current.add(membership.group.id);
+      for (const membership of fresh) asked.current.add(membership);
 
-      setOutcomes((current) => {
+      setEntries((current) => {
         const next = { ...current };
-        for (const membership of fresh) next[membership.group.id] = { status: 'pending' };
+        for (const membership of fresh) {
+          next[membership.group.id] = { source: membership, outcome: { status: 'pending' } };
+        }
         return next;
       });
 
@@ -128,29 +166,34 @@ export function useMembershipProofs(
         // A rejected run answered for nobody.
         .catch((): ReadonlyMap<string, MemberRuleAttribution> => new Map())
         .then((answers) => {
-          setOutcomes((current) => {
-            const next = { ...current };
-            for (const membership of fresh) {
-              const rowKey = membership.group.id;
-              const answer = answers.get(rowKey);
-              if (!answer) {
-                // Never asked (cancelled): back to not-asked, not left pending.
-                if (next[rowKey]?.status === 'pending') delete next[rowKey];
-                continue;
-              }
-              const proven = withMembershipProvenance(membership, answer);
-              next[rowKey] = proven.provenance
-                ? { status: 'proven', membership: proven }
-                : { status: 'unanswered' };
-            }
-            return next;
-          });
+          setEntries((current) =>
+            fresh.reduce(
+              (next, membership) =>
+                settleEntry(
+                  next,
+                  membership.group.id,
+                  membership,
+                  answers.get(membership.group.id),
+                ),
+              current,
+            ),
+          );
         });
     },
     [onProveAll],
   );
 
-  const outcomeFor = useCallback((rowKey: string) => outcomes[rowKey], [outcomes]);
+  const outcomeFor = useCallback(
+    (rowKey: string, membership: GroupMembership) => {
+      const entry = entries[rowKey];
+      if (!entry) return undefined;
+      const { source, outcome } = entry;
+      const isSubject =
+        source === membership || (outcome.status === 'proven' && outcome.membership === membership);
+      return isSubject ? outcome : undefined;
+    },
+    [entries],
+  );
 
   return { outcomeFor, prove, proveAll, enabled: Boolean(onProve) };
 }
@@ -166,32 +209,15 @@ interface MembershipProofActionProps {
 }
 
 /**
- * The row's proof strip: the action before an answer, Okta's answer after one, and
- * an honest "no answer" when Okta said nothing. The proven line comes from
- * `membershipSourceLine`, reading the membership *with* its provenance attached,
- * so the fact and the deduction share one vocabulary.
+ * The row's proof strip: the action before an answer, and an honest "no answer" when
+ * Okta said nothing. Once Okta answers, the row's own badge and source line state it,
+ * so the hosts stop rendering this.
  */
 const MembershipProofAction: React.FC<MembershipProofActionProps> = ({
   membership,
   outcome,
   onProve,
 }) => {
-  if (outcome?.status === 'proven') {
-    const line = membershipSourceLine(outcome.membership);
-    const label = sourceLineLabel(line);
-    return (
-      <div
-        className="mt-3 rounded-md border border-success-light bg-success-light p-(--sp-card)"
-        title={`${label} — ${line.description}`}
-      >
-        <p className="flex items-center gap-2 text-xs font-medium text-success-text">
-          <Icon type="check" size="xs" className="shrink-0" />
-          {label}
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="mt-3 flex flex-wrap items-center gap-(--sp-inline)">
       <Button
@@ -207,8 +233,7 @@ const MembershipProofAction: React.FC<MembershipProofActionProps> = ({
       {outcome?.status === 'unanswered' && (
         // Not an answer about the membership: the row above still stands.
         <span className="text-xs italic text-neutral-500">
-          Okta did not answer for this membership — the classification above still stands as a
-          deduction.
+          Okta did not answer for this membership. The source above still stands.
         </span>
       )}
     </div>

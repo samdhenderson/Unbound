@@ -146,8 +146,9 @@ const meta = {
           'Everything else is behind the row’s disclosure: the full explanation, a card per ' +
           'attributed rule with its condition checked clause by clause against the user, any apps ' +
           'the group also grants, the **Ask Okta** proof action, and the Okta deep link. The ' +
-          'badges are deductions — the user-groups read carries no attribution embed — and a row ' +
-          'carrying `provenance` is the exception: that is Okta’s own answer.',
+          'badges come from evaluating the org’s rules, because the user-groups read carries no ' +
+          'attribution embed. The pane asks Okta about any row that leaves open, and a row carrying ' +
+          '`provenance` states Okta’s own answer.',
       },
     },
   },

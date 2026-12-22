@@ -19,6 +19,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useUserSearch } from './useUserSearch';
 import { useComparisonProfileEdit } from './useComparisonProfileEdit';
 import { useUserMemberships } from './useUserMemberships';
+import { useAskOktaForSources } from './useAskOktaForSources';
 import { useReloadAfterSignIn } from './useReloadAfterSignIn';
 import { useComparisonApps } from './useComparisonApps';
 import { useGroupCopy } from './useGroupCopy';
@@ -140,6 +141,12 @@ export interface UseUserComparisonOptions {
    * the reader picks, rather than seeing a comparison against nobody.
    */
   presetComparedUserId?: string | null;
+  /**
+   * Asks Okta what manages the context user's membership of each listed group and
+   * records the answers on the host's list. Absent, that column keeps the
+   * classifier's sources.
+   */
+  onProveContextSources?: (groupIds: string[]) => Promise<ReadonlyMap<string, unknown>>;
 }
 
 /**
@@ -178,6 +185,7 @@ export function useUserComparison({
   onGroupsChanged,
   onContextUserUpdated,
   presetComparedUserId = null,
+  onProveContextSources,
 }: UseUserComparisonOptions) {
   const { searchQuery, setSearchQuery, searchResults, isSearching, resultsTruncated, clearSearch } =
     useUserSearch({
@@ -198,6 +206,7 @@ export function useUserComparison({
     rules: ruleInventory,
     loadMemberships,
     clearMemberships,
+    recordOktaAnswers,
   } = useUserMemberships({ targetTabId, oktaOrigin });
 
   const [comparedUser, setComparedUser] = useState<OktaUser | null>(null);
@@ -303,7 +312,39 @@ export function useUserComparison({
   // None of it touches `overallSimilarity` or `similarityScope`, which average
   // exactly two Jaccard terms: attributes are not access.
 
-  const { getUserProfileSchema, getUserRaw } = useOktaApi({ targetTabId });
+  const { getUserProfileSchema, getUserRaw, getMembershipRuleProofs } = useOktaApi({
+    targetTabId,
+  });
+
+  // Every source this surface prints and every remedy it derives reads these two
+  // lists, so what the classifier left open is settled with Okta on both.
+  const sourceSides = useMemo(
+    () => [
+      { memberships: contextGroups, ask: onProveContextSources },
+      {
+        memberships: comparedGroups,
+        ask: comparedUser
+          ? async (groupIds: string[]) => {
+              const answers = await getMembershipRuleProofs(comparedUser.id, groupIds);
+              recordOktaAnswers(comparedUser.id, comparedGroups ?? [], answers);
+              return answers;
+            }
+          : undefined,
+      },
+    ],
+    [
+      contextGroups,
+      onProveContextSources,
+      comparedGroups,
+      comparedUser,
+      getMembershipRuleProofs,
+      recordOktaAnswers,
+    ],
+  );
+  useAskOktaForSources(
+    isActive && (searchEnabled ?? isActive) && comparedUser !== null && !isLoadingApps,
+    sourceSides,
+  );
 
   // A preset second user: one validated read when the surface is on screen,
   // once per preset. The ref clears when the surface closes, so the same preset
