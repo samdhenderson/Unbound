@@ -270,6 +270,25 @@ export const DeducedWithProofOnOffer: Story = {
   },
 };
 
+/** Okta answered: the row's own source states it, and there is nothing left to ask. */
+export const AnsweredByOkta: Story = {
+  args: {
+    membership: deducedMembership,
+    expanded: true,
+    proofEnabled: true,
+    proofOutcome: {
+      status: 'proven',
+      membership: { ...deducedMembership, provenance: { source: 'okta', rules: [] } },
+    },
+    onProve: fn(),
+    oktaOrigin: 'https://example.okta.com',
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Okta confirms: added directly')).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Ask Okta' })).toBeNull();
+  },
+};
+
 /**
  * The remove control sits in the header beside the chevron, not inside the disclosure.
  * Omitting `onRemove` renders no control at all rather than a permanently disabled one.

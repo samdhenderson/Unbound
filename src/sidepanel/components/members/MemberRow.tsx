@@ -32,6 +32,7 @@ import Icon from '../shared/Icon';
 import { useSelectModeScope } from '../shared/selectMode';
 import MembershipRuleEvidence from '../users/MembershipRuleEvidence';
 import MembershipProofAction, {
+  provenMembership,
   type MembershipProofOutcome,
 } from '../users/GroupMembershipsListProof';
 import { membershipVerdict } from '../users/membershipVerdict';
@@ -102,12 +103,13 @@ const MemberRow: React.FC<MemberRowProps> = ({
   selected = false,
   onToggleSelect,
   onRemove,
-  membership,
+  membership: classified,
   sourceAppName,
   proofEnabled = false,
   proofOutcome,
   onProve,
 }) => {
+  const membership = classified && provenMembership(classified, proofOutcome);
   // The shared helper, not a local `first + last || login`: the remove control's
   // accessible name must be the same string the header shows.
   const fullName = userDisplayName(user);
@@ -171,13 +173,17 @@ const MemberRow: React.FC<MemberRowProps> = ({
                 `expand=group-rules` embed left the answer unknown — never to
                 re-learn a fact already in hand.
               */}
-              {membership && onProve && proofEnabled && !membership.provenance && (
-                <MembershipProofAction
-                  membership={membership}
-                  outcome={proofOutcome}
-                  onProve={(target) => onProve(target, user.id)}
-                />
-              )}
+              {membership &&
+                onProve &&
+                proofEnabled &&
+                !membership.provenance &&
+                membership.group.type !== 'APP_GROUP' && (
+                  <MembershipProofAction
+                    membership={membership}
+                    outcome={proofOutcome}
+                    onProve={(target) => onProve(target, user.id)}
+                  />
+                )}
 
               <OpenInOktaLink oktaOrigin={oktaOrigin} target={{ type: 'user', id: user.id }} />
             </div>

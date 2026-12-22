@@ -608,11 +608,11 @@ describe('detail rung: proving one membership costs exactly one request', () => 
     await openRow(uev, 'Engineering Staff');
     await uev.click(proofAction('Engineering Staff'));
 
-    expect(await detail().findByText(sourceLineLabel(proven))).toBeInTheDocument();
-    // CHARACTERIZATION: Okta's answer is added *beside* the deduction, never over
-    // it — the row keeps saying what the classifier worked out, then what Okta
-    // says.
-    expect(sourceSentence(deduced.caption)).toBe(sourceLineLabel(deduced));
+    // The row's own source line becomes Okta's answer; the deduction is gone.
+    const row = within(rowFor('Engineering Staff'));
+    expect(await row.findByText(proven.caption)).toBeInTheDocument();
+    expect(sourceSentence(proven.caption)).toBe(sourceLineLabel(proven));
+    expect(row.queryByText(deduced.caption)).not.toBeInTheDocument();
     expect(sourceSentence(otherRow.caption)).toBe(sourceLineLabel(otherRow));
     // The row nobody pressed still only *offers* an answer — it did not acquire one.
     await openRow(uev, 'Ops Handbook');

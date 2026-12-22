@@ -194,6 +194,21 @@ export function setEntry<T>(key: EntityKey, data: T, options: EntityCacheOptions
 }
 
 /**
+ * Amend a fresh entry's value without renewing it: the fetch time and the expiry stay
+ * those of the original read. A no-op when nothing fresh is cached. Returning the same
+ * value from `amend` writes nothing.
+ */
+export function amendEntry<T>(key: EntityKey, amend: (data: T) => T): void {
+  const serialized = serializeKey(key);
+  const entry = store.get(serialized) as StoredEntry<T> | undefined;
+  if (!entry?.complete || Date.now() > entry.expiresAt) return;
+  const data = amend(entry.data);
+  if (data === entry.data) return;
+  store.set(serialized, { ...entry, data });
+  notify(serialized);
+}
+
+/**
  * Store a partial entry and notify subscribers. Born expired, so eviction ranks it
  * with stale data once its flight is gone; while the flight runs, the in-flight
  * guard protects it.

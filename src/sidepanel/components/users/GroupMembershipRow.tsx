@@ -5,7 +5,7 @@
  *
  * @remarks
  * - The collapsed row says exactly two things: {@link membershipVerdict}'s badge and
- *   `membershipSourceLine`'s sentence. The evidence, the caveat, the proof action and the deep
+ *   `membershipSourceLine`'s sentence, or, while Okta is being asked, that it is being asked. The evidence, the caveat, the proof action and the deep
  *   link live inside the disclosure, closed by default because this list is as long as the user
  *   has groups.
  * - `.disclose` animates `grid-template-rows` with no JS measurement and holds the panel `inert`
@@ -21,6 +21,7 @@ import {
   Badge,
   IconButton,
   ListRow,
+  LoadingSpinner,
   OpenInOktaLink,
   type GroupNameResolver,
   type GroupSourceResolver,
@@ -28,8 +29,11 @@ import {
 import Icon from '../shared/Icon';
 import MembershipRuleEvidence from './MembershipRuleEvidence';
 import MembershipReadsLine from './MembershipReadsLine';
-import MembershipProofAction, { type MembershipProofOutcome } from './GroupMembershipsListProof';
-import { membershipVerdict } from './membershipVerdict';
+import MembershipProofAction, {
+  provenMembership,
+  type MembershipProofOutcome,
+} from './GroupMembershipsListProof';
+import { isMembershipAttributionDeduced, membershipVerdict } from './membershipVerdict';
 import { membershipSourceLine } from '../../../shared/membership/sourceLine';
 import type { RuleGroupContext } from '../../../shared/ruleEvaluator';
 import type { GroupMembership, OktaUser } from '../../../shared/types';
@@ -99,7 +103,7 @@ export interface GroupMembershipRowProps {
  * evidence.
  */
 const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
-  membership,
+  membership: classified,
   user,
   groupContext,
   resolveGroupName,
@@ -116,7 +120,11 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
   selected = false,
   onToggleSelect,
 }) => {
+  const membership = provenMembership(classified, proofOutcome);
   const { group, rules } = membership;
+  // A deduction is not shown as a verdict while Okta is being asked to settle it.
+  const isSettling =
+    proofOutcome?.status === 'pending' && isMembershipAttributionDeduced(membership);
   const line = membershipSourceLine(membership, resolveGroupSource?.(group.id));
   const verdict = membershipVerdict(membership);
   // `useId`, not the group id: a DOM id built from untrusted Okta data is a
@@ -152,7 +160,9 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
           <div>
             <div className="space-y-(--sp-rung) border-t border-neutral-200 px-(--sp-row-x) pb-3 pt-2">
               {/* 1. The caveat in full. */}
-              <p className="text-xs text-pretty text-neutral-600">{line.description}</p>
+              {!isSettling && (
+                <p className="text-xs text-pretty text-neutral-600">{line.description}</p>
+              )}
 
               {/* 2. The evidence: one card per attributed rule. */}
               {rules.map((rule) => (
@@ -175,9 +185,9 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
               )}
 
               {/* 4. The way out of the deduction: one explicit call, below the
-                  evidence, so the row reads "here is what we worked out — and
-                  here is what Okta says". */}
-              {proofEnabled && (
+                  evidence. Okta's answer then replaces the badge and source
+                  line, and the action goes. */}
+              {proofEnabled && !membership.provenance && group.type !== 'APP_GROUP' && (
                 <MembershipProofAction
                   membership={membership}
                   outcome={proofOutcome}
@@ -208,9 +218,16 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
             >
               {groupName}
             </h4>
-            <Badge variant={verdict.variant} title={verdict.title} className="shrink-0">
-              {verdict.label}
-            </Badge>
+            {isSettling ? (
+              // The line below says what is being waited on.
+              <span aria-hidden="true" className="shrink-0">
+                <LoadingSpinner size="sm" />
+              </span>
+            ) : (
+              <Badge variant={verdict.variant} title={verdict.title} className="shrink-0">
+                {verdict.label}
+              </Badge>
+            )}
             {isCurrentGroup && (
               <Badge variant="primary" className="shrink-0">
                 On page
@@ -221,8 +238,8 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
           {/* The caption stays its own node so it is findable as a phrase and a
               label expecting a value is not glued to what follows it. */}
           <p className="mt-0.5 break-words text-xs text-neutral-600">
-            <span>{line.caption}</span>
-            {line.detail && <span> {line.detail}</span>}
+            <span>{isSettling ? 'Asking Okta what added this user' : line.caption}</span>
+            {!isSettling && line.detail && <span> {line.detail}</span>}
           </p>
           <MembershipReadsLine
             membership={membership}

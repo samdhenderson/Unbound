@@ -6,7 +6,7 @@
  * presses it opens the row first, exactly as a reader does.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GroupMembershipsList from './GroupMembershipsList';
 import { ProgressProvider, useProgress } from '../../contexts/ProgressContext';
@@ -709,7 +709,11 @@ describe('GroupMembershipsList — proving one membership against Okta', () => {
     await openRow('Engineering');
     await userEvent.click(askOkta()[0]);
 
-    expect(await screen.findByText(/Okta confirms: added by rule: HR sync/)).toBeInTheDocument();
+    const row = within(rowFor('00gFAKE1'));
+    expect(await row.findByText('Okta confirms: added by rule:')).toBeInTheDocument();
+    expect(row.getByText('HR sync')).toBeInTheDocument();
+    expect(row.getByText('Rule')).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: /Ask Okta/ })).not.toBeInTheDocument();
   });
 
   it('states an Okta "no rule" answer as an authoritative manual add', async () => {
@@ -753,9 +757,9 @@ describe('GroupMembershipsList — proving one membership against Okta', () => {
     await userEvent.click(askOkta()[0]);
     await screen.findByText(/Okta confirms/);
 
-    // The proof adds Okta's answer; it does not delete the evidence behind it.
+    // Okta's answer replaces the hedged source line, never the evidence behind it.
     expect(clauseSentences()).toContain('department equals "Engineering"');
-    expect(screen.getByText('Rule:')).toBeInTheDocument();
+    expect(screen.queryByText('Rule:')).not.toBeInTheDocument();
   });
 
   it('carries the full caveat about whose answer it is on hover', async () => {
@@ -815,7 +819,11 @@ describe('GroupMembershipsList — asking Okta about what it could not settle', 
     await waitFor(() => expect(onProve).toHaveBeenCalledWith(unsettled.group.id));
     // And the answer lands on the row, not merely in the network log.
     await openRow('Engineering');
-    expect(await screen.findByText(/Okta confirms: added by rule: HR sync/)).toBeInTheDocument();
+    const row = within(rowFor('00gFAKE1'));
+    expect(await row.findByText('Okta confirms: added by rule:')).toBeInTheDocument();
+    expect(row.getByText('HR sync')).toBeInTheDocument();
+    expect(row.getByText('Rule')).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: /Ask Okta/ })).not.toBeInTheDocument();
   });
 
   it('never spends a request on a membership it already proved', async () => {
@@ -900,11 +908,61 @@ describe('GroupMembershipsList — asking Okta about what it could not settle', 
     await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
     const ask = () => within(rowFor('00gFAKE1')).getByRole('button', { name: /Ask Okta/ });
     await waitFor(() => expect(ask()).toBeDisabled());
+    // Neither a deduced badge nor a deduced source while the answer is on its way.
+    const row = within(rowFor('00gFAKE1'));
+    expect(row.getByText('Asking Okta what added this user')).toBeInTheDocument();
+    expect(row.queryByText('Rule')).not.toBeInTheDocument();
+    expect(row.queryByText('Rule:')).not.toBeInTheDocument();
 
     settle(new Map([['00gFAKE1', { state: 'no-rules' }]]));
-    expect(
-      await within(rowFor('00gFAKE1')).findByText('Okta confirms: added directly'),
-    ).toBeInTheDocument();
+    expect(await row.findByText('Okta confirms: added directly')).toBeInTheDocument();
+    expect(row.getByText('Direct')).toBeInTheDocument();
+  });
+
+  it('drops an answer about an earlier load, and asks about the reloaded row', async () => {
+    const settle: ((answers: Map<string, MemberRuleAttribution>) => void)[] = [];
+    const batch = vi.fn(
+      () => new Promise<Map<string, MemberRuleAttribution>>((resolve) => settle.push(resolve)),
+    );
+    const { rerender } = renderList(vi.fn(), [unsettled], { onProveMembershipSources: batch });
+    await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <GroupMembershipsList
+        {...base}
+        user={user}
+        memberships={[{ ...unsettled }]}
+        onProveMembershipSource={vi.fn()}
+        onProveMembershipSources={batch}
+      />,
+    );
+    await waitFor(() => expect(batch).toHaveBeenCalledTimes(2));
+
+    const row = within(rowFor('00gFAKE1'));
+    await act(async () => settle[0](new Map([['00gFAKE1', { state: 'no-rules' }]])));
+    expect(row.queryByText(/Okta confirms/)).not.toBeInTheDocument();
+    // The reloaded row's own question is still out.
+    expect(row.getByText('Asking Okta what added this user')).toBeInTheDocument();
+
+    await act(async () =>
+      settle[1](
+        new Map([['00gFAKE1', { state: 'rules', rules: [{ id: '0prX', name: 'HR sync' }] }]]),
+      ),
+    );
+    expect(row.getByText('HR sync')).toBeInTheDocument();
+  });
+
+  it('never asks about an app-managed group', async () => {
+    const batch = vi.fn().mockResolvedValue(new Map());
+    const appGroup: GroupMembership = {
+      ...unsettled,
+      group: { ...unsettled.group, type: 'APP_GROUP' },
+    };
+    renderList(vi.fn(), [appGroup], { onProveMembershipSources: batch });
+
+    await openRow('Engineering');
+    expect(batch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Ask Okta/ })).not.toBeInTheDocument();
   });
 
   it('returns a row the run never reached to not-asked, and never to an answer', async () => {
@@ -920,7 +978,8 @@ describe('GroupMembershipsList — asking Okta about what it could not settle', 
 
     const reached = within(rowFor('00gFAKE1'));
     const skipped = within(rowFor('00gFAKE2'));
-    expect(await reached.findByText(/Okta confirms: added by rule: HR sync/)).toBeInTheDocument();
+    expect(await reached.findByText('Okta confirms: added by rule:')).toBeInTheDocument();
+    expect(reached.getByText('HR sync')).toBeInTheDocument();
     expect(skipped.getByRole('button', { name: /Ask Okta/ })).toBeEnabled();
     expect(skipped.queryByText(/Okta confirms/)).not.toBeInTheDocument();
     expect(skipped.queryByText(/Okta did not answer/)).not.toBeInTheDocument();

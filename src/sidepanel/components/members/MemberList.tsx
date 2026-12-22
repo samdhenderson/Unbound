@@ -181,25 +181,28 @@ const MemberList: React.FC<MemberListProps> = ({
             entrance, so newly paged-in rows animate and already-mounted ones stay
             put. The sentinel stays outside it — it must never be delayed. */}
         <div ref={setStaggerRef} className="space-y-3 rise-in-stagger">
-          {visible.map((user) => (
-            <MemberRow
-              key={user.id}
-              user={user}
-              mfa={mfaResults?.get(user.id)}
-              mfaScanned={mfaScanned}
-              oktaOrigin={oktaOrigin}
-              expanded={openUserIds.has(user.id)}
-              onToggle={toggleRow}
-              onRemove={onRemoveMember}
-              selected={selectedIds?.has(user.id) ?? false}
-              onToggleSelect={onToggleSelect}
-              membership={memberSourceIndex?.byUserId.get(user.id)?.membership}
-              sourceAppName={sourceAppName}
-              proofEnabled={proofs?.enabled ?? false}
-              proofOutcome={proofs?.outcomeFor(user.id)}
-              onProve={proofs?.prove}
-            />
-          ))}
+          {visible.map((user) => {
+            const membership = memberSourceIndex?.byUserId.get(user.id)?.membership;
+            return (
+              <MemberRow
+                key={user.id}
+                user={user}
+                mfa={mfaResults?.get(user.id)}
+                mfaScanned={mfaScanned}
+                oktaOrigin={oktaOrigin}
+                expanded={openUserIds.has(user.id)}
+                onToggle={toggleRow}
+                onRemove={onRemoveMember}
+                selected={selectedIds?.has(user.id) ?? false}
+                onToggleSelect={onToggleSelect}
+                membership={membership}
+                sourceAppName={sourceAppName}
+                proofEnabled={proofs?.enabled ?? false}
+                proofOutcome={membership && proofs?.outcomeFor(user.id, membership)}
+                onProve={proofs?.prove}
+              />
+            );
+          })}
         </div>
         {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
       </ScrollableList>

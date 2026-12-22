@@ -199,7 +199,7 @@ function undetermined(
  * holds the group is a fact on the membership, whereas what a rule would do to
  * the context user only matters once a rule is known to have granted the access.
  *
- * Order: app-mastered → no inventory → any deduction → proven manual add →
+ * Order: app-mastered → Okta naming no rule → no inventory → proven manual add →
  * rule assessment (exclusion → block → undetermined).
  */
 function classifyOne(
@@ -212,15 +212,19 @@ function classifyOne(
   //    is a remedy — true regardless of the rule inventory, hence checked first.
   if (membership.group.type === 'APP_GROUP') return plainCause(membership, 'app-managed');
 
+  // 1b. Okta itself named no rule: a manual add, needing no inventory to know it.
+  const { provenance } = membership;
+  if (provenance?.rules.length === 0) return plainCause(membership, 'manual-add');
+
   // 2. "We could not fetch the rules" is not "nobody was added by a rule".
   if (rules === null) return undetermined(membership, 'no-rule-inventory');
 
-  const deduced = isDeducedAttribution(membership.attribution);
+  const deduced = !provenance && isDeducedAttribution(membership.attribution);
 
   // 3. Proven added-by-hand. Reproduce it by hand, whatever rules also target the
   //    group — a rule that did not grant their access is not the thing to copy.
   //    Gated on fact-grade evidence, never a deduction.
-  if (!deduced && membership.membershipType === 'DIRECT') {
+  if (!provenance && !deduced && membership.membershipType === 'DIRECT') {
     return plainCause(membership, 'manual-add');
   }
 

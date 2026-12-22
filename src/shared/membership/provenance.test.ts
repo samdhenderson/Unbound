@@ -15,7 +15,7 @@
  * Fixtures use only fake placeholders (`00gFAKE…`, `0prFAKE…`) per CONTRIBUTING.md.
  */
 import { describe, it, expect } from 'vitest';
-import { membershipProvenanceOf, withMembershipProvenance } from './provenance';
+import { membershipProvenanceOf, needsOktaAnswer, withMembershipProvenance } from './provenance';
 import { membershipSourceLine, sourceLineLabel } from './sourceLine';
 import type { MemberRuleAttribution } from './memberRuleAttribution';
 import type { GroupMembership } from '../types';
@@ -172,5 +172,34 @@ describe('membershipSourceLine — a membership Okta answered about', () => {
     expect(sourceLineLabel(lineFor({ state: 'no-rules' }, unclassified))).toBe(
       'Okta confirms: added directly',
     );
+  });
+});
+
+describe('an app-managed group', () => {
+  const appGroup: GroupMembership = {
+    ...guessed,
+    group: { ...guessed.group, type: 'APP_GROUP' },
+    rules: [],
+  };
+
+  it('is never read as added by hand when Okta names no group rule', () => {
+    expect(withMembershipProvenance(appGroup, { state: 'no-rules' }).provenance).toBeUndefined();
+  });
+
+  it('is never worth asking about', () => {
+    expect(needsOktaAnswer(appGroup)).toBe(false);
+    expect(needsOktaAnswer(guessed)).toBe(true);
+  });
+});
+
+describe('needsOktaAnswer', () => {
+  it('is settled by an exact classification or by any answer from Okta', () => {
+    expect(needsOktaAnswer({ ...guessed, attribution: 'exact' })).toBe(false);
+    expect(needsOktaAnswer(withMembershipProvenance(guessed, namedByOkta))).toBe(false);
+    expect(needsOktaAnswer(withMembershipProvenance(guessed, { state: 'no-rules' }))).toBe(false);
+  });
+
+  it('stays open when Okta said nothing', () => {
+    expect(needsOktaAnswer(withMembershipProvenance(guessed, { state: 'unknown' }))).toBe(true);
   });
 });
