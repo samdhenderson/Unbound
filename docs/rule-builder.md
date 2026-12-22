@@ -1,8 +1,8 @@
 # Rule builder
 
 The rule builder is the Rules-tab rung where an admin writes a group-rule condition, as text or
-as expression blocks, along with the rule's name and target groups. It lints Okta's quirks as they type, previews who the condition places, and saves through
-deactivate, update, reactivate.
+blocks, with the rule's name and target groups. It lints Okta's quirks, previews who the
+condition places, and saves through deactivate, update, reactivate.
 **Status: shipped, behind nine facts that wait on a live-org check**
 ([below](#facts-pending-live-verification)): a pending fact keeps the feature it gates
 withheld, and the builder says so.
@@ -22,8 +22,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   `{ type: 'rule', draft: RuleBuilderSeed }` intent through `NavigationContext` (handler
   `ruleDraft`). The seed is `{ groupId, expression?, name? }` and carries established values
   only: the page the reader was on, and an expression the reader built. `useRuleSeedRequest`
-  writes it as a fresh `new:<n>` draft, one-shot. With no `ruleDraft` handler, both surfaces
-  omit the control.
+  writes it as a fresh `new:<n>` draft, one-shot. With no `ruleDraft` handler, both omit
+  the control.
 - **Drafts** live in `useRuleDrafts`, held by `RulesTab`: in memory only, keyed `rule:<id>` or
   `new:<n>`, kept across popping the rung and switching tabs, never persisted. A draft edited
   back to its starting text is dropped, so _Unsaved draft_ means the text differs.
@@ -93,15 +93,14 @@ clause reached from the root through `or` alone.
 ## Preview
 
 The preview states who the condition places, exact or absent. The org snapshot holds no users
-(PRIVACY.md promises it never will), so the preview runs over one of two populations, each read
-on a press that first quotes its cost, and the evaluator (`evaluateParsedRule`) decides every
-user in it. There is no sampling and no "~N" ([ADR-0015](./adr/0015-rule-preview-population.md)).
+(PRIVACY.md promises it never will), so the preview reads one of two populations, on a press
+that first quotes its cost, and the evaluator (`evaluateParsedRule`) decides every user in it.
+There is no sampling ([ADR-0015](./adr/0015-rule-preview-population.md)).
 
 - **Preview** (`useRulePreview`) reads a candidate set that is a superset of the matches, plus
-  the rosters of the rule's target and excluded groups. Its answer belongs to the text that read
-  it and is dropped on the next edit.
+  the rosters of the rule's target and excluded groups. An edit drops its answer.
 - **Preview within a group** (`useGroupScopedPreview`) is offered when no candidate set can be
-  built. The population is the members of a group the reader picks, never the org.
+  built or its search is capped. Its population is the members of a group the reader picks.
 
 ### Narrowing: the candidate set
 
@@ -138,6 +137,10 @@ default status set never narrows the population.
   (`useOktaApi/rulePreviewReads.ts`), each page scheduled with `logQuery: false`. A name that
   finds more than `MAX_GROUPS_PER_NAME_SEARCH` (50) groups reads none of their rosters and
   withholds its counts as `group-names-over-cap`.
+- **The user search stops past `MAX_PREVIEW_USERS`** (100,000, also `MAX_SCOPED_MEMBERS`);
+  exactly that many is complete. A capped run is `needs-scan` with `search-over-cap`: no rows, no
+  count, not a failure. The card says so and opens the group picker; the save's confirm predicts
+  nothing.
 
 ### Preview within a group
 
@@ -154,15 +157,14 @@ default status set never narrows the population.
 - **Stale attributes.** An edit that reads an attribute a projection dropped renders
   `stale-attributes` with a **Re-read**, never a count, because a dropped attribute must never
   read as unset ([ADR-0004](./adr/0004-absent-attribute-is-null.md)).
-- **Reuse.** One walk per group per builder session. A held scope is re-decided on every settled
-  edit at no request cost, marked `stale` while the debounce is pending.
-- **Counts are the group's.** The group band names the group and its member count once, and no
-  org total is shown. A target's joiners are stated only when its whole roster is held,
+- **Reuse.** One walk per group per session. A held scope is re-decided on every settled
+  edit with no request, `stale` while the debounce is pending.
+- **Counts are the group's.** The band names the group and its member count once, with no
+  org total. A target's joiners are stated only when its whole roster is held,
   otherwise `members-not-read`. Leavers withhold as `rule-credit-not-read`, because the walk does
   not read which rule added each member.
 - **Lifetime.** React state only: never `entityCache`, IndexedDB, `chrome.storage` or a log
-  (codes and counts only). It is dropped on unmount or org change, and an inactive tab stops a
-  walk.
+  (codes and counts only). Unmount or an org change drops it; an inactive tab stops a walk.
 
 ### One outcome
 
@@ -268,10 +270,10 @@ Nothing else writes a condition.
 ## Facts pending live verification
 
 The facts live in [`src/shared/rules/ruleConditionFacts.ts`](../src/shared/rules/ruleConditionFacts.ts),
-one entry per fact: the question, the feature it gates (`gates`), the copy for each state, and
-`howToVerify`, the exact steps. **Nine of the eighteen facts are pending.** Only a live-org
-check by the maintainer moves a fact to verified: run the steps in a test org with fake
-placeholders, delete the probe rules, then set the entry's `state` to
+one entry per fact: the question, what it gates (`gates`), the copy for each state, and the
+steps (`howToVerify`). **Nine of the eighteen facts are pending.** Only the maintainer's live-org
+check verifies a fact: run the steps in a test org with fake placeholders, delete the probe
+rules, then set the entry's `state` to
 `{ status: 'verified', value, verifiedOn }`. Copy everywhere (the panel and the guide) branches on
 the fact's state, so recording one moves no sentence.
 
@@ -300,8 +302,7 @@ The pending facts, by what each withholds while pending (each entry's `gates` st
 
 ## Not built
 
-- **Read-only mode.** The panel cannot detect admin roles, so it cannot tell which admins are
-  read-only. A 403 shows up as a rejected step.
+- **Read-only mode.** The panel cannot detect admin roles. A 403 shows up as a rejected step.
 - **A status-scope picker** waits on `getInternalPropertyStatus`.
 - **Exclusion editing, fragment recovery, a value picker, a mover simulator, a rule from a
   group's members, rule health.** Each has an entry in [features-plan.md](./features-plan.md).

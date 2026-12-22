@@ -17,6 +17,7 @@
  *
  * @see docs/rule-builder.md
  */
+import { MAX_PREVIEW_USERS } from '@/shared/rules/builder/preview/previewInputs';
 import { pluralize, type NounForms } from '@/shared/utils/plural';
 import type { RuleRejection } from '../../hooks/useOktaApi/ruleWrites';
 import { diffGroupIds, type BlockReason, type RuleCreateStep } from '@/shared/rules/ruleEdit';
@@ -105,14 +106,26 @@ export interface PreviewTargetImpact {
  * A preview the reader ran, as the confirm quotes it. Built by the builder from
  * its step-down and per-target `gainLose`; cleared there on every edit.
  */
-export interface PreviewSummary {
+export interface PreviewCounts {
   /** The exact condition text the preview evaluated. Compared byte for byte. */
   expression: string;
   /** Users the preview evaluated. */
   checked: number;
   /** One entry per target group the preview compared. */
   targets: readonly PreviewTargetImpact[];
+  withheld?: undefined;
 }
+
+/** A preview the reader ran that has no answer to quote. It carries no count. */
+export interface PreviewOverCap {
+  /** The exact condition text the preview searched for. Compared byte for byte. */
+  expression: string;
+  /** The search matched more people than a preview reads (`MAX_PREVIEW_USERS`). */
+  withheld: 'search-over-cap';
+}
+
+/** What a preview hands the confirm: its counts, or why it has none. */
+export type PreviewSummary = PreviewCounts | PreviewOverCap;
 
 /** Why a joiner or leaver count is withheld, as the clause after the dash. */
 export const WITHHELD_REASON: Record<GainLoseWithheldReason, string> = {
@@ -145,12 +158,13 @@ function nameOf(id: string, names: Readonly<Record<string, string>>): string {
   return names[id] ?? id;
 }
 
-/** The preview, when it applies to `expression`; `null` otherwise. */
+/** The preview's counts, when it has any and they apply to `expression`; `null` otherwise. */
 function applicable(
   prediction: PreviewSummary | null | undefined,
   expression: string,
-): PreviewSummary | null {
-  return prediction && prediction.expression === expression ? prediction : null;
+): PreviewCounts | null {
+  if (!prediction || prediction.withheld !== undefined) return null;
+  return prediction.expression === expression ? prediction : null;
 }
 
 /** Input to {@link predictionLines}. */
@@ -180,6 +194,11 @@ export function predictionLines(
   if (prediction.expression !== expression) {
     return [
       'The preview was run on a different condition, so who this change adds or removes is not predicted.',
+    ];
+  }
+  if (prediction.withheld !== undefined) {
+    return [
+      `The preview’s search matches more than ${MAX_PREVIEW_USERS.toLocaleString()} people, so who this change adds or removes is not predicted.`,
     ];
   }
   const byGroup = new Map(prediction.targets.map((t) => [t.groupId, t.gainLose]));

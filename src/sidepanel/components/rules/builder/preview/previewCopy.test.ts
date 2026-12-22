@@ -28,6 +28,8 @@ import {
   ONE_HOP_TEXT,
   progressCount,
   READING_WORD,
+  SEARCH_OVER_CAP_NEXT,
+  SEARCH_OVER_CAP_TEXT,
   UNAVAILABLE_TEXT,
   undecidedLossLine,
   undeterminedCountText,
@@ -117,6 +119,8 @@ const sentences: Array<[string, string]> = [
     'undecided',
     undecidedLossLine(['membership-attribution-unknown'] as MemberLossUndeterminedReason[]),
   ],
+  ['search-over-cap', SEARCH_OVER_CAP_TEXT],
+  ['search-over-cap:next', SEARCH_OVER_CAP_NEXT],
   ['snapshot:age', snapshotReadText('3 days ago')],
   ['snapshot:never', SNAPSHOT_NEVER_TEXT],
 ];

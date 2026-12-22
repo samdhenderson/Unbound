@@ -246,7 +246,8 @@ org's groups for those names and read the members of at most 50 groups per name;
 that search is switched off until a check on a live Okta org confirms it finds
 every kind of group. Both searches appear in the request log as their path only,
 with the query withheld, on every page, so the values you typed are not stored. The users the search or the rosters
-return (identity, status and profile) are held only by the open rule builder.
+return (identity, status and profile) are held only by the open rule builder. A
+search that finds more than 100,000 people stops there, and none of them are kept.
 They are not put in the cache above, not written to Chrome storage, IndexedDB or
 any log, and are discarded when you change the condition text, when you close the
 builder, when you switch to a different Okta org, or when the panel closes. The

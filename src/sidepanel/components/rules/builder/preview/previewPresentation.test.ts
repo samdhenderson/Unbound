@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { presentPreview } from './previewPresentation';
-import { IDLE_TEXT, NOT_CONNECTED_TEXT, UNAVAILABLE_TEXT } from './previewCopy';
+import {
+  IDLE_TEXT,
+  NOT_CONNECTED_TEXT,
+  SEARCH_OVER_CAP_TEXT,
+  UNAVAILABLE_TEXT,
+} from './previewCopy';
 import type { BuilderPreviewView } from './useBuilderPreview';
 import {
   FAKE_EXPRESSION,
@@ -61,6 +66,18 @@ describe('presentPreview', () => {
     );
     expect(slots.mode).toBe('group');
     expect(slots.orgPill).toMatchObject({ kind: 'unavailable' });
+    expect(slots.read).toEqual({ label: 'Preview', unavailable: UNAVAILABLE_TEXT.pickGroup });
+  });
+
+  it('opens the group scope and offers no org read after a search over the cap', () => {
+    const slots = presentPreview(
+      { kind: 'needs-scope', reason: 'search-over-cap', scope: { phase: 'unpicked' } },
+      false,
+      true,
+    );
+    expect(slots.mode).toBe('group');
+    expect(slots.groupPill).toEqual({ kind: 'enabled' });
+    expect(slots.orgPill).toEqual({ kind: 'unavailable', reason: SEARCH_OVER_CAP_TEXT });
     expect(slots.read).toEqual({ label: 'Preview', unavailable: UNAVAILABLE_TEXT.pickGroup });
   });
 

@@ -84,6 +84,13 @@ describe('predictionLines', () => {
     ]);
   });
 
+  it('quotes no count from a search over the cap, and does not call it never run', () => {
+    const lines = predictionLines({ expression: EXPR, withheld: 'search-over-cap' }, input);
+    expect(lines).toEqual([
+      'The preview’s search matches more than 100,000 people, so who this change adds or removes is not predicted.',
+    ]);
+  });
+
   it('leaves a removal-fact withholding to the membership line, and states no one joining', () => {
     const prediction: PreviewSummary = {
       expression: EXPR,
@@ -132,6 +139,16 @@ describe('predictionLines', () => {
 });
 
 describe('membershipLine', () => {
+  it('counts no leaver from a search over the cap, even with no target group', () => {
+    const facts = removal('removed-on-reactivate');
+    const overCap: PreviewSummary = { expression: EXPR, withheld: 'search-over-cap' };
+    for (const groupIds of [[A], []]) {
+      expect(membershipLine(overCap, EXPR, groupIds, facts)).toBe(
+        membershipLine(null, EXPR, groupIds, facts),
+      );
+    }
+  });
+
   const predicted = (leaving: string[]): PreviewSummary => ({
     expression: EXPR,
     checked: 3,

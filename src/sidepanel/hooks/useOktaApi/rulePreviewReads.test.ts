@@ -20,7 +20,10 @@ import {
   groupSearchUrl,
   isPathableGroupId,
 } from './rulePreviewReads';
-import { MAX_GROUPS_PER_NAME_SEARCH } from '../../../shared/rules/builder/preview/previewInputs';
+import {
+  MAX_GROUPS_PER_NAME_SEARCH,
+  MAX_PREVIEW_USERS,
+} from '../../../shared/rules/builder/preview/previewInputs';
 import type { RulePreviewTransport } from './rulePreviewReads';
 
 vi.mock('../fetchGroupRulesRequest', () => ({
@@ -225,5 +228,86 @@ describe('readRulePreviewInputs request options', () => {
     expect(isPathableGroupId(GROUP)).toBe(true);
     expect(isPathableGroupId(` ${GROUP}`)).toBe(false);
     expect(isPathableGroupId('00uFAKEUSER000000001')).toBe(false);
+  });
+});
+
+describe('the user-search cap', () => {
+  const PAGE_THREE = `/api/v1/users?search=${encodeURIComponent(SEARCH)}&limit=200&after=00uFAKETHREE`;
+  const id = (n: number) => `00uFAKEUSER${String(n).padStart(9, '0')}`;
+  const page = (ids: number[], next?: string): RequestResult => ({
+    success: true,
+    data: ids.map((n) => user(id(n))),
+    headers: next ? { link: `<https://example.okta.com${next}>; rel="next"` } : {},
+  });
+  /** Three search pages, then whatever the legs beside them ask for. */
+  function pagedTransport(pages: Record<string, RequestResult>) {
+    const api = fakeTransport();
+    api.makeApiRequest.mockImplementation(
+      async (url: string) => pages[url] ?? { success: true, data: [], headers: {} },
+    );
+    return api;
+  }
+  const read = (api: ReturnType<typeof fakeTransport>, rosterGroupIds: string[] = []) =>
+    readRulePreviewInputs(
+      api,
+      { search: SEARCH, rosterGroupIds },
+      { oktaOrigin: null, maxSearchUsers: 3 },
+    );
+
+  it('stops one user over the cap, keeps no row, and starts no further read', async () => {
+    const api = pagedTransport({
+      [userSearchUrl(SEARCH)]: page([1, 2], PAGE_TWO),
+      [PAGE_TWO]: page([3, 4], PAGE_THREE),
+      [PAGE_THREE]: page([5]),
+    });
+    const reads = await read(api, [GROUP]);
+    expect(reads.search).toEqual({ rows: [], complete: false, capped: true });
+    expect(reads.cancelled).toBe(false);
+    expect(api.makeApiRequest.mock.calls.map(([url]) => url)).toEqual([
+      userSearchUrl(SEARCH),
+      PAGE_TWO,
+    ]);
+  });
+
+  it('is capped when the last page is the one that passes the cap', async () => {
+    const api = pagedTransport({
+      [userSearchUrl(SEARCH)]: page([1, 2], PAGE_TWO),
+      [PAGE_TWO]: page([3, 4]),
+    });
+    expect((await read(api)).search).toEqual({ rows: [], complete: false, capped: true });
+  });
+
+  it('is complete at exactly the cap, even when Okta names one more, empty page', async () => {
+    const api = pagedTransport({
+      [userSearchUrl(SEARCH)]: page([1, 2], PAGE_TWO),
+      [PAGE_TWO]: page([3], PAGE_THREE),
+      [PAGE_THREE]: page([]),
+    });
+    const { search } = await read(api);
+    expect(search).toMatchObject({ complete: true, capped: false });
+    expect(search?.rows).toHaveLength(3);
+  });
+
+  it('reports a failed page as incomplete, not capped', async () => {
+    const api = pagedTransport({
+      [userSearchUrl(SEARCH)]: page([1, 2], PAGE_TWO),
+      [PAGE_TWO]: { success: false, status: 500 },
+    });
+    expect((await read(api)).search).toMatchObject({ complete: false, capped: false });
+  });
+
+  it('caps at 100,000 users when no limit is injected', async () => {
+    // One already-validated row repeated: the row count is what is under test.
+    const rows = Array.from({ length: MAX_PREVIEW_USERS + 1 }, () => user(id(1)));
+    const api = pagedTransport({
+      [userSearchUrl(SEARCH)]: { success: true, data: rows, headers: {} },
+    });
+    const reads = await readRulePreviewInputs(
+      api,
+      { search: SEARCH, rosterGroupIds: [] },
+      { oktaOrigin: null },
+    );
+    expect(MAX_PREVIEW_USERS).toBe(100_000);
+    expect(reads.search?.capped).toBe(true);
   });
 });

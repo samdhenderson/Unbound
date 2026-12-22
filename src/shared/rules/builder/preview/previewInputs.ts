@@ -251,3 +251,9 @@ export function changedSample(
  * are withheld, naming the cap.
  */
 export const MAX_GROUPS_PER_NAME_SEARCH = 50;
+
+/**
+ * The most people one preview read may hold: the org-wide user search's cap and
+ * a group scope's. A read that passes it is no answer and states no count.
+ */
+export const MAX_PREVIEW_USERS = 100_000;

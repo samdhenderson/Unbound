@@ -3,7 +3,14 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import RulePreviewBody from './RulePreviewBody';
 import { NavigationProvider } from '../../../../contexts/NavigationContext';
 import { stylesLoaded } from '../../../../../test/harness/layout';
-import { FAILURE_TEXT, IDLE_TEXT, NOT_CONNECTED_TEXT, UNAVAILABLE_TEXT } from './previewCopy';
+import {
+  FAILURE_TEXT,
+  IDLE_TEXT,
+  NOT_CONNECTED_TEXT,
+  SEARCH_OVER_CAP_NEXT,
+  SEARCH_OVER_CAP_TEXT,
+  UNAVAILABLE_TEXT,
+} from './previewCopy';
 import {
   FAKE_EXPRESSION,
   fakeGroupName,
@@ -246,6 +253,23 @@ export const ScopePickerIdle: Story = {
     await expect(org).toHaveAttribute('aria-disabled', 'true');
     await expect(org).toHaveAccessibleDescription(/A user search cannot bound this condition/);
     await standsDown(readButton(canvas, /^Preview$/), UNAVAILABLE_TEXT.pickGroup);
+  },
+};
+
+/**
+ * The search matched more people than a preview reads: no number, the reason on screen, no failure
+ * and no Retry, and the group picker open.
+ */
+export const SearchOverCap: Story = {
+  args: { view: { kind: 'needs-scope', reason: 'search-over-cap', scope: { phase: 'unpicked' } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(`${SEARCH_OVER_CAP_TEXT} ${SEARCH_OVER_CAP_NEXT}`)).toBeVisible();
+    await expect(canvas.getByText('Not stated')).toBeInTheDocument();
+    await expect(canvas.getByLabelText('Preview within a group')).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: /^Retry/ })).toBeNull();
+    await standsDown(canvas.getByRole('button', { name: 'Org-wide' }), SEARCH_OVER_CAP_TEXT);
+    await holdsTheCard(canvasElement);
   },
 };
 

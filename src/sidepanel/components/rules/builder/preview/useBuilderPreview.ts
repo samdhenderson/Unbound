@@ -26,9 +26,8 @@ import {
   RULE_CONDITION_FACTS,
   type RuleConditionFacts,
 } from '../../../../../shared/rules/ruleConditionFacts';
-import type { CandidateWithheldReason } from '../../../../../shared/rules/builder/preview/candidateSearch';
 import type { HeldPopulation } from '../../../../../shared/rules/builder/lint';
-import { useRulePreview } from '../../../../hooks/useRulePreview';
+import { useRulePreview, type ScopeOnlyReason } from '../../../../hooks/useRulePreview';
 import {
   useGroupScopedPreview,
   type GroupScopeApi,
@@ -69,10 +68,10 @@ export type BuilderPreviewView =
   | { readonly kind: 'withheld'; readonly reason: 'not-connected' }
   /** Ready: **Preview** spends `quote`. */
   | { readonly kind: 'armed'; readonly quote: VerbCost }
-  /** No search bounds this condition: the reader picks a group to preview within. */
+  /** No search bounds this condition, or its search passed the cap: the reader picks a group to preview within. */
   | {
       readonly kind: 'needs-scope';
-      readonly reason: CandidateWithheldReason;
+      readonly reason: ScopeOnlyReason;
       readonly scope: ScopeOffer;
     }
   /** The held scope dropped attributes this condition reads: a re-read is needed. */
@@ -108,8 +107,8 @@ export type BuilderPreviewView =
        * a roster read for each other group the text names. Absent beside a search's outcome.
        */
       readonly scopeQuote?: VerbCost;
-      /** Beside a scope's outcome, why no user search bounds the text, when none does. */
-      readonly searchWithheld?: CandidateWithheldReason;
+      /** Beside a scope's outcome, why there is no org-wide preview of the text, when there is none. */
+      readonly searchWithheld?: ScopeOnlyReason;
     };
 
 /** What {@link useBuilderPreview} returns. */
@@ -127,7 +126,8 @@ export interface BuilderPreview {
   cancel: () => void;
   /**
    * The finished answer as a save's confirm quotes it, or `null` while there is none
-   * for the text on screen. Its `expression` is the exact text decided.
+   * for the text on screen, or that its search passed the cap. Its `expression` is the
+   * exact text decided.
    */
   summary: PreviewSummary | null;
   /**
@@ -310,6 +310,9 @@ export function useBuilderPreview({
     }
     if (view.kind === 'done' && !view.stale) {
       return { expression: view.expression, checked: view.outcome.coverage.checked, targets: [] };
+    }
+    if (view.kind === 'needs-scope' && view.reason === 'search-over-cap') {
+      return { expression: source, withheld: view.reason };
     }
     return null;
   }, [preview.state, view, source]);

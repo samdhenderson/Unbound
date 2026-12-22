@@ -19,7 +19,9 @@ import type { OktaUserProfileSchema } from '@/shared/schemas/okta';
 import type { FormattedRule } from '@/shared/types';
 import { RULE_CONDITION_FACTS, type RuleConditionFacts } from '@/shared/rules/ruleConditionFacts';
 
-const { logCalls, facade } = vi.hoisted(() => ({
+const { logCalls, facade, cap } = vi.hoisted(() => ({
+  /** The user-search cap a test lowers; `undefined` leaves the real one. */
+  cap: { users: undefined as number | undefined },
   logCalls: [] as unknown[][],
   facade: { current: null as unknown },
 }));
@@ -38,6 +40,18 @@ vi.mock('../../shared/utils/logger', () => ({
     };
   },
 }));
+
+vi.mock('./useOktaApi/rulePreviewReads', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./useOktaApi/rulePreviewReads')>();
+  return {
+    ...actual,
+    readRulePreviewInputs: ((api, plan, hooks) =>
+      actual.readRulePreviewInputs(api, plan, {
+        ...hooks,
+        maxSearchUsers: cap.users,
+      })) satisfies typeof actual.readRulePreviewInputs,
+  };
+});
 
 vi.mock('./useOktaApi', () => ({ useOktaApi: () => facade.current }));
 
@@ -234,6 +248,7 @@ async function runToDone(hook: Hook) {
 beforeEach(() => {
   resetEntityCache();
   logCalls.length = 0;
+  cap.users = undefined;
 });
 
 describe('useRulePreview', () => {
@@ -710,6 +725,48 @@ describe('useRulePreview', () => {
     ]);
     const outcome = outcomeFromPreview(result);
     expect(outcome.stepDown.matches).toEqual({ state: 'withheld', reason: 'group-names-over-cap' });
+  });
+
+  it('ends a search over the cap as its own state: no result, no failure, not re-armed', async () => {
+    cap.users = 2;
+    install();
+    const hook = render({ facts: VERIFIED });
+    await armed(hook);
+    act(() => hook.result.current.run());
+    await waitFor(() =>
+      expect(hook.result.current.state).toEqual({
+        status: 'needs-scan',
+        reason: 'search-over-cap',
+        canScan: true,
+      }),
+    );
+    // The same search would stop at the same place: no org-wide read is on offer.
+    expect(hook.result.current.quote).toBeNull();
+    // An edit is a new search.
+    hook.rerender({ ...BASE, facts: VERIFIED, source: 'user.department == "Sales"' });
+    await armed(hook);
+  });
+
+  it('answers a search of exactly the cap', async () => {
+    cap.users = 3;
+    install();
+    const result = await runToDone(render({ facts: VERIFIED }));
+    expect(result.complete).toBe(true);
+    expect(result.stepDown.matches).toEqual({ state: 'known', n: 2 });
+  });
+
+  it('withholds a union whose search passes the cap', async () => {
+    cap.users = 2;
+    install();
+    const hook = render({
+      source: `isMemberOfGroup("${REF}") OR user.department == "Engineering"`,
+      facts: VERIFIED,
+    });
+    await armed(hook);
+    act(() => hook.result.current.run());
+    await waitFor(() =>
+      expect(hook.result.current.state).toMatchObject({ reason: 'search-over-cap' }),
+    );
   });
 
   it('logs counts and codes only — never the condition, the search, or a user', async () => {

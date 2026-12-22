@@ -9,6 +9,7 @@
  * - A withheld answer is never `0`: its word holds the number's place, its reason rides on the
  *   mark, and the unit is dropped, since no count stands in front of it.
  * - One live region, always mounted, says what is reading and when held members are re-checked.
+ *   It is on screen only to say the search passed the people cap, and what to do instead.
  *
  * @see docs/claims.md
  */
@@ -20,6 +21,8 @@ import {
   progressCount,
   progressText,
   READING_WORD,
+  SEARCH_OVER_CAP_NEXT,
+  SEARCH_OVER_CAP_TEXT,
   STALE_TEXT,
   WITHHELD_WORD,
 } from './previewCopy';
@@ -70,6 +73,18 @@ const ProgressLine: React.FC<{ progress: PreviewProgress }> = ({ progress }) => 
   );
 };
 
+/** What the card says when the org-wide search passed the people cap; `null` when it did not. */
+function overCapText(view: BuilderPreviewView): string | null {
+  if (view.kind === 'needs-scope' && view.reason === 'search-over-cap') {
+    return view.scope.phase === 'unpicked'
+      ? `${SEARCH_OVER_CAP_TEXT} ${SEARCH_OVER_CAP_NEXT}`
+      : SEARCH_OVER_CAP_TEXT;
+  }
+  return view.kind === 'done' && view.searchWithheld === 'search-over-cap'
+    ? SEARCH_OVER_CAP_TEXT
+    : null;
+}
+
 /** The number slot's content for a view. */
 function answerOf(view: BuilderPreviewView, orgOffer: boolean): React.ReactNode {
   if (orgOffer) return <WithheldMark word={WITHHELD_WORD.notRun} size="lg" />;
@@ -79,8 +94,14 @@ function answerOf(view: BuilderPreviewView, orgOffer: boolean): React.ReactNode 
     case 'withheld':
       return <WithheldMark word={WITHHELD_WORD.notConnected} size="lg" />;
     case 'armed':
-    case 'needs-scope':
       return <WithheldMark word={WITHHELD_WORD.notRun} size="lg" />;
+    case 'needs-scope':
+      return (
+        <WithheldMark
+          word={overCapText(view) === null ? WITHHELD_WORD.notRun : WITHHELD_WORD.stated}
+          size="lg"
+        />
+      );
     case 'stale-attributes':
       return (
         <WithheldMark
@@ -140,16 +161,19 @@ function statusOf(view: BuilderPreviewView): string {
 }
 
 /** The answer slot and the progress slot under it. */
-const PreviewAnswer: React.FC<PreviewAnswerProps> = ({ view, orgOffer }) => (
-  <div>
-    <div className="flex h-9 items-center">{answerOf(view, orgOffer)}</div>
-    <div className="h-4">
-      {view.kind === 'running' && <ProgressLine progress={view.progress} />}
+const PreviewAnswer: React.FC<PreviewAnswerProps> = ({ view, orgOffer }) => {
+  const overCap = overCapText(view);
+  return (
+    <div>
+      <div className="flex h-9 items-center">{answerOf(view, orgOffer)}</div>
+      <div className="h-4">
+        {view.kind === 'running' && <ProgressLine progress={view.progress} />}
+      </div>
+      <p role="status" className={overCap === null ? 'sr-only' : 'text-sm text-neutral-700'}>
+        {statusOf(view) || overCap}
+      </p>
     </div>
-    <p role="status" className="sr-only">
-      {statusOf(view)}
-    </p>
-  </div>
-);
+  );
+};
 
 export default PreviewAnswer;
