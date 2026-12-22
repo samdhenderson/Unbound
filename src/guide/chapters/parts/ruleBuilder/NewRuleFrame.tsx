@@ -52,6 +52,7 @@ export const NewRuleFrame: React.FC = () => {
     rule: null,
     drafts,
     staged: builder.envelope,
+    start: null,
     baseline: builder.baseline,
     resolveGroupName: nameGroup,
     isActive: true,

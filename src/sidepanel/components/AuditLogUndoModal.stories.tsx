@@ -262,8 +262,10 @@ export const RuleCondition: Story = {
     ).toBeVisible();
     await expect(canvas.getByText('Condition — Will be restored')).toBeVisible();
     await expect(canvas.getByText('user.department=="Engineering"')).toBeVisible();
-    // The membership consequence rides on a pending Okta fact: named as absent, never guessed.
-    await expect(canvas.getByText(/Who leaves the rule’s groups: not stated\./)).toBeVisible();
+    // Removal is verified only for people this rule alone added, and the sentence says so.
+    await expect(
+      canvas.getByText(/^People only this rule added who do not match the previous/),
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Restore' })).toBeVisible();
   },
 };

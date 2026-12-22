@@ -30,6 +30,8 @@ export interface UseUndoConfirmOptions {
   toNotice: (outcome: SettledUndoOutcome) => AlertMessageData;
   /** Called once the dialog has closed on a settled undo, e.g. to reload what it changed. */
   onSettled?: (outcome: SettledUndoOutcome) => void;
+  /** Called when an undo failed. It can still have paused a rule, so a list may need re-reading. */
+  onFailed?: () => void;
 }
 
 /** What {@link useUndoConfirm} returns. */
@@ -52,6 +54,7 @@ export function useUndoConfirm({
   undoingActionId,
   toNotice,
   onSettled,
+  onFailed,
 }: UseUndoConfirmOptions): UndoConfirm {
   const [pending, setPending] = useState<UndoAction | null>(null);
   const [drifted, setDrifted] = useState<readonly string[] | undefined>(undefined);
@@ -83,12 +86,13 @@ export function useUndoConfirm({
     }
     if (outcome.kind === 'failed') {
       setError(outcome.error);
+      onFailed?.();
       return;
     }
     close();
     setNotice(toNotice(outcome));
     onSettled?.(outcome);
-  }, [pending, undo, close, toNotice, onSettled]);
+  }, [pending, undo, close, toNotice, onSettled, onFailed]);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 

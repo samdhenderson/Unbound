@@ -95,6 +95,8 @@ export const WITHHELD_WORD = {
 /** Why one current member's departure could not be decided. */
 export const LOSS_UNDETERMINED_TEXT: Record<MemberLossUndeterminedReason, string> = {
   'membership-attribution-unknown': 'Okta did not say which rule added them.',
+  'other-source-unverified':
+    'this rule added them and they no longer match. Okta removes people only this rule added; whether they are also in the group by hand or through another rule, and what Okta does then, has not been verified.',
   'rule-unevaluable-after': 'another active rule on the group could not be evaluated for them.',
 };
 
@@ -208,9 +210,14 @@ export function progressText(
 
 /** The leavers tile's note on members it could not decide. */
 export function undecidedLossLine(reasons: readonly MemberLossUndeterminedReason[]): string {
-  const first = reasons[0];
-  const lead = `${pluralize(reasons.length, 'member')}: ${UNDETERMINED_WORD.toLowerCase()}`;
-  return first === undefined ? lead : `${lead}: ${LOSS_UNDETERMINED_TEXT[first]}`;
+  const tally = new Map<MemberLossUndeterminedReason, number>();
+  for (const reason of reasons) tally.set(reason, (tally.get(reason) ?? 0) + 1);
+  return [...tally]
+    .map(
+      ([reason, n]) =>
+        `${pluralize(n, 'member')}: ${UNDETERMINED_WORD.toLowerCase()}: ${LOSS_UNDETERMINED_TEXT[reason]}`,
+    )
+    .join(' ');
 }
 
 /** Why an impact row is not stated. */

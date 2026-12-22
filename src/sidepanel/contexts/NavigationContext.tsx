@@ -92,12 +92,15 @@ export type UserDestination =
 /**
  * Where inside a rule to land. Omitted, the rule's page opens as it always has.
  * One verb at a time, each one the rule page's own: **Check user** already run
- * for a chosen user, **Edit groups** open (on a rule Okta will accept edits to),
+ * for a chosen user, **Edit condition** open in the builder, **Edit groups** open (on a rule Okta will accept edits to),
  * or **Preview impact** started. None of them writes.
  */
 export type RuleDestination = {
   open?:
-    { verb: 'check-user'; userId: string } | { verb: 'edit-targets' } | { verb: 'preview-impact' };
+    | { verb: 'check-user'; userId: string }
+    | { verb: 'edit-condition' }
+    | { verb: 'edit-targets' }
+    | { verb: 'preview-impact' };
 };
 
 /**

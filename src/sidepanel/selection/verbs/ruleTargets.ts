@@ -181,7 +181,7 @@ async function measure(
     cost: { requests: plan.cost.requests, writes: 1 },
     items: 1,
     lines: [
-      ...changeLines(now.groupIds, plan.groupIds, names),
+      ...changeLines(now.groupIds, plan.groupIds, names, raw.status !== 'ACTIVE'),
       ...(pauses ? [PAUSE_SENTENCE] : []),
     ],
     payload: {

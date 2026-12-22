@@ -207,6 +207,7 @@ function gl(overrides: Partial<GainLoseInput> = {}): GainLoseInput {
     membersComplete: true,
     ruleId: RULE,
     removal: verified<NonMatchingRemoval>('removed-on-reactivate'),
+    sparesOtherSources: verified(true),
     otherActiveRuleMatches: (): RuleMatchOutcome => 'no-match',
     ...overrides,
   };
@@ -280,6 +281,33 @@ describe('gainLose', () => {
       ],
     });
   });
+
+  it.each([PENDING, verified(false)])(
+    'counts no leaver while people with a second source are not settled (%o)',
+    (sparesOtherSources) => {
+      const result = gainLose(
+        gl({
+          sparesOtherSources,
+          currentMembers: [
+            member(1, credited(RULE)), // still placed: stays
+            member(10, credited(RULE)),
+            member(11, { state: 'no-rules' }), // direct: stays
+            member(12, credited(OTHER_RULE)), // another rule's: stays
+            member(13, credited(RULE, OTHER_RULE)),
+          ],
+          otherActiveRuleMatches: (userId) => (userId === idOf(13) ? 'match' : 'no-match'),
+        }),
+      );
+      expect(result.lose).toEqual({
+        state: 'predicted',
+        leaving: [],
+        undetermined: [
+          { userId: idOf(10), reason: 'other-source-unverified' },
+          { userId: idOf(13), reason: 'other-source-unverified' },
+        ],
+      });
+    },
+  );
 
   it('predicts nobody leaving as a known empty list', () => {
     const result = gainLose(gl({ currentMembers: [member(1, credited(RULE))] }));

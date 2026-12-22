@@ -46,6 +46,7 @@ const rule = (over: Partial<FormattedRule> = {}): FormattedRule => ({
   conditionExpression: 'user.department == "Fake"',
   groupIds: [GROUP],
   groupNames: ['Fake group'],
+  excludedUserIds: [],
   userAttributes: ['department'],
   created: '2026-01-01T00:00:00.000Z',
   lastUpdated: '2026-01-01T00:00:00.000Z',
@@ -193,6 +194,11 @@ describe('outcomeFromScope', () => {
     const outcome = scope({ rule: rule({ excludedGroupIds: [EXCLUDED_GROUP] }) });
     expect(outcome.stepDown.matches).toEqual({ state: 'withheld', reason: 'exclusions-not-read' });
     expect(outcome.targets[0]?.gain).toEqual({ state: 'withheld', reason: 'exclusions-not-read' });
+  });
+
+  it('withholds every population count when the rule’s excluded users were never loaded', () => {
+    const outcome = scope({ rule: rule({ excludedUserIds: undefined }) });
+    expect(outcome.stepDown.wouldBe.state).toBe('withheld');
   });
 
   it('subtracts an excluded group whose whole roster is held', () => {

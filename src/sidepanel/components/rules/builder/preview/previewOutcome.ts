@@ -282,7 +282,9 @@ export function outcomeFromScope({
 }: ScopeOutcomeInput): PreviewOutcome {
   const candidatesComplete = held.stop === 'finished';
   const excludedGroups = rule?.excludedGroupIds ?? [];
-  const exclusionsComplete = excludedGroups.every((id) => rosters.has(id));
+  // A rule whose exclusions were not loaded is not a rule without any.
+  const exclusionsComplete =
+    (!rule || rule.excludedUserIds !== undefined) && excludedGroups.every((id) => rosters.has(id));
   const excludedUserIds = new Set(rule?.excludedUserIds ?? []);
   for (const id of excludedGroups)
     for (const userId of rosters.get(id) ?? []) excludedUserIds.add(userId);

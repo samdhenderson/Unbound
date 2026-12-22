@@ -84,7 +84,7 @@ function noticeOf(outcome: SettledUndoOutcome): AlertMessageData {
   // running as it was found says so: the groups are back, the rule is not.
   const ruleNote =
     outcome.ruleStatus === 'paused'
-      ? ' Activating the rule again was rejected, so it is inactive and adds no one until it is activated.'
+      ? ' The rule was not activated again, so it is inactive and adds no one until it is activated.'
       : outcome.ruleStatus === 'unknown'
         ? ' Activating the rule again was not confirmed. Reload the rule to check whether it is active.'
         : '';

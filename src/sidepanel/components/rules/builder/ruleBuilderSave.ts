@@ -26,7 +26,7 @@ import {
   conditionSaveAvailability,
   type ConditionSaveBlock,
 } from '../../../selection/verbs/ruleCondition';
-import type { RuleSourceState } from './useRuleBuilder';
+import type { DraftStanding, RuleSourceState } from './useRuleBuilder';
 import type { DraftEnvelope } from './useRuleDrafts';
 
 /**
@@ -55,7 +55,11 @@ export type BuilderSaveWithheld =
   | 'needs-targets'
   | 'needs-name-and-targets'
   /** The admin-group preflight found a target this draft adds holding admin roles. */
-  | 'admin-target';
+  | 'admin-target'
+  /** The rule changed in Okta since the draft began. */
+  | 'changed-since'
+  /** The draft records no starting version to compare with. */
+  | 'no-start';
 
 /** The gate's answer. */
 export type BuilderSaveGate =
@@ -82,6 +86,8 @@ export interface BuilderSaveGateInput {
   expressionChanged?: boolean;
   /** Whether an Okta tab is connected and a write path is wired. */
   connected: boolean;
+  /** How the draft stands against the rule Okta holds. Defaults to `current`. */
+  standing?: DraftStanding['kind'];
   /** The new rule's envelope. Ignored for an existing rule. */
   envelope?: DraftEnvelope;
   /** Targets the draft adds that the admin-group preflight found holding admin roles. */
@@ -111,6 +117,7 @@ export function builderSaveGate({
   changed,
   expressionChanged = changed,
   connected,
+  standing = 'current',
   envelope,
   adminTargets = [],
   facts = RULE_CONDITION_FACTS,
@@ -134,6 +141,8 @@ export function builderSaveGate({
   if (expressionChanged && !availability.available) {
     return { offered: false, reason: availability.reason };
   }
+  if (standing === 'changed') return { offered: false, reason: 'changed-since' };
+  if (standing === 'no-start') return { offered: false, reason: 'no-start' };
   if (parseState === 'empty') return { offered: false, reason: 'empty' };
   if (parseState === 'invalid') return { offered: false, reason: 'unparseable' };
   if (!changed) return { offered: false, reason: 'unchanged' };
@@ -173,7 +182,8 @@ export interface WithheldHome {
 export type CopyOnlyReason = 'not-connected' | 'broken' | ConditionSaveBlock;
 
 /**
- * Where each withheld reason shows. `unchanged` shows nowhere: with no edit there is
+ * Where each withheld reason shows. `changed-since` and `no-start` are the rung's own notice
+ * (`DraftDriftNotice`), on no card. `unchanged` shows nowhere: with no edit there is
  * nothing to say, and **Copy expression** leading the strip is the whole answer.
  */
 export const SAVE_WITHHELD_HOME: Readonly<Record<BuilderSaveWithheld, readonly WithheldHome[]>> = {
@@ -184,6 +194,8 @@ export const SAVE_WITHHELD_HOME: Readonly<Record<BuilderSaveWithheld, readonly W
   empty: [{ card: 'condition', mark: 'required' }],
   unparseable: [{ card: 'condition', mark: 'field-error' }],
   unchanged: [],
+  'changed-since': [],
+  'no-start': [],
   'needs-name': [{ card: 'name', mark: 'required' }],
   'needs-targets': [{ card: 'targets', mark: 'required' }],
   'needs-name-and-targets': [

@@ -22,7 +22,8 @@
  *   Joiners are asserted. Leavers are withheld unless Okta's removal behaviour
  *   (`conditionEditRemovesNonMatching`) is verified as `removed-on-reactivate`; even then a
  *   member leaves only when Okta's own embed credits the membership to this rule and no other
- *   active rule on the group matches them.
+ *   active rule on the group matches them, and only once `removalSparesOtherSources` is
+ *   verified. Until then such a member is undetermined, never counted as leaving.
  *
  * Pure: reason codes only, no copy, no logging. User ids are tenant data.
  */
@@ -242,6 +243,8 @@ export type GainLoseWithheldReason =
 export type MemberLossUndeterminedReason =
   /** Okta's `group-rules` embed said nothing about this membership. */
   | 'membership-attribution-unknown'
+  /** Credited to this rule; a second source is neither ruled out nor verified as kept. */
+  | 'other-source-unverified'
   /** Another active rule on the group could not be evaluated for this user. */
   | 'rule-unevaluable-after';
 
@@ -264,6 +267,8 @@ export interface GainLoseInput {
   readonly ruleId: string;
   /** `RULE_CONDITION_FACTS.conditionEditRemovesNonMatching.state`, or a test's variant. */
   readonly removal: FactState<NonMatchingRemoval>;
+  /** `RULE_CONDITION_FACTS.removalSparesOtherSources.state`, or a test's variant. */
+  readonly sparesOtherSources: FactState<boolean>;
   /**
    * Whether any **other** active rule targeting the group matches this user. The
    * caller evaluates them; `unevaluable` keeps the departure undetermined.
@@ -341,6 +346,7 @@ export function gainLose(input: GainLoseInput): GainLose {
   const placed = new Set(wouldBe.userIds);
   const leaving: string[] = [];
   const undetermined: UndeterminedLoss[] = [];
+  const spares = input.sparesOtherSources.status === 'verified' && input.sparesOtherSources.value;
   for (const { userId, ruleCredit } of input.currentMembers) {
     if (placed.has(userId)) continue;
     // Okta said nothing: the membership may be this rule's or may be direct.
@@ -352,6 +358,11 @@ export function gainLose(input: GainLoseInput): GainLose {
     if (ruleCredit.state === 'no-rules') continue;
     if (!ruleCredit.rules.some((rule) => rule.id === input.ruleId)) continue;
 
+    // Credit says this rule added them, not that nothing else did.
+    if (!spares) {
+      undetermined.push({ userId, reason: 'other-source-unverified' });
+      continue;
+    }
     const other = input.otherActiveRuleMatches(userId);
     if (other === 'match') continue;
     if (other === 'unevaluable') {

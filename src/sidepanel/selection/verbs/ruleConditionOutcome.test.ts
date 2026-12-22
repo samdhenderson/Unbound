@@ -20,6 +20,7 @@ import {
 } from './ruleConditionOutcome';
 import type { RuleCreateResult, RuleEditResult } from '../../hooks/ruleEditRun';
 import type { StepStatus } from './types';
+import type { UndoAction } from '@/shared/undoTypes';
 import { RULE_CONDITION_FACTS, type RuleConditionFacts } from '@/shared/rules/ruleConditionFacts';
 
 const A = '00gFAKE0000000000AAA';
@@ -40,8 +41,21 @@ function removal(
       ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
       state: { status: 'verified', value, verifiedOn: '2026-10-01' },
     },
+    removalSparesOtherSources: {
+      ...RULE_CONDITION_FACTS.removalSparesOtherSources,
+      state: { status: 'verified', value: true, verifiedOn: '2026-10-01' },
+    },
   };
 }
+
+/** The removal fact not yet checked — test-only. */
+const REMOVAL_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  conditionEditRemovesNonMatching: {
+    ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
+    state: { status: 'pending' },
+  },
+};
 
 const ran = (
   over: Partial<Extract<RuleEditResult, { kind: 'ran' }>>,
@@ -52,11 +66,27 @@ const ran = (
   ruleStatus: 'as-before',
   before: { groupIds: [A], name: 'Rule', expression: 'x' },
   after: { groupIds: [A], name: 'Rule', expression: EXPR },
+  stored: null,
   expressionChanged: true,
   entry: null,
   actor: { kind: 'unavailable', reason: 'failed' },
   ...over,
 });
+
+const ENTRY = {
+  id: 'act-1',
+  type: 'UPDATE_RULE_CONDITION',
+  timestamp: 1,
+  description: 'x',
+  status: 'completed',
+  metadata: {
+    type: 'UPDATE_RULE_CONDITION',
+    ruleId: RULE,
+    ruleName: 'Rule',
+    before: { groupIds: [A], name: 'Rule', expression: 'x' },
+    after: { groupIds: [A], name: 'Rule', expression: EXPR },
+  },
+} satisfies UndoAction;
 
 const editInput = { ruleName: 'Rule', wasActive: true, activate: false, names: NAMES };
 
@@ -132,7 +162,6 @@ describe('predictionLines', () => {
     expect(predictionLines(prediction, { ...input, groupIds: [A] })).toEqual([
       'The preview checked 5 users.',
       'Alpha: 2 people join.',
-      'Alpha: no one leaves.',
       `Alpha: whether 1 member leaves is not predicted — ${UNDETERMINED_REASON['membership-attribution-unknown']}.`,
     ]);
   });
@@ -164,8 +193,18 @@ describe('membershipLine', () => {
   });
 
   it('names the absence while the removal fact is pending, whatever the preview says', () => {
-    expect(membershipLine(predicted([U1]), EXPR, [A])).toMatch(/^Who would leave: not predicted\./);
-    expect(membershipLine(null, EXPR, [A])).toMatch(/^Who would leave: not predicted\./);
+    expect(membershipLine(predicted([U1]), EXPR, [A], REMOVAL_PENDING)).toMatch(
+      /^Who would leave: not predicted\./,
+    );
+    expect(membershipLine(null, EXPR, [A], REMOVAL_PENDING)).toMatch(
+      /^Who would leave: not predicted\./,
+    );
+  });
+
+  it('speaks only of people only this rule added, under the facts as recorded', () => {
+    expect(membershipLine(null, EXPR, [A])).toBe(
+      'People only this rule added who do not match the new condition are removed when the rule is reactivated. What Okta does with someone who is also in the group by hand or through another rule has not been verified.',
+    );
   });
 
   it('counts leavers once removal is verified and every target was predicted', () => {
@@ -233,6 +272,165 @@ describe('describeConditionEdit', () => {
   });
 });
 
+describe('describeConditionEdit — a stored condition that differs', () => {
+  const described = (wasActive: boolean) =>
+    describeConditionEdit(
+      ran({
+        steps: [
+          ...(wasActive ? [{ step: 'pause', status: 'done' } as const] : []),
+          { step: 'save', status: 'mismatch' },
+          ...(wasActive ? [{ step: 'resume', status: 'not-run' } as const] : []),
+        ],
+        definition: 'mismatch',
+        ruleStatus: wasActive ? 'paused' : 'as-before',
+        after: { groupIds: [A], name: 'Rule', expression: 'user.x == "y"' },
+        entry: ENTRY,
+      }),
+      { ...editInput, wasActive },
+    );
+
+  it('claims no save, shows what Okta stored, and says the rule was left Inactive on purpose', () => {
+    const { status, summary, lines, followUps } = described(true);
+    expect(status).toBe('partly-done');
+    expect(summary).toBe(
+      'Okta stored a different condition on Rule than the one sent. The rule was left Inactive, so the stored condition adds no one.',
+    );
+    expect(lines).toContain('Condition Okta stored: user.x == "y"');
+    expect(followUps).toEqual(['undo', 'review', 'back-to-edit']);
+  });
+
+  it('says so when Okta stored no condition, rather than printing a blank', () => {
+    const { lines } = describeConditionEdit(
+      ran({
+        steps: [{ step: 'save', status: 'mismatch' }],
+        definition: 'mismatch',
+        after: { groupIds: [A], name: 'Rule', expression: null },
+      }),
+      editInput,
+    );
+    expect(lines).toContain('Okta stored no condition.');
+  });
+
+  it('says an inactive rule is still Inactive', () => {
+    expect(described(false).summary).toMatch(/The rule is still Inactive/);
+  });
+});
+
+describe('describeConditionEdit — the rule was switched on after the confirm', () => {
+  it('names the status and says to save again', () => {
+    const at = { groupIds: [A], name: 'Rule', expression: 'x' };
+    const { status, summary, lines } = describeConditionEdit(
+      {
+        kind: 'changed-since',
+        current: at,
+        expected: at,
+        baseline: { ...at, excludedUserIds: [], excludedGroupIds: [], lastUpdated: 'v1' },
+        added: [],
+        removed: [],
+        nameChanged: false,
+        expressionChanged: false,
+        exclusions: 'same',
+        statusNow: 'ACTIVE',
+      },
+      editInput,
+    );
+    expect(status).toBe('refused');
+    expect(summary).toMatch(/^Nothing changed\. This rule is now Active in Okta/);
+    expect(lines).toEqual([]);
+  });
+});
+
+describe('describeConditionEdit — a cancelled run', () => {
+  const stop = { status: 'not-run', stopped: true } as const;
+
+  it('names a cancel after the pause: not saved, now Inactive, with Activate rule', () => {
+    const { summary, followUps } = describeConditionEdit(
+      ran({
+        steps: [
+          { step: 'pause', status: 'done' },
+          { step: 'save', ...stop },
+          { step: 'resume', ...stop },
+        ],
+        definition: 'unchanged',
+        ruleStatus: 'paused',
+      }),
+      editInput,
+    );
+    expect(summary).toBe(
+      'Cancelled. The edit was not sent, so the rule keeps its previous definition. It was deactivated first and is now Inactive, so it adds no one until it is activated.',
+    );
+    expect(summary).not.toMatch(/reject/);
+    expect(followUps).toEqual(['resume', 'back-to-edit']);
+  });
+
+  it('does not claim nothing was sent when Okta never confirmed the pause', () => {
+    const { summary, followUps } = describeConditionEdit(
+      ran({
+        steps: [
+          { step: 'pause', status: 'unknown' },
+          { step: 'save', ...stop },
+          { step: 'resume', ...stop },
+        ],
+        definition: 'unchanged',
+        ruleStatus: 'unknown',
+      }),
+      editInput,
+    );
+    expect(summary).toMatch(/^Nothing was saved\. Okta didn’t confirm deactivating/);
+    expect(followUps).toEqual(['resume', 'back-to-edit']);
+  });
+
+  it('names a cancel after the save: saved, now Inactive, with Activate rule and Undo', () => {
+    const { summary, followUps } = describeConditionEdit(
+      ran({
+        steps: [
+          { step: 'pause', status: 'done' },
+          { step: 'save', status: 'done' },
+          { step: 'resume', ...stop },
+        ],
+        ruleStatus: 'paused',
+        entry: ENTRY,
+      }),
+      editInput,
+    );
+    expect(summary).toBe(
+      'Saved the condition on Rule. Cancelled before the rule was activated again, so it is Inactive and adds no one until it is activated.',
+    );
+    expect(followUps).toEqual(['resume', 'undo']);
+  });
+
+  it('names a cancel before anything was sent', () => {
+    const { summary, followUps } = describeConditionEdit(
+      ran({
+        steps: [
+          { step: 'pause', ...stop },
+          { step: 'save', ...stop },
+          { step: 'resume', ...stop },
+        ],
+        definition: 'unchanged',
+      }),
+      editInput,
+    );
+    expect(summary).toBe(
+      'Cancelled before anything was sent. The rule is unchanged and is Active.',
+    );
+    expect(followUps).toEqual(['back-to-edit']);
+  });
+});
+
+describe('describeConditionEdit — a rule that stays inactive', () => {
+  it('says no one was added or removed', () => {
+    const { lines } = describeConditionEdit(ran({ steps: [{ step: 'save', status: 'done' }] }), {
+      ...editInput,
+      wasActive: false,
+    });
+    expect(lines).toEqual([
+      'The condition was replaced.',
+      'The rule is Inactive, so no one was added or removed.',
+    ]);
+  });
+});
+
 describe('step labels', () => {
   const statuses: StepStatus[] = ['waiting', 'active', 'done', 'unknown', 'rejected'];
 
@@ -263,9 +461,27 @@ describe('no copy hedges', () => {
         removed: [],
         nameChanged: true,
         expressionChanged: true,
+        exclusions: 'unknown',
+        baseline: {
+          groupIds: [A, B],
+          name: 'New',
+          expression: 'y',
+          excludedUserIds: null,
+          excludedGroupIds: null,
+          lastUpdated: '2026-06-02T00:00:00.000Z',
+        },
       },
       ran({}),
       ran({ ruleStatus: 'paused' }),
+      ran({ definition: 'mismatch', ruleStatus: 'paused', entry: ENTRY }),
+      ran({
+        definition: 'unchanged',
+        ruleStatus: 'paused',
+        steps: [
+          { step: 'pause', status: 'done' },
+          { step: 'save', status: 'not-run', stopped: true },
+        ],
+      }),
       ran({ ruleStatus: 'unknown' }),
       ran({ definition: 'unknown', ruleStatus: 'paused' }),
       ran({
@@ -332,6 +548,7 @@ describe('no copy hedges', () => {
         membershipLine(null, EXPR, [A], removal(v)),
       ),
       membershipLine(null, EXPR, [A]),
+      membershipLine(null, EXPR, [A], REMOVAL_PENDING),
       ...editResults.flatMap((result) => {
         const { summary, lines } = describeConditionEdit(result, {
           ...editInput,

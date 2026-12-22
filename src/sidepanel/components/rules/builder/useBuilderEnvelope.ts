@@ -43,7 +43,7 @@ export interface UseBuilderEnvelopeOptions {
   /** The tab's draft store. */
   drafts: RuleDrafts;
   /** The builder's draft and resolver. */
-  builder: Pick<RuleBuilder, 'envelope' | 'baseline' | 'resolveGroupName' | 'raw'>;
+  builder: Pick<RuleBuilder, 'envelope' | 'baseline' | 'start' | 'resolveGroupName' | 'raw'>;
   /** The write side; its client runs the admin preflight. */
   saveHost?: RuleBuilderSaveHost;
   /** Ask the tab's resolver for ids the section is about to print. */
@@ -86,6 +86,7 @@ export function useBuilderEnvelope({
     drafts,
     staged: builder.envelope,
     baseline: builder.baseline,
+    start: builder.start,
     resolveGroupName: builder.resolveGroupName,
     requestGroupNames,
     isActive,

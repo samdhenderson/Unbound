@@ -80,6 +80,10 @@ export function useGuideBuilder(seed: DraftSeed) {
     setSource,
     hasDraft: held !== undefined,
     baseline,
+    // The guide's rule never changes under its draft.
+    start: null,
+    standing: { kind: 'current' },
+    continueFromCurrent: () => undefined,
     envelope: held?.envelope,
     state,
     problem,

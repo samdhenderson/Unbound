@@ -68,8 +68,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    // The checked-in facts mark the in-place condition change unverified, so it drafts.
-    await userEvent.click(canvas.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Edit condition' }));
     await expect(args.onEditCondition).toHaveBeenCalledTimes(1);
     await expect(canvas.getByRole('button', { name: 'Deactivate rule' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();

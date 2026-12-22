@@ -56,7 +56,7 @@ export type StepReport = RuleStepReport<TargetEditStep>;
  * - `unchanged`: the save was rejected or never sent; the groups are as found.
  * - `unknown`: the save was sent and not confirmed; it may have applied.
  */
-export type GroupsOutcome = DefinitionOutcome;
+export type GroupsOutcome = Exclude<DefinitionOutcome, 'mismatch'>;
 
 /** The result of {@link executeRuleTargetWrite}. */
 export type RuleTargetWriteResult =
@@ -153,7 +153,8 @@ export async function executeRuleTargetWrite(
       return {
         kind: 'ran',
         steps: result.steps,
-        groups: result.definition,
+        // The condition is not edited here, so nothing sent can differ from what was stored.
+        groups: result.definition === 'mismatch' ? 'saved' : result.definition,
         ruleStatus: result.ruleStatus,
         before: targetsOf(result.before),
         after: targetsOf(result.after),

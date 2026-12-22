@@ -3,7 +3,7 @@
 The rule builder is the Rules-tab rung where an admin writes a group-rule condition, as text or
 blocks, with the rule's name and target groups. It lints Okta's quirks, previews who the
 condition places, and saves through deactivate, update, reactivate.
-**Status: shipped, behind nine facts that wait on a live-org check**
+**Status: shipped, behind eight facts that wait on a live-org check**
 ([below](#facts-pending-live-verification)): a pending fact keeps the feature it gates
 withheld, and the builder says so.
 
@@ -17,7 +17,8 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
 - **Ways in.** The rules strip's **New rule** (`newRuleEntry`), a rule page's strip, a group's
   **Create feeding rule**, and Home's **Build**. The rule's strip reads **Edit condition** only
   where a changed condition could save (`putAcceptsExpressionChange` is verified and the rule is
-  not Broken) and **Draft condition** otherwise (`conditionEntryLabel`).
+  not Broken) and **Draft condition** otherwise (`conditionEntryLabel`). Home's **Change a
+  rule’s condition** lands in the builder under the same test.
 - **Seeding from another tab.** Create feeding rule and Build send a
   `{ type: 'rule', draft: RuleBuilderSeed }` intent through `NavigationContext` (handler
   `ruleDraft`). The seed is `{ groupId, expression?, name? }` and carries established values
@@ -27,6 +28,11 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
 - **Drafts** live in `useRuleDrafts`, held by `RulesTab`: in memory only, keyed `rule:<id>` or
   `new:<n>`, kept across popping the rung and switching tabs, never persisted. A draft edited
   back to its starting text is dropped, so _Unsaved draft_ means the text differs.
+- **A draft keeps the version it began from** (`RuleDraft.baseline`): condition, name, targets,
+  exclusions and `lastUpdated`. Edits and reloads never move it. When the rule on
+  screen differs from it (`ruleDrift`), Save goes and `DraftDriftNotice` says what changed.
+  **Continue from the current version** moves the draft onto what Okta holds, re-applying the
+  staged edits (`rebaseDraft`). A rule draft with no baseline is `no-start` and never saves.
 - **The starting text is the rule as Okta holds it.** A listed rule's `conditionExpression` can
   be a display sentinel or absent, so the rung reads the raw rule once per rule version
   (`useLoadedRawRule`, gated on `isActive`) and edits against that, falling back to the listed
@@ -52,17 +58,15 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   per draft key in memory, at most `DRAFT_HISTORY_LIMIT`. A discrete edit is one entry, and
   keystrokes fold into one entry per word, broken by a pause of `TYPING_PAUSE_MS` or a switch to
   deleting. Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z and Ctrl+Y (`useUndoShortcuts`) replace the browser's
-  undo in the text area. Discard and a landed save clear the history. The envelope (name,
-  targets) is not in it.
+  undo in the text area. Discard and a landed save clear it. The envelope is not in it.
 - **Text mode is the `Textarea`** (8 rows), completions right under it, then the lint list. A
-  parse status shows only on failure, once, as the field’s error with line and character, held
+  parse failure shows once, as the field’s error with line and character, held
   while completions are open: the lint does not list `parse-error` or `too-long` (`LINT_PLACEMENT`),
-  and the `==` fix sits beside the error (`fieldFix`). The sentence is
-  keyed by `ParseErrorKind` (`shared/rules/parseErrorKind.ts`, classified once by
-  `parseFailureDetail`) and worded in `ruleBuilderCopy.parseFailureText`; no gate reads it.
+  and the `==` fix sits beside the error (`fieldFix`).
+  `ParseErrorKind` keys the sentence (`ruleBuilderCopy.parseFailureText`).
 - **Text that does not parse blocks Visual.** `useConditionMode.setMode` refuses `visual` while the text is
   `invalid`, and the tab says why (`TabItem.unavailableReason`). **Restore the last version that parsed** writes the draft's last parsing text back
-  as one undo entry. Save stays withheld by `builderSaveGate`.
+  as one undo entry.
 
 The expression catalog, the typed tree and the sentence lens under visual mode are in
 [rule-expression.md](./rule-expression.md).
@@ -73,9 +77,9 @@ The expression catalog, the typed tree and the sentence lens under visual mode a
 span and an optional fix (text patches), worded by `lintCopy`. The context is what the panel
 already holds (`useRuleLintContext`): the schema, the loaded rules, and the snapshot's groups
 **only when its walk completed**, because pinning a name-based reference to ids is exact only
-over every group. A field the context lacks makes its lints silent, never clean. Envelope
-findings (`name-*`, `targets-*`) show on their own cards, and the rest under the condition
-(`RuleLintList`). Placement is the code's (`LINT_PLACEMENT`): a **problem** is
+over every group. A lint whose field is missing stays silent. Envelope
+findings show on their own cards, the rest under the condition (`RuleLintList`). Placement is
+the code's (`LINT_PLACEMENT`): a **problem** is
 listed and counted in **N issues**, a **note** (advice) waits behind **N notes**, and `empty`,
 `parse-error` and `too-long` are unlisted, said once elsewhere.
 
@@ -164,14 +168,13 @@ default status set never narrows the population.
   otherwise `members-not-read`. Leavers withhold as `rule-credit-not-read`, because the walk does
   not read which rule added each member.
 - **Lifetime.** React state only: never `entityCache`, IndexedDB, `chrome.storage` or a log
-  (codes and counts only). Unmount or an org change drops it; an inactive tab stops a walk.
+  (codes and counts only). Dropped on unmount or org change; an inactive tab stops a walk.
 
 ### One outcome
 
 `useBuilderPreview` folds the candidate and group-scope paths into one view, in this order: a
 run in flight, a finished preview for the current text, a held group scope, then the offer.
-`RulePreviewBody` renders it as one `PreviewOutcome`. `defaultStatusScope` is verified, so the rows below **matches** are not
-withheld as `status-scope-unverified`.
+`RulePreviewBody` renders it as one `PreviewOutcome`.
 
 - **Layout.** Two cards. **Who this catches** has fixed slots, so the
   card keeps its shape: the read button on the header, the scope pills (**Org-wide**, **Within
@@ -181,27 +184,23 @@ withheld as `status-scope-unverified`.
 - **The read button** is **Preview** before a read, **Re-read** after, **Retry** after a failure, each with its cost as its second
   line and the full sentence as its description; **Cancel** while reading. A state that cannot
   read keeps the button, stood down with `unavailableReason`, its reason on hover and focus.
-  The button holds one width and height in every state. A scope pill that cannot be chosen
-  stands down the same way. Over a held group, **Org-wide** offers **Preview** for the org when
-  a search bounds the text.
-- **One signal per fact.** A failure shows in the answer's slot as a danger mark with its typed
-  reason, and **Retry** is in the header only. A stopped walk is one badge in the band.
+- **One signal per fact.** A failure is a danger mark in the answer's slot, **Retry** is in the
+  header only, and a stopped walk is one badge in the band.
 - **Withheld in place.** A value that cannot be stated is a short word in its slot (`Not
-stated`, `Not predicted`), its reason on the shared `ReasonMark`. A withheld answer drops the unit. A target row
+stated`, `Not predicted`), its reason on the shared `ReasonMark`. A target row
   reads `+N` joins and `−N` leaves in two fixed columns, and the whole row expands to the
-  people, each with **Why**. A truncated list says "3 of 45". Under the slot, a thin bar and
-  its count ("1 / 3") track a read; the words go to one live region.
-- **Who would leave.** Leavers read zero when `conditionEditRemovesNonMatching` says Okta keeps
-  members, and `Not predicted` otherwise until it is verified as removal on reactivation. Then
-  a member Okta does not credit to this rule, or one another active rule on the group may
-  match, is counted on the row as `Cannot be determined`.
+  people, each with **Why**.
+- **Who would leave.** Okta removes a non-matching member at reactivation
+  (`conditionEditRemovesNonMatching`), checked only for people this rule alone added. While
+  `removalSparesOtherSources` is pending, a member who stops matching is
+  `other-source-unverified`: `Cannot be determined`, never a number of leavers. So is one Okta
+  does not credit to this rule, or one another active rule on the group may match.
 - **Impact and the test user.** The one-hop impact comes from the org snapshot, and its app
   row is labelled **Group Push apps**: the only apps the snapshot walks assignments for. The
   **Other feeding rules** label carries the one-hop limit as its reason, and the snapshot's age
   shows in the card header. **Read all apps** reads every app assigned each
-  target group, its cost on the button. The test
-  user is any user the admin picks, the one open in the Okta tab by default. Picking reads
-  nothing; **Check** reads them, its cost in the button. The answer is the rule
+  target group. The test user is any user the admin picks, the one open in the Okta tab by
+  default; **Check** reads them. Each button carries its cost. The answer is the rule
   page's own `RuleUserReport` over the draft, without the rule's status and with the user's
   status scope (`PinnedUserCheck`, `usePinnedUserCheck`).
 
@@ -215,8 +214,7 @@ Nothing else writes a condition.
 - **The gate is `builderSaveGate`** (`ruleBuilderSave.ts`). It reads codes only: whether a tab is
   connected, the rule's status, `putAcceptsExpressionChange`, the parse state, whether the draft
   differs from what Okta holds, and the admin-group preflight's findings. The fact gates only a
-  changed condition: a name or target change saves while it is pending, and an untouched rule is
-  `unchanged`, not **Copy only**.
+  changed condition; an untouched rule is `unchanged`.
   A new rule rests on no pending fact and needs a name and at least one target group.
 - **A withheld verb is omitted, never disabled; its reason sits on the card that causes it**
   (`SAVE_WITHHELD_HOME`). `not-connected`, `broken` and the unverified or refused PUT are the
@@ -227,7 +225,7 @@ Nothing else writes a condition.
 - **Unparseable text never saves. A condition the evaluator cannot answer may**, its confirm
   saying who it adds is not predicted, and why.
 - **Ranking.** Save or Create is the `primary` and Copy follows it, `secondary`. Withheld for a
-  cause, Copy leads (`copyLeads`); `unchanged` leaves it `secondary`. **Undo edit** and **Redo
+  cause, Copy leads (`copyLeads`). **Undo edit** and **Redo
   edit** are reversible row verbs, each omitted while it has no entry to step to. **Save &
   activate**, **Create & activate** and **Discard draft** have no symmetric undo, so they sit
   behind **More**, and **Discard draft** confirms in a `Modal` that lists each change it drops as a
@@ -239,8 +237,7 @@ Nothing else writes a condition.
   character, capped at 20, at zero requests. Until then it uses Okta's `q=` search, which
   matches only the start of a name and needs two characters (`GroupSearch.minQuery`).
 - **Four cards, one order for new and existing rules** (`RuleEnvelopeSection`): **Name**,
-  **Condition**, **Added to**, **Except**. Badges sit in each header's trailing slot
-  (`CardMarks`). **Name** counts to 50. **Added to** counts to 100 and shows each target chip's
+  **Condition**, **Added to**, **Except**. **Name** counts to 50. **Added to** counts to 100 and shows each target chip's
   change: added, removed (struck, **Put back**), or not found (a held target the completed
   groups walk lacks). **Except** lists excluded users on **Review**, **Read-only**, warning from
   90 of 100. Staged values live in the draft's `envelope`. The confirm states a removal's
@@ -252,18 +249,24 @@ Nothing else writes a condition.
   failed read is stated as **not checked**, never as clear. Okta's own response is the
   `adminGroupTargetRejected` fact, worded by `adminTargetNote`.
 - **The write.** `planRuleEdit` (`src/shared/rules/ruleEdit.ts`) plans it and `executeRuleEdit`
-  (`src/sidepanel/hooks/ruleEditRun.ts`) runs it. It re-reads the rule and refuses if the rule
-  changed since the draft began, comparing the expression byte for byte, then runs
+  (`src/sidepanel/hooks/ruleEditRun.ts`) runs it. It re-reads the rule and refuses if it differs
+  from the draft's baseline, comparing the expression byte for byte, then runs
   pause/save/resume through `runOperation`. A new rule is `executeRuleCreate`.
-- **The confirm quotes a preview only for the exact text being saved.** The rung passes the
-  `PreviewSummary` only when its `expression` equals the draft byte for byte, and the verb checks
-  again.
+- **A save is claimed only when Okta stored what was sent.** The `PUT` response's expression is
+  compared byte for byte. A difference is `mismatch`: not reported as saved, and the rule is left
+  Inactive, so an unreviewed condition adds no one. **Undo** writes the previous definition back.
+- **An inactive rule stays inactive**, and its confirm and results say nobody is added or removed
+  until activation.
+- **A cancelled run says so.** Each stopped step carries `stopped`. The results state whether the
+  change was saved and whether the rule is now Inactive, and offer **Activate rule**.
+- **The confirm quotes a preview only for the exact text being saved.** The rung
+  and the verb both compare its `expression` with the draft byte for byte.
 - **After a run.** A landed save drops the draft and records an undo entry
   (`UPDATE_RULE_CONDITION` when the expression changed, `UPDATE_RULE_TARGETS` for a name or
   target edit) and an audit record; a create records an audit record only. **Undo** opens the
   History tab's own confirm (`AuditLogUndoModal`) through `useUndoAction`, writes the previous
-  definition forward, and refuses on drift. Its consequence for memberships already granted is
-  `conditionRestoreConsequence`, withheld while `conditionEditRemovesNonMatching` is pending.
+  definition forward, and refuses on drift. Its consequence for memberships is
+  `conditionRestoreConsequence`.
 - **Facts override for tests.** `RuleConditionFactsProvider` swaps the facts for a subtree so a
   test or story can render a fact as verified. Production mounts none.
 
@@ -271,19 +274,19 @@ Nothing else writes a condition.
 
 The facts live in [`src/shared/rules/ruleConditionFacts.ts`](../src/shared/rules/ruleConditionFacts.ts),
 one entry per fact: the question, what it gates (`gates`), the copy for each state, and the
-steps (`howToVerify`). **Nine of the eighteen facts are pending.** Only the maintainer's live-org
-check verifies a fact: run the steps in a test org with fake placeholders, delete the probe
-rules, then set the entry's `state` to
-`{ status: 'verified', value, verifiedOn }`. Copy everywhere (the panel and the guide) branches on
-the fact's state, so recording one moves no sentence.
+steps (`howToVerify`). **Eight of nineteen are pending.** Only the maintainer's
+live-org check verifies a fact: run its steps with fake placeholders, delete the probe rules,
+then set its `state`. Copy in the panel and the guide branches on it.
 
 `defaultStatusScope` was recorded from Okta's support article "Group Rule Restrictions", not from
-a live check: a rule with no status clause reaches every status except DEPROVISIONED. It opens the
-step-down's status row and the "would be members" total.
+a live check: a rule with no status clause reaches every status except DEPROVISIONED.
 
-Eight more were checked live:
+Ten more were checked live:
 
-- `stringEndsWithAccepted`, `anyGroupNameAccepted`: Okta refuses both. Neither editor offers them.
+- `putAcceptsExpressionChange`: Okta stores a condition sent to an inactive rule exactly, and
+  refuses the `PUT` on an active one. Opens **Edit condition** and Save.
+- `conditionEditRemovesNonMatching`: removed at reactivation; pausing removes nobody.
+- `stringEndsWithAccepted`, `anyGroupNameAccepted`: Okta refuses both. Neither is offered.
 - `adminGroupTargetRejected`: Okta refuses the rule.
 - `userSearchEqCaseSensitivity`: `eq` ignores case. Opens nothing.
 - `groupSearchFoldsCase`: group search ignores case.
@@ -292,9 +295,8 @@ Eight more were checked live:
 
 The pending facts, by what each withholds while pending (each entry's `gates` states it exactly):
 
-- **Saving and undo:** `putAcceptsExpressionChange` (also the **Edit condition** label),
-  `conditionEditRemovesNonMatching` (also the undo's membership line), `expressionLengthLimit` and
-  `getInternalPropertyStatus`.
+- **Counting leavers:** `removalSparesOtherSources`.
+- **Saving:** `expressionLengthLimit` and `getInternalPropertyStatus`.
 - **Candidate search:** `groupSearchCoversEveryType`. Name-based clauses get no org-wide
   preview.
 - **Custom-expression editor:** `signInDeviceProfileAccepted`, `oieListReceiverAccepted`,

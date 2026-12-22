@@ -23,7 +23,7 @@ export interface AlertMessageData {
   text: string;
   /** Severity: selects icon and colours. */
   type: StatusType;
-  /** Optional second line under `text`: why it happened. */
+  /** Optional second line under `text`: why it happened. A newline starts a new line. */
   detail?: string;
 }
 
@@ -136,7 +136,9 @@ const AlertMessage: React.FC<AlertMessageProps> = ({
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
           <div className={`min-w-0 flex-1 text-sm ${styles.text}`}>
             <span>{message.text}</span>
-            {message.detail !== undefined && <p className="mt-0.5">{message.detail}</p>}
+            {message.detail !== undefined && (
+              <p className="mt-0.5 whitespace-pre-line break-words">{message.detail}</p>
+            )}
           </div>
 
           {action && (

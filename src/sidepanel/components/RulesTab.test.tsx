@@ -823,6 +823,17 @@ describe('RulesTab deep link destination', () => {
     await waitFor(() => expect(impactReads()).toHaveLength(2));
   });
 
+  it('opens the condition builder on arrival', async () => {
+    const { rerender } = render(<Host request={null} />);
+    await rulesLoaded();
+
+    rerender(<Host request={{ id: 'r2', destination: { open: { verb: 'edit-condition' } } }} />);
+
+    expect(
+      await screen.findByRole('textbox', { name: 'Condition expression' }),
+    ).toBeInTheDocument();
+  });
+
   it('opens Edit groups on arrival', async () => {
     const { rerender } = render(<Host request={null} />);
     await rulesLoaded();

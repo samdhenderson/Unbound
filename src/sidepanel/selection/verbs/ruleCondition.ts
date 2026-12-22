@@ -30,7 +30,8 @@
  *
  * @see docs/rule-builder.md
  */
-import { planRuleCreate, planRuleEdit, ruleGroupIds, sameGroupSet } from '@/shared/rules/ruleEdit';
+import { planRuleCreate, planRuleEdit } from '@/shared/rules/ruleEdit';
+import { baselineOfRaw, ruleDrift, type RuleBaseline } from '@/shared/rules/ruleBaseline';
 import type { BlockReason, RuleCreateStep, RuleEditStep } from '@/shared/rules/ruleEdit';
 import {
   RULE_CONDITION_FACTS,
@@ -59,6 +60,8 @@ import { adminPreflight, type CheckAdminTargets } from './ruleAdminTargets';
 import {
   CONDITION_BLOCK_SENTENCE,
   CONDITION_FOLLOW_UP_COPY,
+  CONDITION_INACTIVE_SENTENCE,
+  CONDITION_LATER_VERSION_SENTENCE,
   CONDITION_PAUSE_SENTENCE,
   conditionDriftLines,
   createStepLabel,
@@ -107,13 +110,11 @@ export function conditionSaveAvailability(
 export interface RuleConditionEditDraft {
   /** The rule's id. */
   ruleId: string;
-  /** The rule as the builder loaded it. The run refuses if Okta no longer has it. */
-  loaded: {
-    name: string;
-    groupIds: readonly string[];
-    /** `null` for a rule loaded with no condition expression. */
-    expression: string | null;
-  };
+  /**
+   * The version the draft started from. The preflight and the run both refuse if what it
+   * holds is no longer what Okta holds. Never the rule as currently listed.
+   */
+  loaded: Pick<RuleBaseline, 'name' | 'groupIds' | 'expression'> & Partial<RuleBaseline>;
   /** What changes. An omitted name or group list keeps what Okta holds. */
   next: { name?: string; groupIds?: readonly string[]; expression: string };
   /** Turn an inactive rule on after the save. */
@@ -164,6 +165,8 @@ export interface RuleConditionSettlement {
   leftPaused: boolean;
   /** The rule's id: the edited rule, the created one, or `null` when none exists. */
   ruleId: string | null;
+  /** The version Okta was found to hold, when this read or write learned one. */
+  current?: RuleBaseline;
 }
 
 /** What a follow-up acts on. */
@@ -234,6 +237,12 @@ function refusal(code: VerbRefusalCode, message: string, lines: readonly string[
   } satisfies VerbPreflight;
 }
 
+/** The version a run learned Okta holds, if any. */
+function currentOf(result: RuleEditResult): { current?: RuleBaseline } {
+  if (result.kind === 'changed-since') return { current: result.baseline };
+  return result.kind === 'ran' && result.stored ? { current: result.stored } : {};
+}
+
 /** The described run as a {@link VerbOutcome}, its follow-ups bound to the host. */
 function toOutcome(
   described: DescribedConditionRun,
@@ -298,6 +307,9 @@ export function editRuleConditionVerb(
     groupIds: draft.loaded.groupIds,
     name: draft.loaded.name,
     expression: draft.loaded.expression,
+    excludedUserIds: draft.loaded.excludedUserIds,
+    excludedGroupIds: draft.loaded.excludedGroupIds,
+    lastUpdated: draft.loaded.lastUpdated,
   };
   const expressionEdited = draft.next.expression !== draft.loaded.expression;
 
@@ -319,21 +331,20 @@ export function editRuleConditionVerb(
       const raw = await context.api.getRawGroupRule(draft.ruleId);
       if (!raw) throw new Error('The rule could not be read, so nothing was changed.');
 
-      const now = {
-        groupIds: ruleGroupIds(raw),
-        name: raw.name,
-        expression: raw.conditions?.expression?.value ?? null,
-      };
-      if (
-        !sameGroupSet(now.groupIds, expected.groupIds) ||
-        now.name !== expected.name ||
-        now.expression !== expected.expression
-      ) {
-        host.settled({ saved: false, stale: true, leftPaused: false, ruleId: draft.ruleId });
+      const now = baselineOfRaw(raw);
+      const drift = ruleDrift(now, expected);
+      if (drift) {
+        host.settled({
+          saved: false,
+          stale: true,
+          leftPaused: false,
+          ruleId: draft.ruleId,
+          current: now,
+        });
         return refusal(
           'changed-since',
-          'This rule changed in Okta after this view loaded it, so nothing will be overwritten.',
-          conditionDriftLines(now, expected, names),
+          'This rule changed in Okta after this draft began, so nothing will be overwritten.',
+          conditionDriftLines(now, expected, names, drift.exclusions),
         );
       }
 
@@ -356,22 +367,36 @@ export function editRuleConditionVerb(
       if (admin.blocked) return refusal('not-allowed', admin.message, admin.lines);
 
       const turnsOn = !plan.steps.includes('pause') && plan.steps.includes('resume');
+      const staysInactive = plan.steps.length === 1;
+      const laterVersion =
+        expected.lastUpdated !== undefined && now.lastUpdated !== expected.lastUpdated;
       const lines = [
+        ...(laterVersion ? [CONDITION_LATER_VERSION_SENTENCE] : []),
         ...(plan.expressionChanged ? ['The condition is replaced.'] : []),
         ...(plan.renamed ? [`The rule is renamed from ${raw.name} to ${plan.name}.`] : []),
-        ...changeLines(now.groupIds, plan.groupIds, names),
+        ...changeLines(now.groupIds, plan.groupIds, names, staysInactive),
         ...admin.lines,
         ...(plan.steps.includes('pause') ? [CONDITION_PAUSE_SENTENCE] : []),
         ...(turnsOn ? ['The rule is turned on after the save.'] : []),
+        ...(staysInactive ? [CONDITION_INACTIVE_SENTENCE] : []),
         ...(plan.expression === null
           ? []
           : predictionLines(draft.prediction, {
               expression: plan.expression,
               groupIds: plan.groupIds,
               names,
+              staysInactive,
             })),
         ...(plan.expressionChanged && plan.expression !== null
-          ? [membershipLine(draft.prediction, plan.expression, plan.groupIds, facts)]
+          ? [
+              membershipLine(
+                draft.prediction,
+                plan.expression,
+                plan.groupIds,
+                facts,
+                plan.steps.includes('pause') ? 'reactivated' : 'activated',
+              ),
+            ]
           : []),
       ];
       return {
@@ -399,6 +424,8 @@ export function editRuleConditionVerb(
         ruleId: draft.ruleId,
         expected,
         next: draft.next,
+        // Without a preflight payload nothing was confirmed about the status.
+        expectedActive: isPayload<RuleEditStep>(preflight?.payload) ? payload.wasActive : undefined,
         activate,
         takenNames: draft.takenNames,
         onStep,
@@ -416,9 +443,11 @@ export function editRuleConditionVerb(
         stale: result.kind === 'ran' || result.kind === 'changed-since',
         leftPaused: saved && described.status === 'partly-done',
         ruleId: draft.ruleId,
+        ...currentOf(result),
       });
       // Undo is offered only over an entry the history holds as completed.
-      const entry = saved ? result.entry : null;
+      const entry =
+        result.kind === 'ran' && result.entry?.status === 'completed' ? result.entry : null;
       return toOutcome(described, host, { entry, ruleId: draft.ruleId });
     },
   };
@@ -469,6 +498,7 @@ export function createRuleVerb(
           expression: plan.expression,
           groupIds: plan.groupIds,
           names,
+          staysInactive: !turnsOn,
         }),
       ];
       return {

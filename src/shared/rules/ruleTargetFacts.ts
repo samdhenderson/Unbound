@@ -71,11 +71,14 @@ export function removalConsequence(facts: RuleTargetFacts = RULE_TARGET_FACTS): 
 }
 
 /**
- * The consequence line for a group being **added** to a rule's targets. One
- * variant: adding a target is not one of the facts above.
+ * The consequence line for a group being **added** to a rule's targets.
+ *
+ * @param staysInactive - The rule is and stays inactive, so the save itself adds no one.
  */
-export function additionConsequence(): string {
-  return 'Everyone this rule matches is added.';
+export function additionConsequence(staysInactive = false): string {
+  return staysInactive
+    ? 'Everyone this rule matches is added once the rule is active.'
+    : 'Everyone this rule matches is added.';
 }
 
 /**
