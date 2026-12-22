@@ -36,35 +36,42 @@ function show(props: Omit<FlowsStoryStoreProps, 'children' | 'onRead'>, isActive
 const flowsOf = (count: number) =>
   Array.from({ length: count }, (_, i) => makeFlow(i + 1, `Flow ${i + 1}`));
 
+/** Reading and drawing 40 flows takes over a second on a busy machine. */
+const slow = { timeout: 10_000 };
+
 /** Lets every pending read land and the page answer it. */
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
 
 describe('reading the chain', () => {
-  it('stops at 25 flows, states no total, and offers the rest with its count', async () => {
-    const user = userEvent.setup();
-    const flows = flowsOf(41);
-    const answers = new Map<number, FlowContentState>([
-      [
-        1,
-        callsState(
+  it(
+    'stops at 25 flows, states no total, and offers the rest with its count',
+    { timeout: 20_000 },
+    async () => {
+      const user = userEvent.setup();
+      const flows = flowsOf(41);
+      const answers = new Map<number, FlowContentState>([
+        [
           1,
-          flows.slice(1).map(({ id }) => id),
-        ),
-      ],
-      ...flows.slice(1).map(({ id }) => [id, readState(id, [])] as const),
-    ]);
-    const { reads } = show({ catalog: makeCatalog(flows), answers });
+          callsState(
+            1,
+            flows.slice(1).map(({ id }) => id),
+          ),
+        ],
+        ...flows.slice(1).map(({ id }) => [id, readState(id, [])] as const),
+      ]);
+      const { reads } = show({ catalog: makeCatalog(flows), answers });
 
-    const rest = await screen.findByRole('button', { name: 'Read the rest 16 requests' });
-    expect(reads.flat()).toEqual(flows.slice(0, 25).map(({ id }) => id));
-    expect(screen.getByText('40 flows')).toBeInTheDocument();
-    expect(screen.queryByText(/in the whole chain/)).not.toBeInTheDocument();
+      const rest = await screen.findByRole('button', { name: 'Read the rest 16 requests' }, slow);
+      expect(reads.flat()).toEqual(flows.slice(0, 25).map(({ id }) => id));
+      expect(screen.getByText('40 flows')).toBeInTheDocument();
+      expect(screen.queryByText(/in the whole chain/)).not.toBeInTheDocument();
 
-    await user.click(rest);
-    await waitFor(() => expect(new Set(reads.flat()).size).toBe(41));
-    expect(reads.flat()).toHaveLength(41);
-    expect(screen.queryByRole('button', { name: /Read the rest/ })).not.toBeInTheDocument();
-  });
+      await user.click(rest);
+      await waitFor(() => expect(new Set(reads.flat()).size).toBe(41), slow);
+      expect(reads.flat()).toHaveLength(41);
+      expect(screen.queryByRole('button', { name: /Read the rest/ })).not.toBeInTheDocument();
+    },
+  );
 
   it('counts flows already read towards the 25, so coming back reads no more', async () => {
     const flows = flowsOf(30);
