@@ -515,7 +515,9 @@ describe('membership classification (in-file heuristic)', () => {
     fireEvent.click(await adaResultRow());
 
     const engineering = await membershipRow('Engineering');
-    expect(within(engineering).getByText('Unresolved')).toBeInTheDocument();
+    // The row may still be asking Okta; it claims nothing meanwhile.
+    expect(within(engineering).queryByText(/^Direct/)).not.toBeInTheDocument();
+    expect(await within(engineering).findByText('Unresolved')).toBeInTheDocument();
     // Scoped to the row: the pane header offers a `Direct` filter pill, so an
     // unscoped negative would match the pill. `/^Direct/` covers the deduced badge
     // too, which is the same overclaim in a warning colour.
