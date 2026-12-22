@@ -18,10 +18,10 @@ npm run dev
 
 `npm run dev` builds the extension into `dist/`. In Chrome, open
 `chrome://extensions`, switch on Developer mode, choose Load unpacked, and pick
-the `dist/` folder. Open an Okta admin console tab and click the toolbar icon to
-open the side panel.
+the `dist/` folder. Open an Okta admin console tab, then click the toolbar icon from
+any tab in that window to open the side panel.
 
-The panel acts on whichever Okta org the open tab is signed in to, and its verbs
+The panel acts on whichever Okta org that tab is signed in to, and its verbs
 write to that org.
 
 If you work with an AI coding agent, `npm run setup:claude` (Claude Code) or

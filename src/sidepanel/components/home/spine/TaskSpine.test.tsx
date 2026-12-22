@@ -18,6 +18,7 @@ const CAPS: TaskCapabilities = {
   canNavigateTo: () => true,
   canDraftRule: () => true,
   canOpenUsersReport: () => true,
+  canFindGroupFlows: () => true,
 };
 const FACTS = {
   memberCount: null,

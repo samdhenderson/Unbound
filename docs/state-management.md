@@ -14,8 +14,9 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   org's groups, apps, rules and assignments),
   `OktaIntentContext` (whether the reader is pointing at an action that opens an Okta tab),
   `PanelAddressContext` (the active tab's address, for the panel top) and
-  `PanelHistoryContext` (the memory-only Back history). `scripts/check-cited-paths.mjs` fails
-  when this list and `src/sidepanel/contexts/*Context.tsx` disagree. Add an eighth only when
+  `PanelHistoryContext` (the memory-only Back history). One more lives beside its feature:
+  `FlowsProvider` (`src/sidepanel/flows/`), described [below](#one-owner-for-workflows-reads). `scripts/check-cited-paths.mjs` fails
+  when this list and `src/sidepanel/contexts/*Context.tsx` disagree. Add another only when
   distant, unrelated parts of the tree need the state, or when parts of the tree that share
   no parent below the shell must pay a cost once. Home and the launchpad's search are
   siblings, and a copy of `useOrgEntityIndex` each would duplicate IndexedDB (browser database) reads. A context that owns a cost still answers to the visibility rule below:
@@ -47,6 +48,31 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   `src/shared/` must not import `src/sidepanel/`.
 
 A component with more than about 8 `useState`s is a smell (a sign of a design problem): extract a hook.
+
+## One owner for Workflows reads
+
+`FlowsProvider` (`src/sidepanel/flows/FlowsProvider.tsx`) is mounted once in `App`, above every tab. The Flows
+section, a group's page and Home are siblings, and each would otherwise list the same folders again. Components read
+it with `useFlowsStore`, or `useFlowsStoreIfMounted` where a story or test has no provider. Mounting it reads
+nothing: a list or a flow's steps are read only when a surface asks.
+
+- **One `FlowsSession` per org.** It holds the list, the steps read so far and the runs in flight, in memory only,
+  because a step can hold a secret. Another org gets a new session, so the old one's late results land nowhere. The admin
+  and plain hosts of an org count as one org. A lost connection is not another org: the session stays until one
+  arrives, so closing the Okta tab does not cost a long read.
+- **One run per read.** Two callers asking for the list share one walk, and a flow already being read is joined, not
+  sent again.
+- **A run belongs to the tab it started on.** When that tab closes, what had landed stays and the rest is never sent. A
+  second Workflows tab coming forward does not move a run.
+- **`complete` is earned.** Every folder answered, and the org-wide flow ids are exactly the ones the folders listed. A
+  cancelled or signed-out walk gives no list, and a reload that fails keeps the last list with a `refreshFailure`.
+- **A reload drops steps it cannot vouch for:** the flow's `editedAt` moved, is `null`, or the flow is gone. The same
+  test applies to steps that land after the reload.
+- **Landed reads are shown together,** every 250 ms, so 800 of them do not mean 800 renders.
+
+`useWorkflowsTab` follows the tab through `chrome.tabs` events and sends Okta nothing. It learns that Workflows is signed
+out from a 401, and forgets it when that tab navigates. A read, never a look, wakes a tab Chrome put to sleep: it is
+reloaded once and the read waits up to 15 seconds for it.
 
 ## Component size and decomposition
 

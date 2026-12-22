@@ -93,6 +93,8 @@ export function makeUseOktaApiValue(overrides: UseOktaApiValue = {}): UseOktaApi
 
     // Core
     makeApiRequest: makeApiRequestFn(),
+    // No Workflows tab in a story: the read reports no response.
+    readWorkflows: asyncFn({ success: false, status: 0 }),
     // The "many calls, one tracked operation" wiring, in `CoreApi.runOperation`'s
     // real shape: `(name, items, task)`. The benign default runs `task` over each
     // item in order and reports a `BatchOutcome`, so a story exercises the

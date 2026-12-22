@@ -20,7 +20,7 @@ export { default as SortPill } from './SortPill';
 export { default as CopyButton } from './CopyButton';
 export { default as CopyableId } from './CopyableId';
 export { default as CopyIconButton } from './CopyIconButton';
-export { default as OpenInOktaLink } from './OpenInOktaLink';
+export { default as OpenInOktaLink, OktaTabLink } from './OpenInOktaLink';
 export { default as TextLink } from './TextLink';
 export { default as WashButton } from './WashButton';
 export { default as Modal, type GuardClose } from './Modal';

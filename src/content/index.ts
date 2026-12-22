@@ -2,8 +2,8 @@
  * @module content/index
  * @description The content script injected into Okta pages. It is the only context holding the
  * authenticated session, so every Okta fetch happens here. It routes runtime messages for page
- * context (group, user, app, policy, Okta origin) and for the generic API requests relayed by
- * the background scheduler.
+ * context (group, user, app, policy, Okta origin), for the generic API requests relayed by
+ * the background scheduler, and for the fixed reads of an Okta Workflows tab.
  *
  * @remarks
  * - Messages from any sender other than this extension are rejected.
@@ -14,7 +14,9 @@
  */
 
 import type { AppInfo, MessageRequest, MessageResponse, PolicyInfo } from '../shared/types';
+import { NO_HTTP_STATUS } from '../shared/scheduler/requestResult';
 import { createLogger } from '../shared/utils/logger';
+import { isWorkflowsUrl } from '../shared/utils/oktaUrl';
 import { oktaAppListItemSchema, oktaPolicyListItemSchema, parseOkta } from '../shared/schemas/okta';
 import {
   extractAppIdFromUrl,
@@ -24,6 +26,7 @@ import {
 } from './pageContext';
 import { handleMakeApiRequest } from './apiRequest';
 import { handleExtractSamlResponse } from './samlRequest';
+import { handleReadWorkflows } from './workflowsRead';
 import { injectIndicator } from './indicator';
 import { handleGetGroupInfo } from './groupHandlers';
 import { handleGetUserInfo } from './userHandlers';
@@ -90,6 +93,18 @@ function handleMessage(
     from: sender.id,
   });
 
+  // A Workflows page is a different site with its own session. It answers the fixed reads and
+  // nothing written for the Okta org (`docs/adr/0040-read-okta-workflows.md`).
+  if (request.action !== 'readWorkflows' && isWorkflowsUrl(window.location.href)) {
+    log.warn('Refused on a Workflows page', { action: request.action });
+    sendResponse({
+      success: false,
+      error: 'Not available on a Workflows page',
+      status: NO_HTTP_STATUS,
+    });
+    return true;
+  }
+
   switch (request.action) {
     case 'getGroupInfo':
       handleGetGroupInfo().then(sendResponse);
@@ -123,6 +138,10 @@ function handleMessage(
       // Answers with one base64 assertion or a failure. The fetched page never
       // crosses this boundary (`content/samlRequest`).
       handleExtractSamlResponse(request.endpoint).then(sendResponse);
+      return true;
+
+    case 'readWorkflows':
+      handleReadWorkflows(request.read).then(sendResponse);
       return true;
 
     case 'getOktaOrigin':

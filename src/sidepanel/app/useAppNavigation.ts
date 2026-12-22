@@ -96,6 +96,12 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
     handleTabChange('selection');
   };
 
+  // The Flows section. Which flow to open is held by `FlowsProvider`, not here.
+  const handleShowFlows = useCallback(() => {
+    setActiveTab('flows');
+    chrome.storage.local.set({ [SELECTED_TAB_KEY]: 'flows' });
+  }, [setActiveTab]);
+
   // The cross-entity jumps, and the seeded new rule. Wrapped in `useCallback` so `navigationHandlers`
   // below keeps a stable identity — `NavigationProvider` memoizes on it.
   const handleNavigateToRule = useCallback(
@@ -248,6 +254,7 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
     showSection,
     handleTabChange,
     handleOpenSelection,
+    handleShowFlows,
     handleNavigateToRule,
     handleNavigateToGroup,
     handleNavigateToExport,

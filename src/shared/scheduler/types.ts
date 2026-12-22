@@ -7,6 +7,7 @@
  * @see docs/scheduler.md
  */
 
+import type { WorkflowsRead } from '../workflows/types';
 import type { PlanSummary } from './plan';
 
 /**
@@ -49,6 +50,11 @@ export interface QueuedRequest {
    * query carries admin-typed values. Absent (or `true`) logs the endpoint whole.
    */
   logQuery?: boolean;
+  /**
+   * Set for a read of an Okta Workflows tab, which is sent as `readWorkflows` in place of
+   * `makeApiRequest`. {@link endpoint} is then the route with its ids left out.
+   */
+  workflowsRead?: WorkflowsRead;
   resolve: (response: RequestResult) => void;
   reject: (error: Error) => void;
   retryCount: number;
@@ -263,6 +269,11 @@ export interface RequestFailure {
    * it. Read it with `wasCancelled` (`shared/scheduler/requestResult`).
    */
   cancelled?: true;
+  /**
+   * `true` when Workflows answered and the answer was not in the tested shape, so `status`
+   * can be a 200. Nothing of the answer is carried.
+   */
+  unreadable?: true;
 }
 
 /**

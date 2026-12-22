@@ -334,7 +334,7 @@ export class SelectionStore {
    *
    * A *first* origin, arriving while the basket is empty, is not a change.
    *
-   * @param origin - Okta org origin, or `null` while it is unknown.
+   * @param origin - The org, from `oktaOrgKeyOf`, or `null` while it is unknown.
    */
   setOrigin(origin: string | null): void {
     if (origin === this.origin) return;

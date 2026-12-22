@@ -25,7 +25,7 @@ external message surface.
 | Secret handling  | XSRF (request-forgery) token read from the page DOM per request, never persisted/logged/messaged                                                                                |
 | Trust boundary   | Same-origin + method allow-list enforced independently at the background entry and the content-script fetch site                                                                |
 | Code execution   | No `eval`/`new Function`/`innerHTML`/`dangerouslySetInnerHTML` in production; rule expressions use a real parser; explicit pinned CSP (Content Security Policy)                 |
-| Response data    | Every Okta response validated with zod (a schema validator) before any field is read; only six allow-listed response headers cross the message boundary                         |
+| Response data    | Every Okta response validated with zod (a schema validator) before any field is read; only allow-listed response headers cross the message boundary                             |
 | Data at rest     | No credentials in storage; request log and tab state in memory only; undo history capped and expired after 30 days (holds prior profile values, risk 2); 90-day audit retention |
 | External surface | No `externally_connectable`, no `onMessageExternal`; host access scoped to three Okta domains                                                                                   |
 
@@ -46,7 +46,7 @@ Side panel (useOktaApi)  →  Background (ApiScheduler)  →  Content script (fe
 
 - **Side panel** ([`src/sidepanel/`](../src/sidepanel/)) never calls Okta directly. Every
   API call is a `scheduleApiRequest` message to the background, sent by `makeApiRequest`
-  ([`useOktaApi/core.ts`](../src/sidepanel/hooks/useOktaApi/core.ts)).
+  ([`useOktaApi/core.ts`](../src/sidepanel/hooks/useOktaApi/core.ts)). A Workflows read is a `scheduleWorkflowsRead` message (§5).
 - **Background service worker** ([`src/background/index.ts`](../src/background/index.ts))
   owns the `ApiScheduler` and is the message-policy boundary.
 - **Content script** ([`src/content/`](../src/content/)) is injected only on Okta origins,
@@ -56,7 +56,7 @@ The live session and XSRF token exist only in the content script and are never p
 passed across extension messages. Full architecture: [`architecture.md`](./architecture.md).
 
 **The background also originates traffic.** Two background-owned callers schedule Okta
-requests with no side panel open: the org-snapshot walk (a page-by-page read of the org's groups, apps, rules and
+requests with no side panel open: the org-snapshot walk (groups, apps, rules and
 assignments)
 ([`snapshotBridge.ts`](../src/background/snapshotBridge.ts), armed by
 [`snapshotScheduler.ts`](../src/background/snapshotScheduler.ts) on tab navigation and a
@@ -64,8 +64,8 @@ assignments)
 ([`rateLimitThreshold.ts`](../src/background/rateLimitThreshold.ts)). The background cannot
 fetch Okta itself, so each request exits through the same scheduler and content-script
 choke point, at `low` priority, against a tab whose URL parses as an Okta origin
-(`oktaOriginOf`). The snapshot walk can run without a user gesture, so it is opportunistic
-and does nothing when no logged-in Okta tab exists.
+(`oktaOriginOf`), which an Okta Workflows site never does. The snapshot walk can run without a
+user gesture and does nothing without a logged-in Okta tab.
 
 **Content-script re-injection.** On install or update, MV3 orphans the content script in
 every open Okta tab without injecting the new one.
@@ -111,7 +111,7 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
   script's `handleMessage` does the same. This defends against other installed extensions.
 - **Tab-origin rejection.** `rejectIfFromTab` rejects any message with `sender.tab` set, so a
   content script (a page context) can never drive an authenticated Okta request. It fronts
-  `scheduleApiRequest`, `pauseScheduler`, `resumeScheduler`, `clearSchedulerQueue`,
+  `scheduleApiRequest`, `scheduleWorkflowsRead`, `pauseScheduler`, `resumeScheduler`, `clearSchedulerQueue`,
   `updateOperationPlan` and `syncSnapshot`. The only unguarded actions are the two data-free
   reads `getSchedulerState` and `getSchedulerMetrics`. Pinned by `background/index.test.ts`
   ("rejects tab-originated privileged actions"). The side panel's own listeners
@@ -122,10 +122,10 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
   `method` must be in `{GET, POST, PUT, PATCH, DELETE}`, `priority` in
   `{interactive, high, normal, low}`, `reason` a string of at most `MAX_REASON_LENGTH` (80)
   characters, and `logQuery` a boolean. Anything else is rejected, never coerced. The
-  `reason` is persisted in the request log, so the cap bounds what a malformed caller can put
-  in storage; `shared/requestLog.ts` re-applies it for background-internal callers.
+  cap bounds what reaches the stored request log; `shared/requestLog.ts` re-applies it for
+  background-internal callers.
   `logQuery: false` only narrows what the log stores.
-- **`updateOperationPlan` is validated and gates only a declared pace.** A plan is the request budget an operation declares. `isValidPlanUpdate`
+- **`updateOperationPlan` is validated and gates only a declared pace.** `isValidPlanUpdate`
   caps the plan id (64), plan name (80) and leg count (16), holds every leg `endpoint` to the
   same single-`/` shape, and holds `maxPerMinute` to an integer from 1 to
   `MAX_PACE_PER_MINUTE`. The ledger cannot reserve or redirect a request; the one thing it
@@ -138,8 +138,8 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
   HTTP status per collection, never rows.
 - **Scheduler-routed transport.** `makeApiRequest` is the only emitter of
   `scheduleApiRequest`. `sendMessage` ([`core.ts`](../src/sidepanel/hooks/useOktaApi/core.ts))
-  is a direct side-panel to content-script message that carries no Okta API calls; its only
-  caller is `extractSamlResponse`. The page readers (`getGroupInfo`, `getUserInfo` and the
+  messages the content script directly and carries no Okta API calls; its only caller is
+  `extractSamlResponse`. The page readers (`getGroupInfo`, `getUserInfo` and the
   like) use `chrome.tabs.sendMessage` from
   [`useOktaTabContext`](../src/sidepanel/hooks/useOktaTabContext.ts).
 - **No external surface.** No `externally_connectable` key in the manifest and no
@@ -151,13 +151,10 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
   fragment of it or a header, and a failure is reported without the URL. It runs the same
   same-origin and normalisation guards and sender validation as every other fetch, and takes
   a path only: the panel strips Okta's absolute `appLinks` URL to `pathname + search` and
-  refuses any link off the org's origin (`ssoPathFrom`). It stays off the scheduler because
-  it is a user-initiated page load, never looped or batched. It is not a read: it mints a real
-  assertion and records an app sign-on in the org's System Log, which the UI states before the
+  refuses any link off the org's origin (`ssoPathFrom`). It stays off the scheduler because it is one user-initiated page load. It mints a real assertion and records an app sign-on in the org's System Log, which the UI states before the
   control that causes it ([`api-explorer.md`](./api-explorer.md)). `FEATURE_FLAGS.explorer`
-  and `FEATURE_FLAGS.samlTracer` are both `false` in `src/sidepanel/featureFlags.ts`, so no
-  screen in the built panel sends this action today; the content-script handler still ships
-  and answers it.
+  and `FEATURE_FLAGS.samlTracer` are both `false` in `src/sidepanel/featureFlags.ts`, so no screen sends this
+  action today; the handler still ships and answers it.
 
 ---
 
@@ -168,9 +165,8 @@ Enforced at the single fetch choke point,
 
 - **Same-origin path guard.** `isSameOriginPath(endpoint)` rejects non-strings, anything not
   starting with a single `/`, and `//host`, then re-parses `new URL(endpoint, window.location.origin)`
-  and requires the origin to match the current Okta page. It is a second, independent copy of
-  the background's check. The request URL is always `window.location.origin + endpoint`; the
-  origin is never taken from the message.
+  and requires the origin to match the current Okta page. It repeats the background's check independently. The origin is never
+  taken from the message.
 - **Path-normalisation guard.** `isNormalizedPath(endpoint)`
   ([`shared/utils/apiPath.ts`](../src/shared/utils/apiPath.ts)) requires the path to survive
   a parse unchanged (`new URL(path, origin).pathname === path`). The URL is built by
@@ -178,8 +174,7 @@ Enforced at the single fetch choke point,
   admin console. The query string is left as assembled, because Okta's `search` and `filter`
   expressions carry spaces and quotes that a round trip would reject.
 - **HTTP-method allow-list.** `ALLOWED_METHODS = {GET, POST, PUT, PATCH, DELETE}`. There is
-  deliberately no path allow-list; the two path guards and the method list are the whole
-  contract.
+  deliberately no path allow-list.
 - **Response-header allow-list.** Only six headers cross the message boundary back to the
   background: `FORWARDED_RESPONSE_HEADERS` = `link`, `x-rate-limit-limit`,
   `x-rate-limit-remaining`, `x-rate-limit-reset`, `x-total-count`, `x-okta-request-id`,
@@ -187,8 +182,8 @@ Enforced at the single fetch choke point,
   naming one: the rate-limit trio feeds `rateLimitDetector.parseHeaders`; `link` drives every
   paginated walk; `x-total-count` feeds `syncMeta.readTotalCount` and the app-assignment count
   probe; `x-okta-request-id` is recorded for this panel's own writes so Activity can name this
-  panel as the actor. The failure arm carries the bag too, because a 429's reset and remaining
-  headers are the only statement of when the scheduler may resume. Pinned by
+  panel as the actor. The failure arm carries them too, because only a 429's headers say when the scheduler may
+  resume. Pinned by
   `content/apiRequest.test.ts` ("forwarded response headers").
 - **Okta's error causes (failure arm only).** `oktaErrorCauses` (`shared/schemas/okta.ts`)
   keeps at most `OKTA_ERROR_CAUSES_MAX` (5) `errorCauses[].errorSummary` strings of at most
@@ -196,10 +191,24 @@ Enforced at the single fetch choke point,
   re-validates (`readOktaRejection`). Okta can echo the admin's filter back in this text, so
   it renders as React-escaped text only and is never logged.
 - **XSRF token isolation.** `getXsrfToken()` reads `#_xsrfToken` from the page DOM at fetch
-  time and sets the `X-Okta-Xsrftoken` header only when present. It is never written to
-  `chrome.storage`, IndexedDB or `localStorage`, never returned across a message, and never
-  logged; only a `{ present: boolean }` flag is logged. A regression test asserts the token
-  never reaches logged output ([`content/index.test.ts`](../src/content/index.test.ts)).
+  time and sets the `X-Okta-Xsrftoken` header only when present. It is never stored, never returned across a message, and never logged; only a
+  `{ present: boolean }` flag is ([`content/index.test.ts`](../src/content/index.test.ts)).
+
+### Okta Workflows reads
+
+[`content/workflowsRead.ts`](../src/content/workflowsRead.ts) reads an undocumented API on the
+Workflows host, under the limits of [ADR 0040](./adr/0040-read-okta-workflows.md).
+`scheduleWorkflowsRead` names one of seven `GET`s and its ids, never a path. The background and
+the content script each check it with `parseWorkflowsRead`, which refuses a field it does not
+name.
+
+- **Workflows hosts only, and nothing else there.** `readWorkflows` is refused on any other
+  page, and every other action is refused on a Workflows page.
+- **Only named fields leave the page** ([`schemas/workflows.ts`](../src/shared/schemas/workflows.ts)).
+  `client_token`, which a flow list carries, never does (`content/workflowsRead.test.ts`).
+- **It fails closed.** A redirect counts as an ended session. Non-JSON and any other shape fail
+  as unreadable. A failure carries a fixed sentence, a status and the rate-limit headers, never
+  the answer.
 
 ---
 
@@ -209,9 +218,10 @@ Enforced at the single fetch choke point,
   defines the schemas. `parseOkta()` throws on failure and logs only each issue's `path` and
   `code`, never the received value. Single-entity reads and writes validate strictly; list,
   search and membership responses go through `parseOktaList()`, which drops and logs
-  malformed items (counts only). Every Okta response is untrusted and is validated before any
-  field is read or branched on. The content script passes a scheduled request's JSON through
-  untouched, and the side panel validates it where it is read. The compiler holds that line:
+  malformed items (counts only). Every Okta response is
+  untrusted and validated before any field is read. The content script passes an Okta API request's JSON through
+  untouched, and the side panel validates it where it is read; a Workflows answer is parsed in
+  the page (§5). The compiler holds that line:
   `data` on the scheduler's result is typed `unknown`, and `fetchAllPages` requires a schema.
   `oktaUserSchema` and `oktaAppUserSchema` (app-assignment rows) strip unnamed keys:
   Okta returns `credentials.password` and `credentials.recovery_question` on a user. The
@@ -246,15 +256,12 @@ Enforced at the single fetch choke point,
   `safeRegex.ts` and its adversarial test corpus need a security review.
 - **"Cannot evaluate" is never reported as "does not match."**
   `tryEvaluateRuleExpression()` returns `match | no-match | unevaluable` using three-valued
-  logic, so an unresolved operand poisons only the sub-expressions that depend on it. These
-  answers drive membership attribution, so conflating the two would present a confidently
-  wrong access answer. Group-membership functions (`isMemberOfGroup*`, including the regex
+  logic, so an unresolved operand poisons only the sub-expressions that depend on it. Conflating the two would present a wrong access answer. Group-membership functions (`isMemberOfGroup*`, including the regex
   one) resolve only when the caller supplies the user's complete group list
   (`RuleGroupContext`); `app.*` context is always `unevaluable`.
 - **A failed load is never reported as an attribution.** A user's groups classified against a
   rule list that could not be fetched would all look like exactly known manual adds, so
-  `hooks/useUserMemberships` reports "could not obtain the rules" as unclassified. The org
-  snapshot holds the same line. A walk that stops throws a `PaginatedFetchError` carrying the
+  `hooks/useUserMemberships` reports "could not obtain the rules" as unclassified. A snapshot walk that stops throws a `PaginatedFetchError` carrying the
   failing page's HTTP status ([`shared/utils/oktaPagination.ts`](../src/shared/utils/oktaPagination.ts)),
   the status reaches per-collection sync metadata, and Home tells a 401/403 from any other
   failure instead of rendering a partial walk as a complete org. A later success clears an
@@ -265,7 +272,7 @@ Enforced at the single fetch choke point,
 - **Okta-origin validation.** `isOktaUrl()` in
   [`shared/utils/oktaUrl.ts`](../src/shared/utils/oktaUrl.ts) parses the hostname with
   `new URL`, requires `https:`, and matches a hardcoded domain list by exact or dot-suffix
-  equality. Unit tests reject `okta.com.evil.com`, `evilokta.com` and non-HTTPS URLs.
+  equality. It refuses Workflows hosts and Okta's own public sites, such as `help.okta.com`. Unit tests reject `okta.com.evil.com`, `evilokta.com` and non-HTTPS URLs.
 - **CSV and export injection.** `escapeCSV()` in
   [`shared/utils/csvUtils.ts`](../src/shared/utils/csvUtils.ts) applies RFC 4180 quoting and
   a formula guard (a string starting with `= + - @ tab CR` gets a leading quote). `generateCSV()`
@@ -285,17 +292,14 @@ Enforced at the single fetch choke point,
 - **Least-privilege manifest.** [`manifest.json`](../manifest.json) scopes content-script
   `matches` and `host_permissions` to `*.okta.com`, `*.oktapreview.com` and
   `*.okta-emea.com`, with no `<all_urls>`, and pins an explicit `content_security_policy`.
-  The seven `permissions` each map to a real consumer:
+  The five `permissions` each map to a real consumer:
   - `storage`: `chrome.storage.local` (undo history, working set, saved collections,
     saved Activity views, selected tab, two first-run flags), `chrome.storage.session` (the request log, the Rules
     tab's state and the rate-limit memo, all memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
-  - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click and the context menu.
+  - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click (on any page) and the context menu.
   - `contextMenus`: one "Open Unbound for Okta" page item, limited by `documentUrlPatterns`
     to the three Okta domains.
-  - `notifications`: the one notice shown when the toolbar icon is clicked on a non-Okta page.
-  - `activeTab`: the toolbar-click flow reads the active tab's URL on non-Okta pages, which
-    host permissions do not cover.
   - `alarms`: the daily audit-retention and undo-history sweep, the hourly tab-state cleanup and the periodic
     org-snapshot attempt.
   - `scripting`: used in exactly one place,
@@ -332,9 +336,8 @@ Enforced at the single fetch choke point,
   `maxSize` is clamped to 50 on read, so at most 50 profile entries are held.
   - A single-user profile-update entry carries the **prior and new values** of the attributes
     it touched. Prior values are kept for the first `MAX_CAPTURED_ATTRIBUTES` (25) attributes,
-    and every value is bounded at `MAX_CAPTURED_VALUE_CHARS` (1024). An over-cap value is omitted entirely rather than truncated, since
-    a prefix is still PII (personal data) with none of the restore utility, and the change is
-    then marked unrestorable.
+    and every value is bounded at `MAX_CAPTURED_VALUE_CHARS` (1024). An over-cap value is omitted, not truncated, since
+    a prefix is still PII (personal data), and the change is marked unrestorable.
   - A bulk profile-set entry carries one prior value per user, for at most
     `MAX_CAPTURED_COHORT` (100) users and `MAX_CAPTURED_BULK_VALUE_CHARS` (256) characters
     each. A run over the cohort cap is refused before it writes.
@@ -358,10 +361,9 @@ Enforced at the single fetch choke point,
   profile patch is scheduled, so no caller can reach the endpoint with a credential key and
   none can be captured for undo.
 - **API request log (bounded and redacted).**
-  [`shared/requestLog.ts`](../src/shared/requestLog.ts) persists a rolling log of every
-  settled Okta request to `chrome.storage.session` under `apiRequestLog`, captured in the
-  scheduler so it sees side-panel and background traffic. Session storage is memory only, so
-  the log is never on disk and is gone when the browser closes. Endpoints pass through
+  [`shared/requestLog.ts`](../src/shared/requestLog.ts) keeps a rolling log of every
+  settled request in `chrome.storage.session` under `apiRequestLog`, captured in the scheduler.
+  Session storage is memory only, so the log is never on disk and is gone when the browser closes. Endpoints pass through
   `redactEndpoint` ([`shared/utils/redact.ts`](../src/shared/utils/redact.ts)) before they
   reach storage: each path segment and query value is percent-decoded, then Okta-id-shaped,
   email-shaped and phone-shaped substrings become placeholders. The log holds at most 50
@@ -400,6 +402,8 @@ Enforced at the single fetch choke point,
   lint ([`lintCopy.ts`](../src/sidepanel/components/rules/builder/lintCopy.ts)) prints
   attribute values from those users on screen, each cut at `VARIANT_VALUE_MAX_CHARS` (60).
   They are never logged, stored or exported.
+- **Okta Workflows (memory only).** Folders, flows, connections and step text, which can hold a
+  secret, are never logged, stored or exported. The request log keeps a read's route without ids.
 - **Working set (Home).** [`shared/storage/workingSetStore.ts`](../src/shared/storage/workingSetStore.ts)
   persists pinned and recently-viewed entities in one `chrome.storage.local` key, scoped by
   org origin so an admin working across two orgs never sees one org's names in the other.
@@ -407,9 +411,8 @@ Enforced at the single fetch choke point,
   capped at 5 per org and expires after 14 days; `pinned` is capped at 20 and does not expire.
 - **Selection basket (memory only, never written to disk).**
   [`selectionStore.ts`](../src/sidepanel/selection/selectionStore.ts) (the users, groups and
-  rules you tick as you browse) is deliberately not persisted. The working set is bounded at twenty rows per org; a basket has no such bound, and
-  `chrome.storage` is plaintext with no TTL. A cohort worth keeping is saved as a
-  named collection.
+  rules you tick as you browse) is deliberately not persisted. It has no row bound, and `chrome.storage` is plaintext with no
+  TTL.
 - **Saved collections.** [`collectionStore.ts`](../src/sidepanel/selection/collectionStore.ts)
   persists named cohorts in one `chrome.storage.local` key, with `workingSetStore`'s
   `{ version, origins }` envelope and untrusted-input `normalizeFile`, scoped by org origin. A
@@ -418,9 +421,9 @@ Enforced at the single fetch choke point,
   decides per save (`Remember display names`). No email, status, profile or member list is
   stored. The caps are 20 collections per org and 2,000 rows each, enforced in the writer and
   re-applied on read; an over-cap save is refused whole. There is no TTL, so the worst case is
-  40,000 display names in plaintext per org, registered as
-  [risk 1](./security-risks.md#risk-1-data-on-disk-is-not-encrypted) and argued in
-  [ADR-0006](./adr/0006-saved-collections.md).
+  40,000 plaintext display names per org
+  ([risk 1](./security-risks.md#risk-1-data-on-disk-is-not-encrypted),
+  [ADR-0006](./adr/0006-saved-collections.md)).
 - **Saved Activity views.** [`savedViewStore.ts`](../src/sidepanel/activity/savedViewStore.ts)
   keeps saved filters in one `chrome.storage.local` key, `okta_unbound_activity_views`, read
   only through `select(file, origin)`. A view holds enums, a range preset, entity ids and
@@ -432,9 +435,8 @@ Enforced at the single fetch choke point,
 - **Activity events and recorded request ids (memory only, session only).** The Activity
   panes ([`activity.md`](./activity.md)) render System Log events, which carry IP addresses,
   approximate geolocation, user agents and session ids. They live in the reading hook's React
-  state and are discarded when the pane unmounts or the panel closes. They are never written
-  to `chrome.storage`, IndexedDB or the entity cache, never exported (there is no Activity
-  CSV), and never logged: `activityOperations` logs the scope kind and outcome only and passes
+  state until the pane unmounts. They are never stored or cached, never exported (there is no
+  Activity CSV), and never logged: `activityOperations` logs the scope kind and outcome only and passes
   `logQuery: false`, so the request log records `/api/v1/logs?<withheld>`. Event content
   leaves the panel only by a copy the admin presses: one whole event as JSON, or one value.
   The other reads the Activity pictures make on request are React state only and never
@@ -463,6 +465,6 @@ Enforced at the single fetch choke point,
 
 ## 8. Residual risks & known gaps
 
-The findings register is [`security-risks.md`](./security-risks.md). It lists each risk that remains
-with its severity, why it remains, what limits it and what covers the rest, then the
-reproducible checks a reviewer can run and how to report a vulnerability.
+The findings register is [`security-risks.md`](./security-risks.md). It gives each
+risk's severity, reason and limits, the checks a reviewer can run, and how to report a
+vulnerability.

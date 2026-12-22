@@ -47,7 +47,8 @@ before spending it).
 ## Not every message is a scheduled request
 
 `makeApiRequest` is the only emitter of `scheduleApiRequest`, and every Okta `/api/v1` call
-goes through it. `coreApi.sendMessage` goes straight to the content script with no scheduler,
+goes through it. `coreApi.readWorkflows` is the only emitter of `scheduleWorkflowsRead`, the one
+other scheduled message ([Okta Workflows reads](#okta-workflows-reads)). `coreApi.sendMessage` goes straight to the content script with no scheduler,
 and its only caller is `extractSamlResponse`. That action mints a real sign-on in the org's
 System Log (Okta's event record), so it is user-initiated, one at a time, and never looped or batched
 ([api-explorer.md](./api-explorer.md), [security.md](./security.md) §4). The page readers
@@ -71,13 +72,16 @@ every `next`-link page carries it, and a coalesced GET is recorded under its lea
 
 ## Rate limits, gates and seats
 
-`bucketOf(endpoint)` is `/api/v1/{first resource segment}`; a path of another shape keys under
-itself.
+`bucketOf(endpoint)` is `/api/v1/{first resource segment}`. Every Workflows path is the one
+`WORKFLOWS_BUCKET` (`/app/api`); a path of another shape keys under itself.
 
 - **An observed bucket answers for itself**, so an exhausted `/api/v1/apps` never stalls a
   `/api/v1/groups` lookup.
 - **An unobserved bucket falls back to the global backstop**, the most-restrictive observation
   anywhere (`GLOBAL_GATE`, `'*'`).
+- **The Workflows bucket always answers for itself**, observed or not. Its budget is separate,
+  so it never reads the backstop, and its observations and in-flight reads never count
+  towards it. An exhausted Okta bucket does not stall a Workflows read, nor the reverse.
 
 `drainQueue` scans the priority-ordered queue (`interactive`, `high`, `normal`, `low`) for the
 first request whose own gate (the hold on its bucket) is clear rather than stopping at the head.
@@ -99,8 +103,13 @@ delayed or failed by it.
 unconditionally, unlike the gate. A bucket at its cap returns `'gated'`, so `drainQueue` tries
 the next request. At the soft gate and on the settle path (`shouldEnterCooldown`), an observed
 bucket is charged its own in-flight count, excluding the settling request, whose spend Okta had
-already counted. Only the backstop and the unusable-quota fallback keep the whole-`activeRequests`
-charge.
+already counted. Only the backstop and the unusable-quota fallback are charged everything in flight,
+Workflows reads aside.
+
+**Two failures are retried, with backoff.** A 429, and a send that threw or passed the 30-second
+`requestTimeout`, go back in the queue at `high` priority after `retryDelay` (2 seconds, doubled
+each time), up to `maxRetries` (3 in the background). Every other failure settles at once
+(`RETRYABLE_STATUSES`).
 
 **`interactive` gets no exemption from the ceilings.** It jumps the soft gate and the queue's
 priority order, but not either seat ceiling or a hard-exhausted bucket (`isLimitExceeded`).
@@ -142,10 +151,11 @@ waits for the scheduler's 50ms fallback tick, which keeps running while anything
 Use a pace for an operation that would otherwise spend most of a low org-wide budget (`/api/v1/apps`). It is a
 courtesy per operation, not a per-bucket ceiling: two paced plans add up, unplanned requests
 are uncapped, and the bucket cooldown stays the backstop
-([ADR 0022](adr/0022-a-plan-may-pace-itself.md)).
+([ADR 0022](adr/0022-a-plan-may-pace-itself.md)). Reading many flows uses the largest cap
+([below](#okta-workflows-reads)).
 
 The ledger is authoritative on one question only, whether an operation is still running.
-`cancelPlan(planId)` closes the plan, drops only that plan's queued requests, and tombstones
+`cancelPlan(planId)` closes the plan, drops only that plan's queued requests, stops its retries, and tombstones
 the id (marks it closed) in a bounded FIFO (first in, first out; `MAX_CANCELLED_PLANS`, 64) so a later request carrying it is rejected
 with `OperationCancelledError`. `clearQueue()`
 resets the ledger and tombstones the plans it forgets.
@@ -155,6 +165,37 @@ for a walk. `loadQualificationSubject` is the reference two-leg plan: an `exact`
 user and an `atLeast` leg for the group walk. Declarations travel as one `updateOperationPlan` message with a discriminated `op`
 (`declare | refine | complete | cancel`), validated like `scheduleApiRequest`
 ([security.md](./security.md) §4).
+
+## Okta Workflows reads
+
+A Workflows read is sent to the Workflows tab, not the Okta one. `useWorkflowsReader(tabId)`
+(`sidepanel/flows/`) sends it as `scheduleWorkflowsRead`, and the scheduler passes it to the tab
+as `readWorkflows`. It shares the queue, seats, plans, cancellation and session suspension with
+every other request ([ADR 0040](adr/0040-read-okta-workflows.md)).
+
+- **The message names a read, never a path.** The content script builds the path. The scheduler
+  files the read under `WORKFLOWS_ROUTES` (`/app/api/publisher/flo/{id}`), so a run over 800
+  flows is one endpoint in the request log, with no ids. Identical reads are merged by the read
+  itself, since the route cannot tell two flows apart.
+- **Workflows spells its headers `x-ratelimit-*`.** `parseHeaders` reads both spellings.
+- **It never triggers the warning-threshold probe**, which asks the Okta org.
+- **`readMany` is one `runOperation`** with its plan declared on the Workflows tab, paced at
+  `MAX_PACE_PER_MINUTE` (1,000). Flow reads report no limit, so the cap is ours. It leaves
+  single reads room under the 1,200 a minute ADR 0040 allows. The cap holds one run. Two at
+  once are each paced, and nothing paces them together. Listing is one run for each level of
+  folders, so each level, and the read of every flow after it, starts a fresh minute.
+- **A run ends with its tab or its org.** `FlowsSession` aborts the `signal` it gave `readMany`,
+  and `runOperation` starts nothing more and cancels that run's plan alone. Reads already sent
+  settle and are dropped, and one that fails is not retried.
+- **One failed read does not stop the run.** A cancel or an ended session does. A read that was
+  never sent, or that a cancel dropped, is not reported, so its flow stays "not read".
+- **`unreadable: true` on a failure** means Workflows answered and the answer was not in the
+  tested shape. Its `status` can be 200.
+- **The Workflows session is suspended apart from the Okta one**, and never appears in
+  `expiredSessionTabIds`. A pane waiting for the Okta sign-in reloads when that list empties, so
+  an ended Workflows session must not hold it. `FlowsProvider` learns of it from the read.
+- **A run's first read goes alone.** After a sign-in the scheduler still lets one probe through
+  at a time, and reads sent beside it would settle against the old 401 and stop the run.
 
 ## A 401 suspends the session, not the request
 
@@ -167,7 +208,7 @@ is not marked, because its first attempt may have reached Okta. In-flight reques
 land, and their 401 carries no mark.
 
 **Interrupted work is resumable, never re-sent on its own**
-([ADR-0028](adr/0028-interrupted-work-can-be-resumed.md)). The scheduler retries nothing. Once
+([ADR-0028](adr/0028-interrupted-work-can-be-resumed.md)). The scheduler never re-sends it. Once
 the session is back, a read that failed on the 401 reloads once on its own
 (`useReloadAfterSignIn`, only while the pane, a labelled part of a detail screen, is on screen), and a
 write run may offer a confirmed _Run again for N not sent_, counting exactly the rows whose

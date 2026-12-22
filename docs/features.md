@@ -1,20 +1,12 @@
 # Feature register
 
-What the app does today, feature by feature, including features that are
-disabled, withheld or half-built. [features-plan.md](./features-plan.md) is the
-backlog of what to build. An entry here is a feature, something the app can do. A
-task is something an admin wants done, a row on Home that leads to a feature, and
-one feature can serve several tasks.
+What the app does today, including what is disabled, withheld or half-built.
+[features-plan.md](./features-plan.md) is the backlog. A feature is something the
+app can do; a task is a row on Home that leads to one.
 
-Unfamiliar word? See the [glossary](./README.md#glossary). Words the entries
-use: a tab is one of the panel's sections, such as Home or Users. A page is one
-entity's detail screen, and a pane is one labelled part of a page's body. A verb
-is an action the panel offers, such as Add or Deactivate. The Spine is Home's
-column of task kinds, and a chooser is the picker a Home row opens to ask which
-user, group or app. A roster is a group's people, as its Members pane lists
-them. Deprovisioned is the Okta user status the Admin Console labels
-Deactivated. The register here is this document, not the action strip's
-selection register.
+Unfamiliar word? See the [glossary](./README.md#glossary). A tab here is one of the
+panel's sections, a page is one entity's detail screen, and a chooser is the picker a
+Home row opens to ask which user, group or app.
 
 ## Statuses
 
@@ -26,11 +18,9 @@ selection register.
 
 ## Keeping it current
 
-When a feature's behaviour or status changes, edit its entry and the table below
-in the same change. Disabled and Withheld entries live only under **Disabled and
-withheld**; move an entry in or out when its status changes. The same change
-updates the task rows on Home that lead to the feature
-([home-feature-list.md](./home-feature-list.md)).
+When a feature's behaviour or status changes, the same change edits its entry, the table
+below and the Home task rows that lead to it ([home-feature-list.md](./home-feature-list.md)).
+Disabled and Withheld entries live only under **Disabled and withheld**.
 
 ## Features that are not plainly Shipped
 
@@ -100,14 +90,14 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Needs refinement
 **Where:** Home tab, under the search box (Spine)
 
-- Lists the tasks an admin can get done by kind: Users, Groups, Apps, Rules and Policies down the left edge, the chosen kind's tasks beside them.
-- Each row leads in one press to the page, pane, check or verb that does it, stopping only at that feature's own confirm. A line under the list says nothing changes in Okta until that confirm.
-- A row with nothing to act on asks which entity: the Okta tab's page first, then pins of that kind, then a search. A task between two entities asks for both.
+- Lists admin tasks by kind: Users, Groups, Apps, Rules and Policies.
+- Each row leads in one press to the page, pane, check or verb that does it, stopping only at its confirm. A line below says nothing changes in Okta before it.
+- A row with nothing to act on asks which entity: the Okta tab's page, pins of that kind, then search. A two-entity task asks for both.
 
 **Gaps**
 
 - Tasks whose destination has no entry point are left out: Export, History and Undo, the Rules list's duplicates, member sources by rule.
-- A chooser's group or user search that fails resolves empty and reads "The search returned no groups" (the same `searchGroups` and `searchUsers` behaviour as Paste an id).
+- A chooser's group or user search that fails resolves empty and reads "The search returned no groups".
 
 **Code:** `src/sidepanel/components/home/spine/taskRegistry.ts`, `src/sidepanel/components/home/spine/TaskSpine.tsx`
 
@@ -134,12 +124,12 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Needs refinement
 **Where:** Users tab, user page, Activity pane
 
-- Shows what was done to a person (groups, apps, status, account, factors) and who or what did it: a person, the person themself, a group rule, Okta Workflows, an API token, Okta, or this panel.
+- Shows what was done to a person (groups, apps, status, account, factors) and who did it: a person, themself, a group rule, Okta Workflows, an API token, Okta, or this panel.
 - Also shows their sign-ins, the apps they opened, lockouts, and everything they did to anyone (Done by).
-- Each view opens on a picture; selecting a mark reads its events in place, and picture and list follow each other. Investigations open everything by one actor, request or session, at the range of the pane they came from, and draw a histogram of events over time: landed against refused, the unread part hatched, a range you select narrows the list, and zoom reads nothing more.
-- The opening read covers the chosen range and kind, up to 3 pages (3,000 events), stoppable from the activity bar. **Read 3 more pages** goes on from where it stopped.
+- Each view opens on a picture tied to its list: selecting a mark reads its events in place. Investigations open everything by one actor, request or session, at the range they came from, with a histogram of landed and refused events: the unread part is hatched, selecting a range narrows the list, and zoom reads nothing more.
+- The opening read covers the chosen range and kind, up to 3 pages (3,000 events), stoppable from the activity bar. **Read 3 more pages** continues it.
 - Search the events read (people, apps, addresses, types), and narrow them by actor, person, group, app, kind, event type, outcome, address or country, each included or excluded. **Refused** (failed or denied by Okta), **Admin changes** and **Sign-in trouble** are one press. Save a filter as a view; saved views and the last range and kind are kept in this browser, by org, and hold no names, searches or addresses. A refused event leads its row and says what was attempted; a landed event of a type that matters is marked **Notable**.
-- Opening an event shows its detail in a sheet at the pane's foot: outcome and Okta's reason, the actor and why it was named so, the targets, the source, Okta's verdicts, and links into Okta. From it, filter to or away from a value, or open that request, session or actor's events.
+- Opening an event shows a sheet: outcome and Okta's reason, the actor and why it was named so, targets, source, Okta's verdicts and links into Okta. From it, include or exclude a value, or open its request, session or actor.
 - About opens on access rewind: the groups and apps the person had just before and just after the latest change, each marked against today and tickable into the selection. It is withheld when today's list has not loaded, the changes do not reach back, or the two disagree. **Latest group removals** selects the newest run of removals, ready for Add to groups.
 - Sign-ins shows devices and sign-ins on one clock, with "two places within minutes" stated as a finding. Done by lists what the person changed, each item openable.
 - Session-only: events are held in memory and discarded with the panel.
@@ -193,7 +183,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page, Check group
 
-- Shows why a person is in a group, or not. A check opened without the group's type reads the group once, by id, before assessing, and says if it could not.
+- Shows why a person is in a group, or not. A check opened without the group's type reads the group once first, and says if it could not.
 
 **Code:** `src/sidepanel/components/users/UserQualificationSurface.tsx`, `src/sidepanel/components/qualification/GroupUserReport.tsx`
 
@@ -453,8 +443,9 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Groups tab, group page, Rules pane
 
 - Shows the rules that fill the group and those that read it, marking imported groups `From <source>`.
+- Lists flows holding the group's id, not lookups, tables or runtime values. Needs a Workflows tab or Home row; counts once read.
 
-**Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`
+**Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`, `GroupFlowsSection.tsx` beside it
 
 ### What a group grants
 
@@ -643,6 +634,29 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Code:** `src/sidepanel/components/rules/RuleLifecycleConfirms.tsx`, `src/sidepanel/hooks/useRuleLifecycle.ts`
 
+## Flows
+
+### Find a flow
+
+**Status:** Shipped
+**Where:** Flows tab
+
+- Lists, searches and filters every flow Workflows shows you, with its folder path. Read-only, through a Workflows tab in the window, on `okta.com` orgs.
+- **Read flows** searches inside steps. A match names the step and field, never the text, which can hold a secret.
+- States a miss only when every flow was listed and read, and says what is not searched.
+
+**Code:** `src/sidepanel/components/flows/FlowsListRung.tsx`, `src/sidepanel/components/flows/flowsListClaims.ts`
+
+### Flow page
+
+**Status:** Shipped
+**Where:** Flows tab, a flow's page
+
+- Shows its steps with Then and Else, what it calls and what calls a helper. Opening one reads up to 25 flows.
+- Text typed into a step is not shown, group ids and comparison words aside.
+
+**Code:** `src/sidepanel/components/flows/FlowDetailView.tsx`, `src/sidepanel/flows/chain.ts`
+
 ## Policies
 
 ### Draft a sign-in expression
@@ -809,7 +823,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Gaps**
 
-- No basket verb takes an app or a policy (every `needs` in `selection/verbs/definitions` names user, group or rule), and no from-selection export accepts them.
+- No Selection action or export takes an app or a policy.
 
 **Code:** `src/sidepanel/components/apps/AppsListPanel.tsx`, `src/sidepanel/components/policies/PoliciesListPanel.tsx`
 
@@ -829,7 +843,6 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 - Press Select on a list, then tick people, groups or rules; Select all shown adds the visible rows.
 - The selection follows you across tabs and shows its count in the panel top.
-- Ticked apps and policies are accepted and then lead nowhere (see Select apps and policies).
 
 **Code:** `src/sidepanel/components/shared/ListSelectionControls.tsx`, `src/sidepanel/selection/selectionStore.ts`
 
@@ -843,6 +856,16 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Code:** `src/sidepanel/selection/verbs/definitions/converters.ts`
 
 ## Panel top and navigation
+
+### Open the panel from any tab
+
+**Status:** Shipped
+**Where:** Toolbar icon, on any page; right-click on an Okta page
+
+- Uses the window's Okta tab, even behind another site, waking it if Chrome put it to sleep.
+- Changes org only when another org's tab comes to the front or the tab in use closes.
+
+**Code:** `src/shared/utils/oktaTabs.ts`, `src/sidepanel/hooks/useOktaTabContext.ts`
 
 ### Activity bar
 
@@ -876,7 +899,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Panel top, path line, the section label
 
-- See every section and where you left each one, then go to a section's list or straight back to the page you left there.
+- See every section and where you left each one, then go to its list or to the page you left there.
 
 **Code:** `src/sidepanel/components/panelTop/SectionSwitcher.tsx`, `src/sidepanel/components/panelTop/sectionSwitcherModel.ts`
 
@@ -921,7 +944,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Panel top, Refresh
 
-- Reloads the reads of the page on screen (Apps, Rules and Policies register a refresh).
+- Reloads the reads of the page on screen (Apps, Rules, Flows and Policies register a refresh).
 
 **Code:** `src/sidepanel/hooks/useRefreshSubject.ts`
 
@@ -934,7 +957,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 **Gaps**
 
-- A name search for groups or users that fails returns an empty list, so it reads as no match. The failure is named only when every searched kind rejects, and only Policies names its own refusal.
+- A failed name search for groups or users returns an empty list, so it reads as no match. The failure is named only when every searched kind rejects, and only Policies names its own refusal.
 
 **Code:** `src/sidepanel/components/panelTop/useLaunchpadSearch.ts`, `src/sidepanel/components/panelTop/LaunchpadResults.tsx`
 

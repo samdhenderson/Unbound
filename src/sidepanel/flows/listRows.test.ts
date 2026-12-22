@@ -1,0 +1,260 @@
+/** @module sidepanel/flows/listRows.test */
+import { describe, expect, it } from 'vitest';
+import type { FlowFieldValue, WorkflowsFlow } from '../../shared/workflows/types';
+import {
+  FLOW_IDS,
+  GROUP_IDS,
+  LARKSPUR_CATALOG,
+  LARKSPUR_CONTENTS,
+  makeCatalog,
+  readContents,
+} from './flowFixtures';
+import type { FlowFilters, FlowSort } from './flowModel';
+import type { FlowContentState, FlowsCatalog } from './flowsStore';
+import { folderPathOf } from './folderPath';
+import { flowsHoldingId } from './groupLookup';
+import { filterCounts, listRows } from './listRows';
+import { readCoverage } from './readCoverage';
+
+const ANY: FlowFilters = { status: 'all', helpersOnly: false, app: null };
+const NOTHING_READ: ReadonlyMap<number, FlowContentState> = new Map();
+
+const flow = (id: number, over: Partial<WorkflowsFlow> = {}): WorkflowsFlow => ({
+  id,
+  externalId: `flowFAKE${id}`,
+  name: `Flow ${id}`,
+  description: null,
+  on: true,
+  helper: false,
+  folderId: 1,
+  cards: [],
+  createdAt: null,
+  editedAt: null,
+  ...over,
+});
+const folder = (id: number, name: string, parentPath: number[] = []) => ({
+  id,
+  externalId: `folderFAKE${id}`,
+  name,
+  parentPath,
+  hasSubfolders: false,
+});
+const holding = (flowId: number, value: FlowFieldValue) => ({
+  flowId,
+  steps: [
+    {
+      key: 'a',
+      name: 'Card',
+      app: null,
+      connectionId: null,
+      fields: [{ key: 'f', label: 'Value', value }],
+    },
+  ],
+  order: null,
+});
+
+const search = (
+  query: string,
+  contents = LARKSPUR_CONTENTS,
+  catalog: FlowsCatalog = LARKSPUR_CATALOG,
+) =>
+  listRows(catalog, contents, { query, filters: ANY, sort: 'folder' }).map((row) => ({
+    id: row.flow.id,
+    places: row.places,
+  }));
+const ids = (sort: FlowSort, filters: Partial<FlowFilters> = {}, catalog = LARKSPUR_CATALOG) =>
+  listRows(catalog, NOTHING_READ, { query: '', filters: { ...ANY, ...filters }, sort }).map(
+    (row) => row.flow.id,
+  );
+
+describe('folderPathOf', () => {
+  it('names every folder, root first', () => {
+    const folderId = LARKSPUR_CATALOG.flows.get(FLOW_IDS.salesStarter)?.folderId ?? 0;
+    expect(folderPathOf(LARKSPUR_CATALOG, folderId)).toEqual([
+      'People Ops',
+      'Onboarding',
+      'Sales',
+      'EMEA',
+    ]);
+  });
+
+  it('withholds the path when the folder or a parent did not load', () => {
+    const catalog = makeCatalog([], [folder(2, 'Sales', [1])]);
+    expect(folderPathOf(catalog, 2)).toBeNull();
+    expect(folderPathOf(catalog, 9)).toBeNull();
+  });
+});
+
+describe('listRows search', () => {
+  it.each([
+    ['name', 'NIGHTLY group', [FLOW_IDS.groupTidy]],
+    ['description', 'first GROUPS', [FLOW_IDS.salesStarter]],
+    ['folder', 'conversions', [FLOW_IDS.conversion]],
+  ])('matches a %s in any case, with no places', (_what, query, expected) => {
+    expect(search(query, NOTHING_READ)).toEqual(expected.map((id) => ({ id, places: [] })));
+  });
+
+  it('names the card for a card match, before any steps are read', () => {
+    expect(search('create issue', NOTHING_READ)).toEqual([
+      { id: FLOW_IDS.ticket, places: [{ step: 'Create Issue', field: null }] },
+      { id: FLOW_IDS.conversion, places: [{ step: 'Create Issue', field: null }] },
+    ]);
+  });
+
+  it('finds typed text only in flows that were read, naming step and field', () => {
+    expect(search('welcome aboard', NOTHING_READ)).toEqual([]);
+    const rows = search('welcome aboard');
+    expect(rows).toEqual([
+      { id: FLOW_IDS.conversion, places: [{ step: 'Send Email', field: 'Subject' }] },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('aboard');
+  });
+
+  it('finds a group id in every step that holds it', () => {
+    expect(search(GROUP_IDS.fieldSales)).toEqual([
+      {
+        id: FLOW_IDS.groupTidy,
+        places: [
+          { step: 'List Group Members', field: 'Group ID' },
+          { step: 'Remove User from Group', field: 'Group ID' },
+        ],
+      },
+      { id: FLOW_IDS.salesStarter, places: [{ step: 'Add User to Group', field: 'Group ID' }] },
+      { id: FLOW_IDS.welcomeCopy, places: [{ step: 'Add User to Group', field: 'Group ID' }] },
+    ]);
+  });
+
+  it('treats a whole Okta id as case-sensitive', () => {
+    expect(search(GROUP_IDS.fieldSales.replace('field', 'Field'))).toEqual([]);
+  });
+
+  it('finds a connection by name', () => {
+    expect(search('people ops slack').map((row) => row.id)).toEqual([
+      FLOW_IDS.conversion,
+      FLOW_IDS.reminder,
+      FLOW_IDS.postWelcome,
+    ]);
+    expect(search('people ops slack')[0].places).toEqual([
+      { step: 'Send Message to Channel', field: 'Connection' },
+    ]);
+  });
+
+  it.each<FlowFieldValue>([
+    { kind: 'mapped', fromStep: 'needle' },
+    { kind: 'table' },
+    { kind: 'unrecognised' },
+    { kind: 'blank' },
+  ])('never matches a $kind field', (value) => {
+    const catalog = makeCatalog([flow(1)]);
+    const contents = readContents([holding(1, value)]);
+    for (const query of ['needle', value.kind]) {
+      expect(search(query, contents, catalog)).toEqual([]);
+    }
+  });
+
+  it('ignores space around the query and lists everything for a blank one', () => {
+    expect(search('  nightly  ')).toHaveLength(1);
+    expect(search('   ')).toHaveLength(LARKSPUR_CATALOG.flows.size);
+  });
+});
+
+describe('listRows uses', () => {
+  it('lists each card once, A to Z, without the start card of a helper', () => {
+    const rows = listRows(LARKSPUR_CATALOG, NOTHING_READ, {
+      query: 'add starter',
+      filters: ANY,
+      sort: 'name',
+    });
+    expect(rows[0].uses).toEqual(['Add User to Group', 'Call Flow', 'Reduce', 'Return']);
+  });
+});
+
+describe('listRows filters', () => {
+  it('keeps flows that pass every filter', () => {
+    expect(ids('name', { status: 'off' })).toEqual([FLOW_IDS.groupTidy, FLOW_IDS.welcomeCopy]);
+    expect(ids('name', { status: 'on', helpersOnly: true, app: 'Jira' })).toEqual([
+      FLOW_IDS.ticket,
+    ]);
+  });
+
+  it('counts what each filter holds, a flow once for each app', () => {
+    expect(filterCounts(LARKSPUR_CATALOG)).toEqual({
+      all: 16,
+      on: 14,
+      off: 2,
+      helpers: 9,
+      apps: [
+        { app: 'Okta', count: 8 },
+        { app: 'Slack', count: 3 },
+        { app: 'Tables', count: 3 },
+        { app: 'Gmail', count: 2 },
+        { app: 'Jira', count: 2 },
+      ],
+    });
+  });
+});
+
+describe('listRows sort', () => {
+  const catalog = makeCatalog(
+    [
+      flow(1, { name: 'b', folderId: 11, editedAt: '2026-01-01T00:00:00Z' }),
+      flow(2, { name: 'a', folderId: 99, editedAt: null }),
+      flow(3, { name: 'C', folderId: 12, editedAt: '2026-03-01T00:00:00Z' }),
+      flow(4, { name: 'A', folderId: 12, editedAt: 'not a date' }),
+      flow(5, { name: 'z', folderId: 10, editedAt: '2026-02-01T00:00:00Z' }),
+    ],
+    [folder(10, 'IT'), folder(11, 'Sales'), folder(12, 'Badges', [10])],
+  );
+
+  it('sorts by folder then name, a parent before its subfolder, unknown folders last', () => {
+    expect(ids('folder', {}, catalog)).toEqual([5, 4, 3, 1, 2]);
+  });
+
+  it('sorts by name whatever the folder', () => {
+    expect(ids('name', {}, catalog)).toEqual([2, 4, 1, 3, 5]);
+  });
+
+  it('sorts by edited, newest first, unknown last', () => {
+    expect(ids('edited', {}, catalog)).toEqual([3, 5, 1, 2, 4]);
+  });
+});
+
+describe('readCoverage', () => {
+  it('keeps failed apart from unread and ignores a flow no folder listed', () => {
+    const contents = new Map<number, FlowContentState>([
+      ...readContents([holding(1, { kind: 'blank' }), holding(77, { kind: 'blank' })]),
+      [2, { status: 'failed', failure: { code: 'transport' } }],
+    ]);
+    expect(readCoverage(makeCatalog([flow(1), flow(2), flow(3)]), contents)).toEqual({
+      total: 3,
+      read: 1,
+      failed: 1,
+      unread: [3],
+    });
+  });
+});
+
+describe('flowsHoldingId', () => {
+  it('finds an id inside a branch', () => {
+    const rows = flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, GROUP_IDS.emeaStaff);
+    expect(rows.map((row) => [row.flow.id, row.places])).toEqual([
+      [FLOW_IDS.conversion, [{ step: 'Add User to Group', field: 'Group ID' }]],
+    ]);
+  });
+
+  it('finds an id among others, never as part of a longer one', () => {
+    const catalog = makeCatalog([flow(1), flow(2), flow(3)]);
+    const contents = readContents([
+      holding(1, { kind: 'text', text: `["${GROUP_IDS.vpn}","${GROUP_IDS.payroll}"]` }),
+      holding(2, { kind: 'text', text: `${GROUP_IDS.payroll}9` }),
+      holding(3, { kind: 'text', text: `${GROUP_IDS.payroll}9 ${GROUP_IDS.payroll}` }),
+    ]);
+    const found = flowsHoldingId(catalog, contents, GROUP_IDS.payroll);
+    expect(found.map((row) => row.flow.id)).toEqual([1, 3]);
+  });
+
+  it('finds nothing for an id no flow holds, or an empty one', () => {
+    expect(flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, GROUP_IDS.payroll)).toEqual([]);
+    expect(flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, '')).toEqual([]);
+  });
+});

@@ -21,6 +21,7 @@ import type { AppNavigation } from './useAppNavigation';
 // boundary in `TabPanel`. ExportTab is a named export, so it is re-shaped into a
 // default export for React.lazy.
 const RulesTab = lazy(() => import('../components/RulesTab'));
+const FlowsTab = lazy(() => import('../components/FlowsTab'));
 const UsersTab = lazy(() => import('../components/UsersTab'));
 const GroupsTab = lazy(() => import('../components/GroupsTab'));
 const AppsTab = lazy(() => import('../components/AppsTab'));
@@ -127,6 +128,13 @@ export const AppTabs: React.FC<AppTabsProps> = ({
           onExportRules={nav.handleExportRules}
           scrollRootRef={scrollRootRef}
           pageUser={page.pageType === 'user' ? page.userInfo : null}
+        />
+      ))}
+      {renderTabPanel('flows', (isActive) => (
+        <FlowsTab
+          isActive={isActive}
+          oktaOrigin={tabContext.oktaOrigin ?? null}
+          scrollRootRef={scrollRootRef}
         />
       ))}
       {renderTabPanel('users', (isActive) => (

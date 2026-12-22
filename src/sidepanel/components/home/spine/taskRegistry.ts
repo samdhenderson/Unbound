@@ -125,12 +125,14 @@ interface ChooseBase {
   opens: EntityType | 'rule-draft';
   /** What the destination will read, where it walks something. */
   note?: string;
+  /** Tell the Flows store the reader came looking for a group's flows. */
+  groupLookup?: true;
 }
 
 /** What one press on a row does. */
 export type TaskAction =
   /** Open a page, at a pane or a check where the intent names one. */
-  | { kind: 'navigate'; intent: NavigationIntent }
+  | { kind: 'navigate'; intent: NavigationIntent; groupLookup?: true }
   /** Open a one-kind chooser in place, then navigate for the entity chosen. */
   | (ChooseBase & { to: (picked: Picked) => NavigationIntent; then?: undefined })
   /** Open a chooser in place, then a second for the other entity, then navigate for both. */
@@ -166,6 +168,8 @@ export interface TaskCapabilities {
   canDraftRule: () => boolean;
   /** Whether the Users tab can be opened at an org-wide report. */
   canOpenUsersReport: () => boolean;
+  /** Whether a group page can show which flows use it. */
+  canFindGroupFlows: () => boolean;
 }
 
 /** A row's words and press, before it is given its id. */
@@ -325,6 +329,9 @@ const ruleVerb = (
 
 /** What the Profiles scan reads, stated for its chooser before the app's size is known. */
 const SCAN_NOTE = `The scan reads the app’s assignments at ${ASSIGNMENT_SCAN_PACE_PER_MINUTE} pages a minute, then the members of each assigned group. Nothing is written to Okta.`;
+
+/** What the flows row finds. */
+const FLOWS_DETAIL = 'Each flow, and the step that uses it.';
 
 /** What Preview impact reads, stated for its chooser. */
 const IMPACT_NOTE = `Preview impact reads each target group (1 request), its roster, ${PER_PAGE}, and the org’s rules.`;
@@ -580,6 +587,29 @@ const TASKS: Readonly<Record<TaskKind, readonly TaskDef[]>> = {
         label: `View rules around ${s.name}`,
         detail: 'Rules that fill it or read it.',
         action: go({ type: 'group', id: s.id, pane: 'rules' }),
+      }),
+    },
+    {
+      id: 'flows',
+      base: () => ({
+        label: 'Find flows that use a group',
+        detail: FLOWS_DETAIL,
+        action: {
+          kind: 'choose',
+          chooser: 'group',
+          opens: 'group',
+          groupLookup: true,
+          to: (p) => ({ type: 'group', id: p.id, pane: 'rules' }),
+        },
+      }),
+      group: (s) => ({
+        label: `Find flows that use ${s.name}`,
+        detail: FLOWS_DETAIL,
+        action: {
+          kind: 'navigate',
+          intent: { type: 'group', id: s.id, pane: 'rules' },
+          groupLookup: true,
+        },
       }),
     },
     {
@@ -857,6 +887,7 @@ const opens = (
  * @param caps - What this build can open.
  */
 export function isAvailable(action: TaskAction, caps: TaskCapabilities): boolean {
+  if (action.groupLookup && !caps.canFindGroupFlows()) return false;
   switch (action.kind) {
     case 'navigate':
       return opens(destinationOf(action.intent), caps);

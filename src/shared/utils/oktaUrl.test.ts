@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { isOktaUrl, oktaAdminEntityUrl } from './oktaUrl';
+import {
+  isOktaUrl,
+  isWorkflowsUrl,
+  oktaAdminEntityUrl,
+  oktaOrgKeyOf,
+  oktaOriginOf,
+  workflowsFlowUrl,
+  workflowsOriginFor,
+} from './oktaUrl';
 
 describe('isOktaUrl', () => {
   it('matches commercial, preview, and EMEA Okta domains', () => {
@@ -20,6 +28,14 @@ describe('isOktaUrl', () => {
     expect(isOktaUrl('https://evil.com/acme.okta.com')).toBe(false);
   });
 
+  it('refuses Okta’s own public sites, which are no one’s org', () => {
+    for (const host of ['www', 'help', 'support', 'developer', 'login']) {
+      expect(isOktaUrl(`https://${host}.okta.com/article`)).toBe(false);
+      expect(oktaOriginOf(`https://${host}.okta.com/article`)).toBeNull();
+    }
+    expect(isOktaUrl('https://helpdesk.okta.com/admin')).toBe(true);
+  });
+
   it('accepts the bare Okta apex domains', () => {
     expect(isOktaUrl('https://okta.com/')).toBe(true);
     expect(isOktaUrl('https://oktapreview.com/')).toBe(true);
@@ -35,6 +51,69 @@ describe('isOktaUrl', () => {
     expect(isOktaUrl(null)).toBe(false);
     expect(isOktaUrl(undefined)).toBe(false);
     expect(isOktaUrl('')).toBe(false);
+  });
+});
+
+describe('Okta Workflows hosts', () => {
+  it('is a Workflows site and not an Okta org', () => {
+    for (const host of ['acme.workflows.okta.com', 'acme.workflows.oktapreview.com']) {
+      expect(isWorkflowsUrl(`https://${host}/app/folders`)).toBe(true);
+      expect(isOktaUrl(`https://${host}/app/folders`)).toBe(false);
+      expect(oktaOriginOf(`https://${host}/app/folders`)).toBeNull();
+    }
+  });
+
+  it('is not claimed by an org, a lookalike or a path that names Workflows', () => {
+    for (const url of [
+      'https://acme.okta.com/workflows.okta.com',
+      'https://workflows-acme.okta.com/',
+      'https://acme.workflows.okta.com.evil.example/',
+      'http://acme.workflows.okta.com/',
+      'not a url',
+      undefined,
+    ]) {
+      expect(isWorkflowsUrl(url)).toBe(false);
+    }
+    expect(isOktaUrl('https://workflows-acme.okta.com/')).toBe(true);
+  });
+
+  it('derives the Workflows origin from the org or its admin host', () => {
+    expect(workflowsOriginFor('https://acme.okta.com')).toBe('https://acme.workflows.okta.com');
+    expect(workflowsOriginFor('https://acme-admin.okta.com')).toBe(
+      'https://acme.workflows.okta.com',
+    );
+  });
+
+  it('withholds the Workflows origin for any host it is not known for', () => {
+    for (const bad of [
+      'https://acme.oktapreview.com',
+      'https://acme.okta-emea.com',
+      'https://okta.com',
+      'https://a.b.okta.com',
+      'https://acme.workflows.okta.com',
+      'https://acme.okta.com/admin',
+      'https://acme.okta.com:8443',
+      'https://acme.okta.com.evil.example',
+      null,
+    ]) {
+      expect(workflowsOriginFor(bad)).toBeNull();
+    }
+  });
+
+  it('links to a flow only from a Workflows origin and a one-segment id', () => {
+    const origin = 'https://acme.workflows.okta.com';
+    expect(workflowsFlowUrl(origin, 'flow-FAKE_1')).toBe(`${origin}/app/flows/flow-FAKE_1`);
+    expect(workflowsFlowUrl(origin, '../logout')).toBeNull();
+    expect(workflowsFlowUrl(origin, '')).toBeNull();
+    expect(workflowsFlowUrl(`${origin}/app`, 'flow-FAKE_1')).toBeNull();
+    expect(workflowsFlowUrl('https://acme.okta.com', 'flow-FAKE_1')).toBeNull();
+    expect(workflowsFlowUrl(null, 'flow-FAKE_1')).toBeNull();
+  });
+
+  it('reads the admin host as the org it administers', () => {
+    expect(oktaOrgKeyOf('https://acme-admin.okta.com/admin')).toBe('https://acme.okta.com');
+    expect(oktaOrgKeyOf('https://acme.okta.com/admin')).toBe('https://acme.okta.com');
+    expect(oktaOrgKeyOf('https://acme.workflows.okta.com/')).toBeNull();
   });
 });
 

@@ -24,6 +24,7 @@ const ALL: TaskCapabilities = {
   canNavigateTo: () => true,
   canDraftRule: () => true,
   canOpenUsersReport: () => true,
+  canFindGroupFlows: () => true,
 };
 
 const ADA: SubjectRef = { kind: 'user', id: '00uFAKE0000000000001', name: 'Ada Lovelace' };
@@ -82,6 +83,7 @@ describe('tasksFor with no subject', () => {
         ['View group members and sources', 'And what put each one there.'],
         ['Find dormant members', 'Not signed in within 6 months.'],
         ['View rules around a group', 'Rules that fill it or read it.'],
+        ['Find flows that use a group', 'Each flow, and the step that uses it.'],
         ['Gain insight into group access', 'Apps it assigns, admin roles, push.'],
         ['Build a group rule', 'Preview who it adds first.'],
         ['Check a user’s membership', 'Why in it, or not. You pick both.'],
@@ -135,7 +137,7 @@ describe('tasksFor with no subject', () => {
     expect(choose(users[2].action)).toEqual({ type: 'user', id: 'PICKED', pane: 'apps' });
     expect(choose(users[7].action)).toEqual({ type: 'user', id: 'PICKED', pane: 'activity' });
     const groupRows = tasksFor('groups', null, NO_FACTS, ALL).rows;
-    expect(choose(groupRows[8].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'activity' });
+    expect(choose(groupRows[9].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'activity' });
     expect(users[3].action).toMatchObject({ chooser: 'user', opens: 'user' });
     expect(
       chooseTwo(
@@ -165,8 +167,8 @@ describe('tasksFor with no subject', () => {
 
     const groups = tasksFor('groups', null, NO_FACTS, ALL).rows;
     expect(choose(groups[0].action)).toEqual({ type: 'group', id: 'PICKED' });
-    expect(groups[5].action).toMatchObject({ chooser: 'group', then: { chooser: 'user' } });
-    expect(chooseTwo(groups[5].action, eng, grace)).toEqual({
+    expect(groups[6].action).toMatchObject({ chooser: 'group', then: { chooser: 'user' } });
+    expect(chooseTwo(groups[6].action, eng, grace)).toEqual({
       title: 'Check a user’s membership in Engineering',
       intent: { type: 'user', id: grace.id, check: { kind: 'group', id: eng.id, name: eng.name } },
     });
@@ -181,18 +183,20 @@ describe('tasksFor with no subject', () => {
       },
     });
     expect(choose(groups[2].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'rules' });
-    expect(choose(groups[3].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'access' });
-    expect(choose(groups[4].action)).toEqual({ type: 'rule', draft: { groupId: 'PICKED' } });
-    expect(choose(groups[6].action)).toEqual({
+    expect(groups[3].action).toMatchObject({ chooser: 'group', groupLookup: true });
+    expect(choose(groups[3].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'rules' });
+    expect(choose(groups[4].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'access' });
+    expect(choose(groups[5].action)).toEqual({ type: 'rule', draft: { groupId: 'PICKED' } });
+    expect(choose(groups[7].action)).toEqual({
       type: 'group',
       id: 'PICKED',
       pane: 'insights',
       section: 'mfa-coverage',
     });
-    expect(groups[6].action).toMatchObject({
+    expect(groups[7].action).toMatchObject({
       note: 'Opening a group loads a roster of up to 1,000 members, 1 request per 200 members; a larger one waits for Load members. The scan runs only after its confirm, 1 request per member.',
     });
-    expect(choose(groups[7].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'insights' });
+    expect(choose(groups[8].action)).toEqual({ type: 'group', id: 'PICKED', pane: 'insights' });
 
     const apps = tasksFor('apps', null, NO_FACTS, ALL).rows;
     for (const row of apps) expect(row.action).toMatchObject({ kind: 'choose', chooser: 'app' });
@@ -317,6 +321,7 @@ describe('tasksFor with a user in use', () => {
       'View group members and sources',
       'Find dormant members',
       'View rules around a group',
+      'Find flows that use a group',
       'Gain insight into group access',
       'Build a group rule',
       'Gain insight into MFA coverage',
@@ -364,6 +369,7 @@ describe('tasksFor with a group in use', () => {
         'Reading its roster of 1,284 members takes 7 requests.',
       ],
       ['View rules around Engineering', 'Rules that fill it or read it.'],
+      ['Find flows that use Engineering', 'Each flow, and the step that uses it.'],
       ['Gain insight into Engineering’s access', 'Apps it assigns, admin roles, push.'],
       ['Build a rule for Engineering', 'Preview who it adds first.'],
       ['Check a user’s membership in Engineering', 'You pick the user.'],
@@ -383,10 +389,10 @@ describe('tasksFor with a group in use', () => {
     const rows = tasksFor('groups', ENG, { ...COUNTED, memberCount: 12 }, ALL).rows;
     expect(rows[0].detail).toBe('Reading its roster of 12 members takes 1 request.');
     expect(rows[1].detail).toBe('Reading its roster of 12 members takes 1 request.');
-    expect(rows[6].detail).toBe('The scan’s confirm comes first: 12 requests, one per member.');
+    expect(rows[7].detail).toBe('The scan’s confirm comes first: 12 requests, one per member.');
     const empty = tasksFor('groups', ENG, { ...COUNTED, memberCount: 0 }, ALL).rows;
     expect(empty[0].detail).toBe('Reading its empty roster takes 1 request.');
-    expect(empty[6].detail).toBe('Its roster is empty: there is no one to scan.');
+    expect(empty[7].detail).toBe('Its roster is empty: there is no one to scan.');
     const one = tasksFor('groups', ENG, { ...COUNTED, memberCount: 1 }, ALL).rows;
     expect(one[0].detail).toBe('Reading its roster of 1 member takes 1 request.');
   });
@@ -411,6 +417,7 @@ describe('tasksFor with a group in use', () => {
         intent: expect.objectContaining({ type: 'group', id: ENG.id, pane: 'members' }),
       },
       { kind: 'navigate', intent: { type: 'group', id: ENG.id, pane: 'rules' } },
+      { kind: 'navigate', intent: { type: 'group', id: ENG.id, pane: 'rules' }, groupLookup: true },
       { kind: 'navigate', intent: { type: 'group', id: ENG.id, pane: 'access' } },
       { kind: 'navigate', intent: { type: 'rule', draft: { groupId: ENG.id } } },
       expect.objectContaining({ kind: 'choose', chooser: 'user', opens: 'user' }),
@@ -424,14 +431,14 @@ describe('tasksFor with a group in use', () => {
   });
 
   it('checks a chosen user against the group, carrying its type when it has been read', () => {
-    const known = tasksFor('groups', ENG, COUNTED, ALL).rows[5];
+    const known = tasksFor('groups', ENG, COUNTED, ALL).rows[6];
     expect(choose(known.action, { kind: 'user', id: '00uFAKE2' })).toEqual({
       type: 'user',
       id: '00uFAKE2',
       check: { kind: 'group', id: ENG.id, name: ENG.name, groupType: 'OKTA_GROUP' },
     });
     // Unread type: the check still opens; the user page reads the type first.
-    const unknown = tasksFor('groups', ENG, NO_FACTS, ALL).rows[5];
+    const unknown = tasksFor('groups', ENG, NO_FACTS, ALL).rows[6];
     expect(unknown.detail).toBe('You pick the user.');
     expect(choose(unknown.action, { kind: 'user', id: '00uFAKE2' })).toEqual({
       type: 'user',
@@ -490,6 +497,15 @@ describe('availability', () => {
     );
   });
 
+  it('omits the flows row when a group page cannot show flows', () => {
+    const noFlows: TaskCapabilities = { ...ALL, canFindGroupFlows: () => false };
+    for (const subject of [null, ENG]) {
+      const ids = tasksFor('groups', subject, NO_FACTS, noFlows).rows.map((row) => row.id);
+      expect(ids).not.toContain('flows');
+      expect(ids).toContain('rules');
+    }
+  });
+
   it('omits the builder rows when the builder cannot be seeded', () => {
     const noDraft: TaskCapabilities = { ...ALL, canDraftRule: () => false };
     expect(labels(tasksFor('rules', null, NO_FACTS, noDraft).rows)).not.toContain(
@@ -526,6 +542,7 @@ describe('availability', () => {
       canNavigateTo: () => false,
       canDraftRule: () => false,
       canOpenUsersReport: () => false,
+      canFindGroupFlows: () => false,
     };
     for (const kind of TASK_KINDS) {
       expect(tasksFor(kind, null, NO_FACTS, none).rows).toEqual([]);

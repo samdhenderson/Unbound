@@ -10,6 +10,7 @@
  */
 import React from 'react';
 import type { BucketState } from '@/shared/scheduler/types';
+import { bucketLabel } from './bucketLabel';
 
 /** Props for {@link ResetTimeline}. */
 export interface ResetTimelineProps {
@@ -31,11 +32,6 @@ export interface ResetMark {
 
 /** The narrowest axis we will draw, so a single 3-second gate does not fill the width. */
 const MIN_WINDOW_MS = 60_000;
-
-/** Short bucket label: `/api/v1/users` reads as `users`. */
-function bucketLabel(bucket: string): string {
-  return bucket.replace(/^\/api\/v1\//, '');
-}
 
 /** Format a millisecond duration as a coarse `Xm Ys` / `Xs` countdown. */
 function countdown(ms: number): string {
