@@ -300,6 +300,7 @@ const UsersTab: React.FC<UsersTabProps> = ({
                   onGroupsChanged={state.refreshSelectedUserMemberships}
                   onContextUserUpdated={state.applySelectedUserUpdate}
                   presetComparedUserId={state.comparePreset}
+                  onProveContextSources={state.proveMembershipSources}
                 />
               </div>
             )}

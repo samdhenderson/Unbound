@@ -387,8 +387,7 @@ export interface GroupMembership {
    */
   attribution: MembershipAttribution;
   /**
-   * Okta's own answer about this membership, when someone explicitly asked for
-   * it. Absent by default, and absent is not "no rule": it means nobody asked, or
+   * Okta's own answer about this membership, once it was asked for. Absent by default, and absent is not "no rule": it means nobody asked, or
    * Okta did not answer. Purely additive: it never rewrites `membershipType`,
    * `rules` or `attribution`, which keep describing what the classifier
    * concluded. See `shared/membership/sourceLine`.

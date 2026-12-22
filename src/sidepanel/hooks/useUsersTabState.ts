@@ -334,12 +334,13 @@ export function useUsersTabState({
   // Membership loading + attribution lives in the shared hook; the orchestrator
   // keeps the merged `error` banner and the `isLoadingMemberships` flag through
   // its callbacks.
-  const { memberships, rules, loadMemberships, clearMemberships } = useUserMemberships({
-    targetTabId,
-    oktaOrigin,
-    onError: setError,
-    onLoadingChange: setIsLoadingMemberships,
-  });
+  const { memberships, rules, loadMemberships, clearMemberships, recordOktaAnswers } =
+    useUserMemberships({
+      targetTabId,
+      oktaOrigin,
+      onError: setError,
+      onLoadingChange: setIsLoadingMemberships,
+    });
 
   // Debounced user search. A fresh search clears the selected user and its
   // memberships via `onSearchStart`, and reports failures through the tab's one
@@ -579,16 +580,24 @@ export function useUsersTabState({
   const proveMembershipSource = useMemo(
     () =>
       selectedUser && targetTabId
-        ? (groupId: string) => getMembershipRuleProof(groupId, selectedUser.id)
+        ? async (groupId: string) => {
+            const answer = await getMembershipRuleProof(groupId, selectedUser.id);
+            recordOktaAnswers(selectedUser.id, memberships ?? [], new Map([[groupId, answer]]));
+            return answer;
+          }
         : undefined,
-    [selectedUser, targetTabId, getMembershipRuleProof],
+    [selectedUser, targetTabId, memberships, getMembershipRuleProof, recordOktaAnswers],
   );
   const proveMembershipSources = useMemo(
     () =>
       selectedUser && targetTabId
-        ? (groupIds: string[]) => getMembershipRuleProofs(selectedUser.id, groupIds)
+        ? async (groupIds: string[]) => {
+            const answers = await getMembershipRuleProofs(selectedUser.id, groupIds);
+            recordOktaAnswers(selectedUser.id, memberships ?? [], answers);
+            return answers;
+          }
         : undefined,
-    [selectedUser, targetTabId, getMembershipRuleProofs],
+    [selectedUser, targetTabId, memberships, getMembershipRuleProofs, recordOktaAnswers],
   );
 
   // The detail rung's panes. Both loads are gated on their own pane and on

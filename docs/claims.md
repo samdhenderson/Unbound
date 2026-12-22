@@ -51,9 +51,12 @@ a screen:
 3. **The org rules listing**: one paginated `GET /api/v1/groups/rules`, shared org-wide through
    the entity cache (the panel's shared store of fetched entities).
 4. **`GET /groups/{gid}/users/{uid}/group-rules`, automatically**, for what survives rungs 1 to
-   3 unsettled. One call per unsettled row, once per row, only while the surface is on screen.
+   3 unsettled. One call per unsettled row, once per row on each surface, only while the surface is on screen.
    The rows run as one tracked operation (`getMembershipRuleProofs`), which the activity bar
-   shows and can cancel.
+   shows and can cancel. The Groups pane and Compare both ask, and the answer is written to the
+   user's shared membership list (`recordOktaAnswers`), so every surface reading it states the
+   same source. A Groups pane row being asked about says so and shows no deduced badge. An
+   app-managed group is never asked about: the application is its source.
 
 Rung 4 is the only one that scales with the row count. If it fires often, fix rung 2
 ([ADR-0001](adr/0001-rule-assessment-certainty.md), an architecture decision record).
@@ -140,6 +143,7 @@ never rounded to `no-match`.
 | `another-active-rule-still-matches` | A different active rule keeps the membership; it is named                                           |
 | `membership-not-credited-to-rule`   | Not rule-bucketed at all, so no rule's verdict can take it away                                     |
 | `membership-attribution-deduced`    | Rule-bucketed, but _which_ rule was deduced rather than established                                 |
+| `credited-rule-unchanged`           | Okta credits a rule this edit does not stop, so the ones that stop are not all that holds it        |
 | `rule-inactive`                     | The only implicated rules are `INACTIVE`; they place nobody                                         |
 | `app-mastered-group`                | An `APP_GROUP` roster is managed by its application                                                 |
 | `rule-excludes-user`                | Every implicated rule's exclusion list names the user, or a group they are in; it never placed them |

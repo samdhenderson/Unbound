@@ -160,6 +160,8 @@ export type GroupEffectKind = 'added' | 'removed' | 'not-predicted';
  * - `membership-attribution-deduced`: the membership *is* rule-bucketed, but
  *   *which* rule feeds it was deduced (`inferred`, `ambiguous`) rather than
  *   established. A deduced cause cannot support an asserted consequence.
+ * - `credited-rule-unchanged`: Okta credits a rule this edit does not stop, so the
+ *   rules that do stop matching are not all that holds the membership.
  * - `rule-inactive`: the only implicated rules are `INACTIVE`. They place
  *   nobody, so their verdict flipping changes nothing.
  * - `app-mastered-group`: an `APP_GROUP` roster is managed by its application.
@@ -173,6 +175,7 @@ export type WithheldReason =
   | 'another-active-rule-still-matches'
   | 'membership-not-credited-to-rule'
   | 'membership-attribution-deduced'
+  | 'credited-rule-unchanged'
   | 'rule-inactive'
   | 'app-mastered-group'
   | 'rule-excludes-user';

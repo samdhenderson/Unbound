@@ -631,10 +631,21 @@ export const SUPPORTED_FUNCTIONS: ReadonlyMap<string, SupportedFunction> = new M
     { arity: 2, evaluate: (a) => withTwoStrings(a, (s, sep) => substringBefore(s, sep)) },
   ],
   ['Arrays.contains', { arity: 2, evaluate: (a) => evaluateArraysContains(a) }],
-  ['Arrays.size', { arity: 1, evaluate: (a) => evaluateOverArray(a, (items) => items.length) }],
+  // Okta documents both over a missing list: `Arrays.size(NULL)` is 0 and
+  // `Arrays.isEmpty(NULL)` is true. An unset multi-valued attribute is `null`.
+  [
+    'Arrays.size',
+    {
+      arity: 1,
+      evaluate: (a) => (a[0] === null ? 0 : evaluateOverArray(a, (items) => items.length)),
+    },
+  ],
   [
     'Arrays.isEmpty',
-    { arity: 1, evaluate: (a) => evaluateOverArray(a, (items) => items.length === 0) },
+    {
+      arity: 1,
+      evaluate: (a) => (a[0] === null ? true : evaluateOverArray(a, (items) => items.length === 0)),
+    },
   ],
   ['Arrays.get', { arity: 2, evaluate: (a) => evaluateArraysGet(a) }],
   [

@@ -306,6 +306,8 @@ function additionEffect(
  *    `another-active-rule-still-matches`, naming it; or one is **unevaluable**
  *    against the drafted user → `rule-unevaluable-after`, since not knowing a
  *    rule fails to hold them is not the same as knowing it does not.
+ * 8. Okta credits a rule that is not among those that stop → `credited-rule-unchanged`.
+ *    Okta and this evaluation disagree about that rule, and Okta's record wins.
  *
  * Gates 5 and 6 go through `membershipVerdict`'s classifier rather than re-reading
  * `membershipType`/`attribution`/`provenance`, so this engine cannot predict a
@@ -353,6 +355,9 @@ function removalEffect(
   }
   if (others.some((evaluation) => evaluation.after.outcome === 'unevaluable')) {
     return decline('rule-unevaluable-after');
+  }
+  if (held.provenance?.rules.some((rule) => !stopping.has(rule.id))) {
+    return decline('credited-rule-unchanged');
   }
 
   return predicted(groupId, placing, context, 'removed');

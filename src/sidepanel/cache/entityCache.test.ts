@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  amendEntry,
   MAX_ENTRIES,
   getOrFetch,
   invalidate,
@@ -61,6 +62,38 @@ describe('entityCache', () => {
       expect(peekFetchedAt('k')).toBe(writtenAt);
 
       expect(peekFetchedAt('never-written')).toBeNull();
+    });
+  });
+
+  describe('amendEntry', () => {
+    it('changes the value and keeps the original fetch time and expiry, however often', () => {
+      vi.useFakeTimers();
+      try {
+        const listener = vi.fn();
+        setEntry('list', [1], { ttl: 1000 });
+        const fetchedAt = peekEntry('list')?.fetchedAt;
+        subscribe('list', listener);
+        vi.advanceTimersByTime(600);
+        amendEntry<number[]>('list', (data) => [...data, 2]);
+        vi.advanceTimersByTime(300);
+        amendEntry<number[]>('list', (data) => [...data, 3]);
+
+        expect(peek('list')).toEqual([1, 2, 3]);
+        expect(peekEntry('list')?.fetchedAt).toBe(fetchedAt);
+        expect(listener).toHaveBeenCalledTimes(2);
+
+        vi.advanceTimersByTime(101);
+        expect(peek('list')).toBeNull();
+        amendEntry<number[]>('list', () => [9]);
+        expect(peekEntry('list')?.data).toEqual([1, 2, 3]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('creates nothing where nothing is cached', () => {
+      amendEntry<number[]>('absent', () => [1]);
+      expect(peekEntry('absent')).toBeNull();
     });
   });
 

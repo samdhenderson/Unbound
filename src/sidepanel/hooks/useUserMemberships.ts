@@ -30,10 +30,12 @@ import type {
 } from '../../shared/types';
 import { formatSnapshotRules } from '../../shared/rules/snapshotRules';
 import { orgSnapshotStore } from '../../shared/snapshot/orgSnapshotStore';
-import { getOrFetch, peek, setEntry, invalidate } from '../cache/entityCache';
+import { amendEntry, getOrFetch, peek, setEntry, invalidate } from '../cache/entityCache';
 import { cacheKeys } from '../cache/keys';
 import { analyzeMemberships, unclassifiedMemberships } from '../../shared/utils/membershipAnalysis';
 import { groupContextOfGroups } from '../../shared/membership/groupContext';
+import type { MemberRuleAttribution } from '../../shared/membership/memberRuleAttribution';
+import { withMembershipProvenance } from '../../shared/membership/provenance';
 import { createLogger } from '../../shared/utils/logger';
 import { failedRequestError, readFailureOf, type ReadFailure } from '../../shared/readFailure';
 import { oktaGroupSchema, OktaResponseShapeError, parseOktaList } from '../../shared/schemas/okta';
@@ -122,6 +124,17 @@ interface UseUserMembershipsReturn {
    */
   loadMemberships: (user: OktaUser, options?: { force?: boolean }) => Promise<void>;
   clearMemberships: () => void;
+  /**
+   * Attach Okta's answers to the memberships they were asked about, here and in the
+   * shared cache, so every surface reading this user's list states the same source
+   * and a revisit does not ask again. `asked` holds the exact rows the question was
+   * about: a list reloaded since is left alone, because the answer predates it.
+   */
+  recordOktaAnswers: (
+    userId: string,
+    asked: readonly GroupMembership[],
+    answers: ReadonlyMap<string, MemberRuleAttribution>,
+  ) => void;
 }
 
 /**
@@ -428,6 +441,28 @@ export function useUserMemberships({
     reportError(null);
   }, [reportError]);
 
+  const recordOktaAnswers = useCallback(
+    (
+      userId: string,
+      asked: readonly GroupMembership[],
+      answers: ReadonlyMap<string, MemberRuleAttribution>,
+    ) => {
+      // One proven object per row, so the state and the cache keep sharing identities.
+      const proven = new Map<GroupMembership, GroupMembership>();
+      for (const membership of asked) {
+        const answer = answers.get(membership.group.id);
+        if (answer) proven.set(membership, withMembershipProvenance(membership, answer));
+      }
+      const apply = (list: GroupMembership[]) =>
+        list.some((m) => (proven.get(m) ?? m) !== m) ? list.map((m) => proven.get(m) ?? m) : list;
+
+      setMemberships((current) => current && apply(current));
+
+      amendEntry<GroupMembership[]>(cacheKeys.userMemberships(userId), apply);
+    },
+    [],
+  );
+
   return {
     memberships,
     isLoading,
@@ -436,5 +471,6 @@ export function useUserMemberships({
     rules: ruleInventory,
     loadMemberships,
     clearMemberships,
+    recordOktaAnswers,
   };
 }

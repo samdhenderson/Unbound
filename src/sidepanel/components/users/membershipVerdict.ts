@@ -85,7 +85,7 @@ function classify(membership: GroupMembership): ClassifiedMembership {
     if (group.type === 'APP_GROUP') {
       // Not a deduction: the group's own `type` says the application masters the
       // roster, so `deduced` is false even though this verdict names no rule.
-      return { label: 'App', variant: 'neutral', bucket: 'app', title, deduced: false };
+      return { label: 'App', variant: 'primary', bucket: 'app', title, deduced: false };
     }
     return { label: 'Unresolved', variant: 'warning', bucket: 'unresolved', title, deduced: true };
   }

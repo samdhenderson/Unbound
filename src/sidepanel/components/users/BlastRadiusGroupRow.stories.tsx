@@ -189,6 +189,26 @@ export const NotPredictedRuleUnevaluable: Story = {
   },
 };
 
+/** Okta credits a rule this edit leaves alone, so the rule that stops is not the whole story. */
+export const NotPredictedCreditedRuleUnchanged: Story = {
+  args: {
+    effect: effect({
+      groupId: '00gFAKE00000000000010',
+      groupName: 'Design-All',
+      kind: 'not-predicted',
+      withheldReason: 'credited-rule-unchanged',
+      currentlyHeld: true,
+      currentBucket: 'rule',
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText(/credits this membership to a rule this change does not affect/i),
+    ).toBeInTheDocument();
+  },
+};
+
 /** Withheld: the only implicated rule is INACTIVE, so it places nobody either way. */
 export const NotPredictedRuleInactive: Story = {
   args: {

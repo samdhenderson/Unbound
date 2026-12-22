@@ -204,7 +204,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page, Groups pane, inside a row
 
-- Asks Okta for its own answer about one membership, one request per press.
+- Asks Okta about one membership, one request per press.
 
 **Code:** `src/sidepanel/components/users/GroupMembershipsListProof.tsx`
 
@@ -251,6 +251,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Users tab, user page, Groups pane
 
 - Shows what put a person in each group: a rule, a direct add, or an app.
+- Asks Okta about any it can't settle.
 
 **Code:** `src/sidepanel/components/users/GroupMembershipsList.tsx`, `src/sidepanel/components/users/membershipVerdict.ts`
 

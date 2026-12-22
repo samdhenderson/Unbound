@@ -582,6 +582,15 @@ describe('supported subset', () => {
     expect(tryEvaluateRuleExpression('Arrays.size(user.roles) == 2', user)).toBe('match');
   });
 
+  it('reads a list the user has no value for as empty, as Okta documents', () => {
+    expect(tryEvaluateRuleExpression('Arrays.size(user.noSuchList) == 0', user)).toBe('match');
+    expect(tryEvaluateRuleExpression('Arrays.isEmpty(user.noSuchList)', user)).toBe('match');
+    // `Arrays.contains` documents no answer for a missing list, so it stays withheld.
+    expect(tryEvaluateRuleExpression('Arrays.contains(user.noSuchList, "x")', user)).toBe(
+      'unevaluable',
+    );
+  });
+
   it('refuses an object-valued attribute rather than reading [object Object]', () => {
     expect(tryEvaluateRuleExpression('user.manager == "[object Object]"', user)).toBe(
       'unevaluable',

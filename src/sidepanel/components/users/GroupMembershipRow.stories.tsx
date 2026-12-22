@@ -297,13 +297,18 @@ export const ProofIdle: Story = {
   },
 };
 
-/** In flight. The button carries its own spinner rather than blanking the row. */
+/** In flight: the row says Okta is being asked, and shows no deduced badge meanwhile. */
 export const ProofPending: Story = {
   args: {
     membership: ruleAmbiguous,
     expanded: true,
     proofEnabled: true,
     proofOutcome: { status: 'pending' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Asking Okta what added this user')).toBeInTheDocument();
+    await expect(canvas.queryByText('Rule · 2')).toBeNull();
   },
 };
 
@@ -314,6 +319,12 @@ export const ProofResolved: Story = {
     expanded: true,
     proofEnabled: true,
     proofOutcome: { status: 'proven', membership: proven },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Okta confirms: added by rule:')).toBeInTheDocument();
+    await expect(canvas.queryByText('Rule · 2')).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Ask Okta' })).toBeNull();
   },
 };
 

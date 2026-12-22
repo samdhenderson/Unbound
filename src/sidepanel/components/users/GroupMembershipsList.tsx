@@ -16,8 +16,8 @@
  * - This is the only node holding the user's **whole** membership list, so it is the only one
  *   that builds the {@link module:shared/ruleEvaluator.RuleGroupContext} the clause checklists
  *   evaluate `isMemberOf*` against. The filtered `visible` list never feeds it.
- * - `GET /api/v1/users/{id}/groups` carries no attribution embed, so every badge here is the
- *   classifier's opinion. Supply `onProveMembershipSource` and each row gains an "Ask Okta"
+ * - `GET /api/v1/users/{id}/groups` carries no attribution embed, so a badge starts as the
+ *   classifier's opinion and takes Okta's answer when one arrives. Supply `onProveMembershipSource` and each row gains an "Ask Okta"
  *   action that replaces one guess with Okta's own answer, one API call per row. Supply
  *   `onProveMembershipSources` and the pane asks about its unsettled rows itself; see
  *   {@link sidepanel/components/users/GroupMembershipsListProof}.
@@ -40,7 +40,7 @@ import {
 import Icon from '../shared/Icon';
 import GroupMembershipRow from './GroupMembershipRow';
 import { useRungSelection } from '../../selection/useRungSelection';
-import { useMembershipProofs } from './GroupMembershipsListProof';
+import { provenMembership, useMembershipProofs } from './GroupMembershipsListProof';
 import {
   BUCKET_PILL_LABELS,
   filterMemberships,
@@ -49,6 +49,7 @@ import {
   type MembershipBucketFilter,
 } from './membershipVerdict';
 import type { MemberRuleAttribution } from '../../../shared/membership/memberRuleAttribution';
+import { needsOktaAnswer } from '../../../shared/membership/provenance';
 import { groupContextOf } from '../../../shared/membership/groupContext';
 import { conditionExpressionOf } from '../../../shared/membership/ruleExpression';
 import { extractReferencedGroupIds } from '../../../shared/rules/groupRuleIndex';
@@ -187,10 +188,17 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
   );
   const proofs = useMembershipProofs(resolveProof, resolveProofs);
 
-  const summary = useMemo(() => membershipSummaryLine(memberships), [memberships]);
+  // With each of Okta's answers applied, so the counts, the pills and the filter
+  // agree with the badges.
+  const { outcomeFor } = proofs;
+  const answered = useMemo(
+    () => memberships.map((m) => provenMembership(m, outcomeFor(m.group.id, m))),
+    [memberships, outcomeFor],
+  );
+  const summary = useMemo(() => membershipSummaryLine(answered), [answered]);
   const visible = useMemo(
-    () => filterMemberships(memberships, query, bucket),
-    [memberships, query, bucket],
+    () => filterMemberships(answered, query, bucket),
+    [answered, query, bucket],
   );
 
   // Built once for the whole pane, from `memberships` — never from `visible`, and
@@ -240,7 +248,7 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
   /*
     The backstop rung of the certainty ladder: the same endpoint the row's button
     uses, fired without a click for memberships the panel cannot settle
-    (`attribution` other than `exact`), because hedging is not an option.
+    (`needsOktaAnswer`), because hedging is not an option.
 
     Scoped hard, since this rung costs a call per row: only unsettled rows, only
     while the pane is on screen and the load has settled, and once per row per
@@ -250,7 +258,7 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
   */
   const barIsBusy = useProgressOptional()?.progress.isLoading ?? false;
   const unsettled = useMemo(
-    () => (isLoading ? [] : memberships.filter((m) => m.attribution !== 'exact')),
+    () => (isLoading ? [] : memberships.filter(needsOktaAnswer)),
     [isLoading, memberships],
   );
 
@@ -370,7 +378,7 @@ const GroupMembershipsList: React.FC<GroupMembershipsListProps> = ({
                 flash={membership.group.id === recentlyAddedGroupId}
                 appNames={appsByGroupId?.[membership.group.id]?.map((app) => app.name)}
                 proofEnabled={proofs.enabled}
-                proofOutcome={proofs.outcomeFor(membership.group.id)}
+                proofOutcome={outcomeFor(membership.group.id, membership)}
                 onProve={proofs.prove}
                 selected={selection.selectedIds.has(membership.group.id)}
                 onToggleSelect={selection.toggleSelect}

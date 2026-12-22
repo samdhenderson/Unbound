@@ -82,6 +82,8 @@ export interface UserComparisonPanelProps {
   onContextUserUpdated?: (user: OktaUser) => void;
   /** A second user chosen upstream; see {@link useUserComparison}'s `presetComparedUserId`. */
   presetComparedUserId?: string | null;
+  /** Settles the context user's sources; see {@link useUserComparison}'s `onProveContextSources`. */
+  onProveContextSources?: (groupIds: string[]) => Promise<ReadonlyMap<string, unknown>>;
 }
 
 /** Hosts the comparison surface inside the Users tab's view stack. */
@@ -95,6 +97,7 @@ const UserComparisonPanel: React.FC<UserComparisonPanelProps> = ({
   onGroupsChanged,
   onContextUserUpdated,
   presetComparedUserId,
+  onProveContextSources,
 }) => {
   const comparison = useUserComparison({
     isActive,
@@ -108,6 +111,7 @@ const UserComparisonPanel: React.FC<UserComparisonPanelProps> = ({
     onGroupsChanged,
     onContextUserUpdated,
     presetComparedUserId,
+    onProveContextSources,
   });
 
   // The anchor is a node this panel owns; the preserved offset is the scroller's.
