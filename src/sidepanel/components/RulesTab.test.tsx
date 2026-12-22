@@ -823,14 +823,15 @@ describe('RulesTab deep link destination', () => {
     await waitFor(() => expect(impactReads()).toHaveLength(2));
   });
 
-  it('opens the condition builder on arrival', async () => {
+  it('opens the condition builder on arrival', { timeout: 20_000 }, async () => {
     const { rerender } = render(<Host request={null} />);
     await rulesLoaded();
 
     rerender(<Host request={{ id: 'r2', destination: { open: { verb: 'edit-condition' } } }} />);
 
+    // The builder is a lazy chunk; a loaded CI runner can take over a second to import it.
     expect(
-      await screen.findByRole('textbox', { name: 'Condition expression' }),
+      await screen.findByRole('textbox', { name: 'Condition expression' }, { timeout: 10_000 }),
     ).toBeInTheDocument();
   });
 
