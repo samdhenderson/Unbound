@@ -148,6 +148,17 @@ const flowStepNodeSchema: z.ZodType<FlowStepNode> = z.lazy(() =>
   }),
 );
 
+const folderRecordsSchema = z.array(
+  z.object({
+    id: numericId,
+    externalId: textId,
+    name: z.string(),
+    parentPath: z.array(numericId),
+    hasSubfolders: z.boolean().nullable(),
+    inProject: z.boolean(),
+  }),
+);
+
 type ResultSchemas = {
   [K in WorkflowsReadKind]: z.ZodType<WorkflowsReadResults[K], z.ZodTypeDef, unknown>;
 };
@@ -155,15 +166,9 @@ type ResultSchemas = {
 /** The records the content script answers with, checked again where the panel receives them. */
 export const workflowsResultSchemas: ResultSchemas = {
   org: z.object({ orgId: numericId }),
-  folders: z.array(
-    z.object({
-      id: numericId,
-      externalId: textId,
-      name: z.string(),
-      parentPath: z.array(numericId),
-      hasSubfolders: z.boolean().nullable(),
-    }),
-  ),
+  folders: folderRecordsSchema,
+  projects: folderRecordsSchema,
+  projectParts: folderRecordsSchema,
   flows: z.array(
     z.object({
       id: numericId,
@@ -172,6 +177,7 @@ export const workflowsResultSchemas: ResultSchemas = {
       description: z.string().nullable(),
       on: z.boolean(),
       helper: z.boolean(),
+      connectorType: z.string().nullable(),
       folderId: numericId,
       cards: z.array(z.object({ app: z.string().nullable(), name: z.string() })),
       createdAt: z.string().nullable(),

@@ -26,6 +26,7 @@ const flow = (id: number, over: Partial<WorkflowsFlow> = {}): WorkflowsFlow => (
   description: null,
   on: true,
   helper: false,
+  connectorType: null,
   folderId: 1,
   cards: [],
   createdAt: null,
@@ -38,6 +39,7 @@ const folder = (id: number, name: string, parentPath: number[] = []) => ({
   name,
   parentPath,
   hasSubfolders: false,
+  inProject: false,
 });
 const holding = (flowId: number, value: FlowFieldValue) => ({
   flowId,

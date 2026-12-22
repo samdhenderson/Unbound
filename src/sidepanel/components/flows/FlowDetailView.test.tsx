@@ -248,7 +248,25 @@ describe('Called by', () => {
       contents: new Map([[1, own]]),
     });
     expect(screen.queryByText(NO_CALLERS)).not.toBeInTheDocument();
-    expect(screen.getByText(/2 flows are in no folder listed for you/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 flows are in no folder or project listed for you/),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing about none for a helper inside a connector project', () => {
+    const whole = makeCatalog([helper, other]);
+    const folders = new Map(
+      [...whole.folders].map(([id, folder]) => [id, { ...folder, inProject: true }]),
+    );
+    show({
+      catalog: { ...whole, folders },
+      contents: new Map([
+        [1, own],
+        [2, readState(2, [])],
+      ]),
+    });
+    expect(screen.queryByText(NO_CALLERS)).not.toBeInTheDocument();
+    expect(screen.getByText(/to fill its dropdowns and fields/)).toBeInTheDocument();
   });
 
   const unreadCall = readState(2, [

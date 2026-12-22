@@ -48,7 +48,7 @@ Proposed.
 | [0037](0037-an-operand-okta-may-stop-on-withholds.md)                | Accepted | An operand Okta may stop on reads as "false, or the rule stops", withheld where the readings differ; a group rule never reads `user.status`                                                      |
 | [0038](0038-a-value-that-reads-several-ways.md)                      | Accepted | A value Okta leaves open carries every reading; a verdict stands only where they agree, and CSV text in an `Arrays` slot is a list                                                               |
 | [0039](0039-group-rules-observed-in-a-live-org.md)                   | Accepted | 54 conditions run in a live Identity Engine org: a stop is that user's no-match, settled values collapse, and a rule Okta refuses at save withholds with a typed reason                          |
-| [0040](0040-read-okta-workflows.md)                                  | Accepted | Okta Workflows is read through its console's undocumented API: seven fixed `GET`s, trimmed in the page, held in memory, withheld when the shape differs                                          |
+| [0040](0040-read-okta-workflows.md)                                  | Accepted | Okta Workflows is read through its console's undocumented API: nine fixed `GET`s, trimmed in the page, held in memory, withheld when the shape differs                                           |
 
 ## What went wrong the first time
 

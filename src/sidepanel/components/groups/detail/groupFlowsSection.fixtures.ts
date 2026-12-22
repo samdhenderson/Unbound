@@ -14,6 +14,7 @@ const flow = (id: number, name: string, on: boolean): WorkflowsFlow => ({
   description: null,
   on,
   helper: false,
+  connectorType: null,
   folderId: 1,
   cards: [{ app: 'Okta', name: 'Add User to Group' }],
   createdAt: null,
@@ -45,13 +46,24 @@ const content = (flowId: number, groupId: string): FlowContentState => ({
 
 export const catalog = (over: Partial<FlowsCatalog> = {}): FlowsCatalog => ({
   folders: new Map([
-    [1, { id: 1, externalId: 'FAKEF1', name: 'People Ops', parentPath: [], hasSubfolders: false }],
+    [
+      1,
+      {
+        id: 1,
+        externalId: 'FAKEF1',
+        name: 'People Ops',
+        parentPath: [],
+        hasSubfolders: false,
+        inProject: false,
+      },
+    ],
   ]),
   flows: new Map(FLOWS.map((f) => [f.id, f])),
   connections: new Map(),
   failedFolders: new Map(),
   unlistedFlowIds: [],
   connectionsFailed: false,
+  projectsFailed: false,
   complete: true,
   readAt: 0,
   ...over,

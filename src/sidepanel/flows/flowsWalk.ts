@@ -1,6 +1,7 @@
 /**
  * @module sidepanel/flows/flowsWalk
- * @description Lists every Workflows folder and flow, level by level, into one catalog.
+ * @description Lists every Workflows folder, connector project and flow, level by level, into one
+ * catalog.
  *
  * @see docs/state-management.md
  */
@@ -15,7 +16,7 @@ import type { FlowsCatalog, WorkflowsReader } from './flowsStore';
 
 const LIST_REASON = 'Listing flows';
 
-type FolderRead = Extract<WorkflowsRead, { kind: 'flows' | 'folders' }>;
+type FolderRead = Extract<WorkflowsRead, { kind: 'flows' | 'folders' | 'projectParts' }>;
 
 /** `dropped` is a walk whose org or tab went away: its answer belongs to nobody. */
 export type WalkOutcome =
@@ -45,7 +46,7 @@ async function settle<T>(
 }
 
 /**
- * Walk the org's folders.
+ * Walk the org's folders and Integration Builder projects.
  *
  * @param signal - Aborted once the org or tab changed; the walk then sends nothing more.
  * @returns A catalog even when some folders failed, with those folders named. A cancelled or
@@ -65,7 +66,14 @@ export async function walkFlows(
   if (signal.aborted) return { status: 'dropped' };
   if (!top.ok) return { status: 'failed', failure: top.failure };
 
-  const folders = byId(top.data);
+  // No folder lists a project. One that fails leaves its flows in `unlistedFlowIds`.
+  const projects = await settle(reader.read({ kind: 'projects' }, { reason: LIST_REASON }));
+  if (signal.aborted) return { status: 'dropped' };
+  if (!projects.ok && endsRun(projects.failure)) {
+    return { status: 'failed', failure: projects.failure };
+  }
+
+  const folders = byId([...top.data, ...(projects.ok ? projects.data : [])]);
   const flows = new Map<number, WorkflowsFlow>();
   const failedFolders = new Map<number, ReadFailure>();
   let foldersRead = 0;
@@ -82,7 +90,11 @@ export async function walkFlows(
       const wanted: FolderRead[] = [{ kind: 'flows', folderId: folder.id }];
       if (folder.hasSubfolders !== false) {
         const path = [...folder.parentPath, folder.id].join('.');
-        wanted.push({ kind: 'folders', orgId, path });
+        wanted.push(
+          folder.inProject
+            ? { kind: 'projectParts', projectId: folder.id }
+            : { kind: 'folders', orgId, path },
+        );
       }
       for (const read of wanted) folderOf.set(read, folder.id);
       waiting.set(folder.id, wanted.length);
@@ -91,7 +103,7 @@ export async function walkFlows(
 
     let ended: ReadFailure | null = null;
     const run = await settle(
-      reader.readMany<'flows' | 'folders'>(
+      reader.readMany<FolderRead['kind']>(
         LIST_REASON,
         reads,
         (read, result) => {
@@ -158,6 +170,7 @@ export async function walkFlows(
       failedFolders,
       unlistedFlowIds,
       connectionsFailed: !connections.ok,
+      projectsFailed: !projects.ok,
       complete: failedFolders.size === 0 && idsMatch,
       readAt: Date.now(),
     },

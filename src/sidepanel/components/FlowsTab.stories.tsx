@@ -93,9 +93,18 @@ export const PartialList: Story = {
   },
 };
 
-/** Every folder answered, and Workflows still counts flows no folder listed. */
+/** Every folder answered, and Workflows still counts flows no folder or project listed. */
 export const UnlistedFlows: Story = {
   args: { store: { list: listed({ complete: false, unlistedFlowIds: [201, 202] }) } },
+};
+
+/** The same gap when the connector projects are what did not load. */
+export const ProjectsNotLoaded: Story = {
+  args: {
+    store: {
+      list: listed({ complete: false, unlistedFlowIds: [201, 202], projectsFailed: true }),
+    },
+  },
 };
 
 /** The filter card, with one filter on. */

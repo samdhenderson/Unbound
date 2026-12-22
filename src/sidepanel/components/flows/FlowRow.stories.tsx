@@ -31,6 +31,19 @@ export const Default: Story = {
 
 export const Helper: Story = { args: { row: rowFor(104) } };
 
+/** A custom connector's flow: its project stands where a folder would. */
+export const ConnectorAction: Story = {
+  args: {
+    row: rowFor(103, {
+      flow: { ...rowFor(103).flow, name: 'Create badge', connectorType: 'Action' },
+      folderPath: ['Badge system', 'Badge connector'],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Action')).toBeVisible();
+  },
+};
+
 export const OffWithALongName: Story = {
   args: { row: rowFor(103, { flow: { ...rowFor(103).flow, on: false } }) },
 };

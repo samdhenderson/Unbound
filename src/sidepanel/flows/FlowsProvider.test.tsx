@@ -34,6 +34,7 @@ const folder = (
   name: `Folder ${id}`,
   parentPath,
   hasSubfolders,
+  inProject: false,
 });
 
 const flow = (id: number, folderId: number, editedAt: string | null = 'T1'): WorkflowsFlow => ({
@@ -43,6 +44,7 @@ const flow = (id: number, folderId: number, editedAt: string | null = 'T1'): Wor
   description: null,
   on: true,
   helper: false,
+  connectorType: null,
   folderId,
   cards: [],
   createdAt: null,
@@ -52,6 +54,8 @@ const flow = (id: number, folderId: number, editedAt: string | null = 'T1'): Wor
 /** What the fake org holds. Tests change it between reads. */
 let org: {
   top: WorkflowsFolder[];
+  projects: WorkflowsFolder[];
+  parts: Record<number, WorkflowsFolder[]>;
   children: Record<string, WorkflowsFolder[]>;
   flows: Record<number, WorkflowsFlow[]>;
   flowIds: number[];
@@ -66,6 +70,7 @@ let cancelNext: boolean;
 
 const keyOf = (read: WorkflowsRead): string => {
   if (read.kind === 'folders') return `folders:${read.path ?? ''}`;
+  if (read.kind === 'projectParts') return `parts:${read.projectId}`;
   if (read.kind === 'flows') return `flows:${read.folderId}`;
   if (read.kind === 'flow') return `flow:${read.flowId}`;
   return read.kind;
@@ -77,6 +82,10 @@ function answer(read: WorkflowsRead): unknown {
       return { orgId: 7 };
     case 'folders':
       return read.path === undefined ? org.top : (org.children[read.path] ?? []);
+    case 'projects':
+      return org.projects;
+    case 'projectParts':
+      return org.parts[read.projectId] ?? [];
     case 'flows':
       return org.flows[read.folderId] ?? [];
     case 'flow':
@@ -211,6 +220,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   org = {
     top: [folder(1, [], null), folder(2)],
+    projects: [],
+    parts: {},
     children: { '1': [folder(3, [1], true)], '1.3': [folder(4, [1, 3])] },
     flows: { 1: [flow(10, 1)], 2: [flow(20, 2)], 3: [], 4: [flow(40, 4)] },
     flowIds: [10, 20, 40],
@@ -257,6 +268,7 @@ describe('listing', () => {
     expect(sent).toEqual([
       'org',
       'folders:',
+      'projects',
       'flows:1',
       'folders:1',
       'flows:2',
@@ -279,6 +291,39 @@ describe('listing', () => {
     const view = await mountListed();
     expect(catalogOf(view).flows.get(20)?.folderId).toBe(2);
     expect(sent.filter((key) => key === 'flows:2')).toHaveLength(1);
+  });
+
+  describe('connector projects', () => {
+    beforeEach(() => {
+      org.projects = [{ ...folder(50, [], true), inProject: true }];
+      org.parts = { 50: [{ ...folder(51, [50], null), inProject: true }] };
+      org.flows[51] = [flow(60, 51)];
+      org.flowIds = [10, 20, 40, 60];
+    });
+
+    it('lists a connector flow with its project, never asking for either as a folder', async () => {
+      const catalog = catalogOf(await mountListed());
+      expect(catalog.flows.get(60)?.folderId).toBe(51);
+      expect(catalog.folders.get(51)?.parentPath).toEqual([50]);
+      expect(catalog).toMatchObject({ complete: true, projectsFailed: false });
+      expect(sent).toEqual(expect.arrayContaining(['parts:50', 'parts:51']));
+      expect(sent).not.toContain('folders:50');
+    });
+
+    it('keeps the folders and counts the rest as unlisted when projects do not load', async () => {
+      failures.set('projects', { code: 'server', status: 500 });
+      expect(catalogOf(await mountListed())).toMatchObject({
+        projectsFailed: true,
+        unlistedFlowIds: [60],
+        complete: false,
+      });
+    });
+
+    it('is still complete without projects when the org-wide ids all have a folder', async () => {
+      failures.set('projects', { code: 'server', status: 500 });
+      org.flowIds = [10, 20, 40];
+      expect(catalogOf(await mountListed()).complete).toBe(true);
+    });
   });
 
   it('names a failed folder and is not complete', async () => {

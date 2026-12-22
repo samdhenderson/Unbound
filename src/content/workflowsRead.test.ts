@@ -62,6 +62,8 @@ describe('what is fetched', () => {
     [{ kind: 'org' }, '/app/api/org'],
     [{ kind: 'folders', orgId: 7 }, '/app/api/group?org_id=7'],
     [{ kind: 'folders', orgId: 7, path: '10.11' }, '/app/api/group?org_id=7&path=10.11'],
+    [{ kind: 'projects' }, '/app/api/integration-projects'],
+    [{ kind: 'projectParts', projectId: 50 }, '/app/api/integration-project/50/subprojects'],
     [{ kind: 'flows', folderId: 12 }, '/app/api/flo?group_id=12'],
     [{ kind: 'flow', flowId: 101 }, '/app/api/publisher/flo/101'],
     [{ kind: 'flowIds' }, '/app/api/org/flostats'],
@@ -103,6 +105,7 @@ describe('what comes back', () => {
         description: 'Gives new hires their groups',
         on: true,
         helper: true,
+        connectorType: null,
         folderId: 12,
         cards: [
           { app: 'Okta', name: 'Add User to Group' },
@@ -146,7 +149,42 @@ describe('what comes back', () => {
         name: 'Sales',
         parentPath: [10, 11],
         hasSubfolders: false,
+        inProject: false,
       },
+    ]);
+  });
+
+  it('reads connector projects and their parts as folders in a project', async () => {
+    const project = { ...folderRow, id: 50, code: 'INTEGRATION_PROJECT', path: null };
+    fetchMock.mockResolvedValue(json([{ ...project, project: { auth_schema: SECRET } }]));
+    const projects = await handleReadWorkflows({ kind: 'projects' });
+    expect(projects.data).toEqual([
+      expect.objectContaining({ id: 50, parentPath: [], inProject: true }),
+    ]);
+    expect(JSON.stringify(projects)).not.toContain(SECRET);
+
+    const part = { ...folderRow, id: 51, code: 'CONNECTOR_SUB_PROJECT', path: '50' };
+    fetchMock.mockResolvedValue(json([part]));
+    const parts = await handleReadWorkflows({ kind: 'projectParts', projectId: 50 });
+    expect(parts.data).toEqual([
+      expect.objectContaining({ id: 51, parentPath: [50], inProject: true }),
+    ]);
+  });
+
+  it.each([
+    ['connector_action', 'Action', false, []],
+    ['connector_child_flo', 'Helper', true, ['Helper Flow']],
+    ['connector_new_kind', 'Connector', false, []],
+  ])('names a %s flow by its type', async (channel_method, connectorType, helper, names) => {
+    const preview = [{ kernel: true, module: 'control', name: 'callable' }];
+    fetchMock.mockResolvedValue(json([{ ...flowRow, channel_method, display: { preview } }]));
+    const { data } = await handleReadWorkflows({ kind: 'flows', folderId: 51 });
+    expect(data).toEqual([
+      expect.objectContaining({
+        connectorType,
+        helper,
+        cards: names.map((name) => ({ app: null, name })),
+      }),
     ]);
   });
 
@@ -185,6 +223,7 @@ describe('what fails', () => {
     ['a list that is not a list', FLOWS, { flows: [] }],
     ['a list with one row in another shape', FLOWS, [flowRow, { ...flowRow, active: 'yes' }]],
     ['a row that lost its helper mark', FLOWS, [{ ...flowRow, channel_key: undefined }]],
+    ['projects that are not a list', { kind: 'projects' }, { projects: [] }],
     ['folders that are not a list', { kind: 'folders', orgId: 7 }, null],
     ['flow ids that are a list', { kind: 'flowIds' }, []],
     ['flow ids that are not numbers', { kind: 'flowIds' }, { error: 'x' }],

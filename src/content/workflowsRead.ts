@@ -1,6 +1,6 @@
 /**
  * @module content/workflowsRead
- * @description Reads Okta Workflows from its own tab: seven fixed `GET`s and nothing else.
+ * @description Reads Okta Workflows from its own tab: nine fixed `GET`s and nothing else.
  *
  * @remarks
  * - A message names a read and its ids. The path is built here, so no message can choose one.
@@ -43,6 +43,10 @@ function pathOf(read: WorkflowsRead): string {
       return '/app/api/org';
     case 'folders':
       return `/app/api/group?org_id=${read.orgId}${read.path ? `&path=${read.path}` : ''}`;
+    case 'projects':
+      return '/app/api/integration-projects';
+    case 'projectParts':
+      return `/app/api/integration-project/${read.projectId}/subprojects`;
     case 'flows':
       return `/app/api/flo?group_id=${read.folderId}`;
     case 'flow':

@@ -19,6 +19,7 @@ const row = (
     description: null,
     on: over.on ?? true,
     helper: over.helper ?? false,
+    connectorType: null,
     folderId: id,
     cards: [],
     createdAt: null,

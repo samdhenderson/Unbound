@@ -17,6 +17,7 @@ const folders = new Map(
       name,
       parentPath: NAMES.slice(0, i).map((_, at) => at + 1),
       hasSubfolders: i < NAMES.length - 1,
+      inProject: false,
     },
   ]),
 );
@@ -32,6 +33,7 @@ export const makeFlow = (
   description: null,
   on: true,
   helper: false,
+  connectorType: null,
   folderId: 3,
   cards: [],
   createdAt: '2023-02-06T09:00:00.000Z',
@@ -49,6 +51,7 @@ export const makeCatalog = (
   failedFolders: new Map(),
   unlistedFlowIds: [],
   connectionsFailed: false,
+  projectsFailed: false,
   complete: true,
   readAt: 1,
   ...rest,

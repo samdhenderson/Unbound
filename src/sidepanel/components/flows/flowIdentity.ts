@@ -26,7 +26,11 @@ export function flowIdentity(
     summary: {
       lead: {
         mark: { tone: flow.on ? 'success' : 'warning', text: flow.on ? 'On' : 'Off' },
-        traits: flow.helper ? ['Helper flow'] : [],
+        traits: flow.helper
+          ? ['Helper flow']
+          : flow.connectorType
+            ? [`${flow.connectorType} flow`]
+            : [],
       },
       counts:
         content?.status === 'read' ? [summaryCount(content.content.steps.length, 'step')] : [],

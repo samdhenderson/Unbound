@@ -43,6 +43,9 @@ const FlowRow: React.FC<FlowRowProps> = ({ row, onOpen }) => {
           </h3>
           <Badge variant={flow.on ? 'success' : 'neutral'}>{flow.on ? 'On' : 'Off'}</Badge>
           {flow.helper && <Badge variant="neutral">Helper</Badge>}
+          {flow.connectorType && !flow.helper && (
+            <Badge variant="neutral">{flow.connectorType}</Badge>
+          )}
         </div>
         <p className="break-words text-xs text-neutral-600">
           <FolderPath path={folderPath} />

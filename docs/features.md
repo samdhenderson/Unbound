@@ -641,7 +641,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Flows tab
 
-- Lists, searches and filters every flow Workflows shows you, with its folder path. Read-only, through a Workflows tab in the window, on `okta.com` orgs.
+- Lists, searches and filters every flow Workflows shows you, custom connectors' included, with its folder path. Read-only, through a Workflows tab in the window, on `okta.com` orgs.
 - **Read flows** searches inside steps. A match names the step and field, never the text, which can hold a secret.
 - States a miss only when every flow was listed and read, and says what is not searched.
 

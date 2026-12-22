@@ -6,11 +6,15 @@
  * @see docs/adr/0040-read-okta-workflows.md
  */
 
-/** The only seven reads allowed against a Workflows tab. Each is one `GET`. */
+/** The only nine reads allowed against a Workflows tab. Each is one `GET`. */
 export type WorkflowsRead =
   | { kind: 'org' }
   /** Top-level folders when `path` is omitted; otherwise the children at that dotted id path. */
   | { kind: 'folders'; orgId: number; path?: string }
+  /** Integration Builder projects, which hold custom connectors. No folder lists them. */
+  | { kind: 'projects' }
+  /** What sits directly inside a project: its shared folder, connectors and actions. */
+  | { kind: 'projectParts'; projectId: number }
   | { kind: 'flows'; folderId: number }
   | { kind: 'flow'; flowId: number }
   | { kind: 'flowIds' }
@@ -19,6 +23,7 @@ export type WorkflowsRead =
 
 export type WorkflowsReadKind = WorkflowsRead['kind'];
 
+/** A folder, or an Integration Builder project or part of one, which Workflows stores alike. */
 export interface WorkflowsFolder {
   id: number;
   externalId: string;
@@ -27,6 +32,8 @@ export interface WorkflowsFolder {
   parentPath: number[];
   /** `null` when Workflows did not say, so the folder has to be asked. */
   hasSubfolders: boolean | null;
+  /** An Integration Builder project or something inside one. */
+  inProject: boolean;
 }
 
 /** One flow as its folder lists it, before its steps are read. */
@@ -38,6 +45,8 @@ export interface WorkflowsFlow {
   on: boolean;
   /** Marked in the list as callable by other flows. */
   helper: boolean;
+  /** A custom connector flow's type as the console names it, `Action`. `null` for any other. */
+  connectorType: string | null;
   folderId: number;
   /** The cards the list names. Not in running order. `app` is null for a built-in card. */
   cards: { app: string | null; name: string }[];
@@ -99,6 +108,8 @@ export interface FlowContent {
 export interface WorkflowsReadResults {
   org: { orgId: number };
   folders: WorkflowsFolder[];
+  projects: WorkflowsFolder[];
+  projectParts: WorkflowsFolder[];
   flows: WorkflowsFlow[];
   flow: FlowContent;
   flowIds: number[];

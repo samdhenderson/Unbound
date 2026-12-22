@@ -68,6 +68,7 @@ const ANSWERS: Record<string, unknown> = {
   '/app/api/group?org_id=7&path=10': [folderRow(11, 'Sales', '10', false)],
   '/app/api/flo?group_id=10': [],
   '/app/api/flo?group_id=11': [flowRow(101, 'Starter access'), flowRow(102, 'Add groups', true)],
+  '/app/api/integration-projects': [],
   '/app/api/config?org_id=7': [],
   '/app/api/org/flostats': { 101: {}, 102: {} },
   '/app/api/publisher/flo/101': {

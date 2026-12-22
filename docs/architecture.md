@@ -30,7 +30,7 @@ Side panel (useOktaApi)  →  Background (ApiScheduler: rate limit, backoff on 4
   others, `samlRequest.ts` loads an app's sign-on page and returns only its `SAMLResponse`, and
   `workflowsRead.ts` reads Okta Workflows.
 - **A Workflows tab answers Workflows reads and nothing else.** Workflows is another site with
-  its own session. `readWorkflows` runs one of seven fixed `GET`s there, parses the answer in
+  its own session. `readWorkflows` runs one of nine fixed `GET`s there, parses the answer in
   the page (`shared/workflows/parseResponse.ts`) and returns the trimmed record; every other
   action is refused ([ADR 0040](adr/0040-read-okta-workflows.md)).
 - **All Okta API traffic goes through the scheduler.** `makeApiRequest` (`useOktaApi/core.ts`)

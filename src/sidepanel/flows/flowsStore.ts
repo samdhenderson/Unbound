@@ -53,9 +53,11 @@ export interface FlowsCatalog {
   connections: ReadonlyMap<number, WorkflowsConnection>;
   /** Folders whose flows or subfolders did not load. */
   failedFolders: ReadonlyMap<number, ReadFailure>;
-  /** Flow ids Workflows counts for the org that no folder listed. `null` when it did not answer. */
+  /** Flow ids Workflows counts for the org that no folder or project listed. `null` when it did not answer. */
   unlistedFlowIds: readonly number[] | null;
   connectionsFailed: boolean;
+  /** The Integration Builder projects did not load, so no connector flow is listed. */
+  projectsFailed: boolean;
   /** No folder failed and the org-wide ids match. Only then may a miss be stated. */
   complete: boolean;
   readAt: number;

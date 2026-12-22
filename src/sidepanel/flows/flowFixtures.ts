@@ -301,6 +301,7 @@ function foldersFor(paths: string[]): Map<string, WorkflowsFolder> {
         name,
         parentPath: [...parentPath],
         hasSubfolders,
+        inProject: false,
       });
       parentPath.push(id);
     });
@@ -342,6 +343,7 @@ export function makeCatalog(
     failedFolders: new Map(),
     unlistedFlowIds: [],
     connectionsFailed: false,
+    projectsFailed: false,
     complete: true,
     readAt: Date.parse('2026-12-20T09:00:00.000Z'),
     ...overrides,
@@ -369,6 +371,7 @@ export const LARKSPUR_CATALOG: FlowsCatalog = makeCatalog(
       description: spec.description ?? null,
       on: !spec.off,
       helper: spec.helper ?? false,
+      connectorType: null,
       folderId: folderByPath.get(spec.folder)?.id ?? 0,
       cards: [...cards.values()],
       createdAt: '2023-02-06T09:00:00.000Z',

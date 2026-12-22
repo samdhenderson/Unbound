@@ -15,10 +15,11 @@ import {
   rawOrgSchema,
 } from '../schemas/workflows';
 import { appLabel, cardLabel, cardOfPreview } from './cardIdentity';
+import { connectorFlowType, CONNECTOR_HELPER } from './connectorFlow';
 import { parseFlowContent } from './flowContent';
 import type { WorkflowsFlow, WorkflowsFolder, WorkflowsRead, WorkflowsReadResult } from './types';
 
-function parseFolders(data: unknown): WorkflowsFolder[] {
+function parseFolders(data: unknown, inProject = false): WorkflowsFolder[] {
   return rawFolderListSchema
     .parse(data)
     .filter((folder) => folder.code !== HIDDEN_FOLDER_CODE)
@@ -28,25 +29,35 @@ function parseFolders(data: unknown): WorkflowsFolder[] {
       name: folder.name,
       parentPath: folder.path ? folder.path.split('.').map(Number) : [],
       hasSubfolders: folder.hasSubfolders ?? null,
+      inProject,
     }));
 }
 
 function parseFlows(folderId: number, data: unknown): WorkflowsFlow[] {
-  return rawFlowListSchema.parse(data).map((flow) => ({
-    id: flow.id,
-    externalId: flow.external_id,
-    name: flow.name,
-    description: flow.description,
-    on: flow.active,
-    helper: flow.channel_key === 'control' && flow.channel_method === 'callable',
-    folderId,
-    cards: flow.display.preview.flatMap(({ module, name, kernel }) => {
-      const { app, role } = cardOfPreview(module, name, kernel);
-      return role === 'step' ? [{ app, name: cardLabel(module, name) }] : [];
-    }),
-    createdAt: flow.created,
-    editedAt: flow.edited,
-  }));
+  return rawFlowListSchema.parse(data).map((flow) => {
+    const connectorType = connectorFlowType(flow.channel_key, flow.channel_method);
+    const helper =
+      connectorType === CONNECTOR_HELPER ||
+      (flow.channel_key === 'control' && flow.channel_method === 'callable');
+    return {
+      id: flow.id,
+      externalId: flow.external_id,
+      name: flow.name,
+      description: flow.description,
+      on: flow.active,
+      helper,
+      connectorType,
+      folderId,
+      cards: flow.display.preview.flatMap(({ module, name, kernel }) => {
+        // The list names a connector flow's start card as it does a helper's. The type says it.
+        if (connectorType && !helper && module === 'control' && name === 'callable') return [];
+        const { app, role } = cardOfPreview(module, name, kernel);
+        return role === 'step' ? [{ app, name: cardLabel(module, name) }] : [];
+      }),
+      createdAt: flow.created,
+      editedAt: flow.edited,
+    };
+  });
 }
 
 /** Parse one answer for the read that asked. Throws when it is not in the tested shape. */
@@ -56,6 +67,9 @@ export function parseWorkflowsResponse(read: WorkflowsRead, data: unknown): Work
       return { orgId: rawOrgSchema.parse(data).id };
     case 'folders':
       return parseFolders(data);
+    case 'projects':
+    case 'projectParts':
+      return parseFolders(data, true);
     case 'flows':
       return parseFlows(read.folderId, data);
     case 'flow':

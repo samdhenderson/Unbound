@@ -26,9 +26,10 @@ there shaped this decision:
 These limits are part of the exception:
 
 1. **`GET` only.** Nothing is created, changed, run or switched on or off.
-2. **Seven reads, and no others:** the org, folders, the flows in a folder, one flow, the
-   org's flow ids, its flow counts, and connections. The panel names a read and its ids; the
-   content script builds the path. An eighth read needs this record's limits revisited.
+2. **Nine reads, and no others:** the org, folders, Integration Builder projects, what is inside
+   a project, the flows in a folder or project part, one flow, the org's flow ids, its flow
+   counts, and connections. The panel names a read and its ids; the
+   content script builds the path. A tenth read needs this record's limits revisited.
 3. **Trimmed in the page.** The content script parses each answer and passes on named fields
    only. `client_token` never leaves the page.
 4. **Memory only.** Nothing read from Workflows is stored, logged or exported.
@@ -45,6 +46,12 @@ action and the page readers are refused there, because they are written for the 
 order, and only straight runs and one If/Else that rejoins have been observed. The order is given
 when one walk places every step once and uses every link. Otherwise the steps are shown without
 one.
+
+**A custom connector's flows are listed through its project.** No folder read returns them, but
+the org's flow ids count them, so without the two project reads an org with one connector could
+never have a complete list. Projects and their parts are stored as folders are, and shown the
+same way. A connector's dropdowns and fields may also use a helper flow, and those uses are not
+read, so a helper in a project never claims that nothing calls it.
 
 ## Alternatives rejected
 
@@ -65,6 +72,8 @@ one.
   Workflows. Nothing else in the panel depends on it.
 - Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has
   not been tested.
+- Projects made in the older Connector Builder use other calls and were not available to test.
+  Their flows are counted as missing from the list, not listed.
 - What a signed-out Workflows session returns has not been observed. A 401 or a redirect
   counts as signed out. Anything else that is not the expected JSON counts as not read.
 - Flow reads report no rate limit, so their pace is this project's choice and not Okta's.

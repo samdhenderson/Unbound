@@ -21,6 +21,8 @@ const workflowsReadSchema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('folders'), orgId: numericId, path: folderIdPath.optional() })
     .strict(),
+  z.object({ kind: z.literal('projects') }).strict(),
+  z.object({ kind: z.literal('projectParts'), projectId: numericId }).strict(),
   z.object({ kind: z.literal('flows'), folderId: numericId }).strict(),
   z.object({ kind: z.literal('flow'), flowId: numericId }).strict(),
   z.object({ kind: z.literal('flowIds') }).strict(),
@@ -28,7 +30,7 @@ const workflowsReadSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('connections'), orgId: numericId }).strict(),
 ]);
 
-/** The read an untrusted message asks for, or `null` when it is not one of the seven. */
+/** The read an untrusted message asks for, or `null` when it is not one of the nine. */
 export function parseWorkflowsRead(value: unknown): WorkflowsRead | null {
   const parsed = workflowsReadSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
@@ -42,6 +44,8 @@ export function parseWorkflowsRead(value: unknown): WorkflowsRead | null {
 export const WORKFLOWS_ROUTES: Readonly<Record<WorkflowsReadKind, string>> = {
   org: '/app/api/org',
   folders: '/app/api/group?org_id={id}',
+  projects: '/app/api/integration-projects',
+  projectParts: '/app/api/integration-project/{id}/subprojects',
   flows: '/app/api/flo?group_id={id}',
   flow: '/app/api/publisher/flo/{id}',
   flowIds: '/app/api/org/flostats',

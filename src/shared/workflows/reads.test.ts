@@ -6,6 +6,8 @@ describe('parseWorkflowsRead', () => {
     { kind: 'org' },
     { kind: 'folders', orgId: 7 },
     { kind: 'folders', orgId: 7, path: '11.12.13' },
+    { kind: 'projects' },
+    { kind: 'projectParts', projectId: 50 },
     { kind: 'flows', folderId: 11 },
     { kind: 'flow', flowId: 101 },
     { kind: 'flowIds' },
@@ -27,6 +29,7 @@ describe('parseWorkflowsRead', () => {
     ['a flow read with no id', { kind: 'flow' }],
     ['a folder path that climbs', { kind: 'folders', orgId: 7, path: '11..12' }],
     ['a folder path carrying a query', { kind: 'folders', orgId: 7, path: '11&org_id=8' }],
+    ['a project named by text', { kind: 'projectParts', projectId: '50/connector' }],
     ['a method', { kind: 'org', method: 'POST' }],
     ['a body', { kind: 'flow', flowId: 101, body: {} }],
   ])('refuses %s', (_case, read) => {

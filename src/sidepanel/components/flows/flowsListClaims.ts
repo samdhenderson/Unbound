@@ -22,9 +22,12 @@ export function listGapText(catalog: FlowsCatalog): string | null {
   if (unlistedFlowIds.length === 0) {
     return 'A folder listed a flow that Workflows does not count, so this list is not settled.';
   }
+  if (catalog.projectsFailed) {
+    return `Integration Builder projects did not load. Workflows counts ${unlistedFlowIds.length.toLocaleString()} more ${unlistedFlowIds.length === 1 ? 'flow' : 'flows'} than this list holds.`;
+  }
   return unlistedFlowIds.length === 1
-    ? '1 flow is missing from this list. Workflows counts it, and no folder listed it.'
-    : `${unlistedFlowIds.length.toLocaleString()} flows are missing from this list. Workflows counts them, and no folder listed them.`;
+    ? '1 flow is missing from this list. Workflows counts it, and no folder or project listed it.'
+    : `${unlistedFlowIds.length.toLocaleString()} flows are missing from this list. Workflows counts them, and no folder or project listed them.`;
 }
 
 /** Said wherever a field that was not read keeps an answer from being whole. */

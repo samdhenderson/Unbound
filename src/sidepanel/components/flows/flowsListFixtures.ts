@@ -12,7 +12,14 @@ const folder = (
   name: string,
   parentPath: number[] = [],
   hasSubfolders = false,
-): WorkflowsFolder => ({ id, externalId: `folderFAKE${id}`, name, parentPath, hasSubfolders });
+): WorkflowsFolder => ({
+  id,
+  externalId: `folderFAKE${id}`,
+  name,
+  parentPath,
+  hasSubfolders,
+  inProject: false,
+});
 
 const FOLDERS = [
   folder(1, 'People Ops', [], true),
@@ -36,6 +43,7 @@ const flow = (
   description: null,
   on: true,
   helper: false,
+  connectorType: null,
   folderId,
   cards: [okta('User Created'), okta('Add User to Group')],
   createdAt: '2024-03-11T09:00:00.000Z',
@@ -80,6 +88,7 @@ export const CATALOG: FlowsCatalog = {
   failedFolders: new Map(),
   unlistedFlowIds: [],
   connectionsFailed: false,
+  projectsFailed: false,
   complete: true,
   readAt: 1_760_000_000_000,
 };

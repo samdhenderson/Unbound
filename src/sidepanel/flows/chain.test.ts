@@ -23,6 +23,7 @@ const flow = (id: number): WorkflowsFlow => ({
   description: null,
   on: true,
   helper: true,
+  connectorType: null,
   folderId: 1,
   cards: [],
   createdAt: null,

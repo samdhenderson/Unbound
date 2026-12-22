@@ -64,7 +64,7 @@ nothing: a list or a flow's steps are read only when a surface asks.
   sent again.
 - **A run belongs to the tab it started on.** When that tab closes, what had landed stays and the rest is never sent. A
   second Workflows tab coming forward does not move a run.
-- **`complete` is earned.** Every folder answered, and the org-wide flow ids are exactly the ones the folders listed. A
+- **`complete` is earned.** Every folder answered, and the org-wide flow ids are exactly the ones the folders and connector projects listed. A
   cancelled or signed-out walk gives no list, and a reload that fails keeps the last list with a `refreshFailure`.
 - **A reload drops steps it cannot vouch for:** the flow's `editedAt` moved, is `null`, or the flow is gone. The same
   test applies to steps that land after the reload.

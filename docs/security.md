@@ -198,7 +198,7 @@ Enforced at the single fetch choke point,
 
 [`content/workflowsRead.ts`](../src/content/workflowsRead.ts) reads an undocumented API on the
 Workflows host, under the limits of [ADR 0040](./adr/0040-read-okta-workflows.md).
-`scheduleWorkflowsRead` names one of seven `GET`s and its ids, never a path. The background and
+`scheduleWorkflowsRead` names one of nine `GET`s and its ids, never a path. The background and
 the content script each check it with `parseWorkflowsRead`, which refuses a field it does not
 name.
 
