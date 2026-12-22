@@ -101,7 +101,7 @@ export const WholeRuleReason: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      canvas.getByText('Contains a semicolon, which SpEL does not have.'),
+      canvas.getByText('Contains a semicolon. Okta refuses this rule when it is saved.'),
     ).toBeInTheDocument();
   },
 };

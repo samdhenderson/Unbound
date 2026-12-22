@@ -29,8 +29,8 @@ export const RULE_TARGET_FACTS = {
    * Documented by Okta: "If a group is removed from the THEN Assign to list,
    * User memberships will be removed by the Group Rule once activated."
    * (support.okta.com, "Okta group rule limitations and restrictions", read
-   * 2026-10-01). Not yet confirmed live. Picks consequence copy (b) "are removed"
-   * over (a) "stay".
+   * 2026-10-01). Confirmed in a live org on 2026-12-22: the member left about a second
+   * after the rule was reactivated. Picks consequence copy (b) "are removed" over (a) "stay".
    */
   removalKeepsMembers: false,
   /**
@@ -39,7 +39,8 @@ export const RULE_TARGET_FACTS = {
    *
    * Documented by Okta: `removeUsers` on `DELETE /api/v1/groups/rules/{ruleId}` is a
    * Boolean that defaults to `false`, "If set to true, removes users from groups
-   * assigned by this rule" (okta-management-openapi-spec). Picks the retire copy.
+   * assigned by this rule" (okta-management-openapi-spec). Confirmed in a live org on
+   * 2026-12-22: a deleted rule's member stayed in the group. Picks the retire copy.
    */
   deleteKeepsMembers: true,
   /**

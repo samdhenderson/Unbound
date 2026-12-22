@@ -14,9 +14,9 @@
  *   `String.startsWith` and `String.stringContains` are case-sensitive. A case-sensitive Okta
  *   operator returns exactly the users holding the value; a case-insensitive one returns those
  *   plus their case variants. Either set contains every evaluator match, so the translation
- *   never consults `userSearchEqCaseSensitivity`. The fact matters only for the transformed
- *   clauses refused in {@link candidateSearch}, where a case-insensitive `eq` would be the
- *   superset and a case-sensitive one would not.
+ *   never consults `userSearchEqCaseSensitivity`. That fact, verified case-insensitive, would
+ *   make `eq` a superset for a `String.toLowerCase` clause; {@link candidateSearch} does not
+ *   translate one yet and refuses it as `transformed-attribute`.
  * - `pr` is gated. The evaluator's `user.x != null` holds for every value the user carries,
  *   `0`, `false` and `""` included. Okta documents `pr` only as "has a non-empty value", which
  *   does not say which of those it counts. So `pr` bounds an "is set" clause only once a live
@@ -424,8 +424,11 @@ function presence(name: SubjectName, { schema, facts }: Context): Constraint {
     if (state.value === 'present-skips-empty') return none('presence-misses-empty');
   } else {
     const { state } = facts.userSearchPresentZeroFalse;
-    if (state.status === 'pending') return none('presence-zero-false-unverified');
-    if (!state.value) return none('presence-misses-zero-false');
+    if (state.status === 'verified' && !state.value) return none('presence-misses-zero-false');
+    // The live check used a number and a boolean attribute, never an integer one.
+    if (state.status === 'pending' || subject.type === 'integer') {
+      return none('presence-zero-false-unverified');
+    }
   }
   return atom(`profile.${subject.name} pr`);
 }
@@ -773,9 +776,8 @@ function finish(fragment: Fragment): string {
  * with a {@link CandidateWithheldReason}: `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it,
  * `String.endsWith` (Okta refuses it in a rule; `ew` is System Log only), a
  * `stringContains` or `…NameContains` literal under three characters (Okta's `co` refuses it),
- * any attribute under a transform (`String.toLowerCase(user.x)`: whether `eq` folds case is
- * unverified, and other transforms have no search operator at all), the other `Arrays.*`
- * functions, and `isMemberOfGroupNameRegex` (no group search matches a regex).
+ * any attribute under a transform (`String.toLowerCase(user.x)` included, though `eq` folds
+ * case; other transforms have no search operator at all), the other `Arrays.*` functions, and `isMemberOfGroupNameRegex` (no group search matches a regex).
  *
  * @param ast - A tree from `parseRuleSource` or `parseRuleExpression`. Read-only.
  * @param schema - The org's user-profile schema (`getUserProfileSchema`), the

@@ -21,6 +21,7 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OktaUserProfileSchema } from '../../../../shared/schemas/okta';
+import { REFUSED_FUNCTIONS } from '../../../../shared/ruleEvaluator';
 import { GROUP_RULE_DIALECT } from '../../../../shared/rules/dialect/groupRule';
 import { applyPatches } from '../../../../shared/rules/builder/patch';
 import {
@@ -29,6 +30,11 @@ import {
   type Suggestion,
 } from '../../../../shared/rules/builder/suggest';
 import type { InputComboboxProps } from '../../shared';
+
+/** The dialect's functions, without those Okta refuses in a group rule at save. */
+const OFFERED_FUNCTIONS = Object.fromEntries(
+  Object.entries(GROUP_RULE_DIALECT.functions).filter(([name]) => !REFUSED_FUNCTIONS.has(name)),
+);
 
 /** Options for {@link useExpressionSuggestions}. */
 export interface UseExpressionSuggestionsOptions {
@@ -105,7 +111,7 @@ export function useExpressionSuggestions({
   const attributes = useMemo(() => attributesFromSchema(schema), [schema]);
 
   const result = useMemo(
-    () => suggestAt(source, caret, { attributes, functions: GROUP_RULE_DIALECT.functions }),
+    () => suggestAt(source, caret, { attributes, functions: OFFERED_FUNCTIONS }),
     [source, caret, attributes],
   );
   const items = result?.items ?? [];

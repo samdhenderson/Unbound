@@ -522,6 +522,20 @@ describe('lintCopy', () => {
     ).toContain(`“${atCap}” (1 user)`);
   });
 
+  it('never says what Okta re-reads or matches for a function Okta refuses', () => {
+    const text = (fn: string): string =>
+      lintCopy({
+        code: 'name-based-group-reference',
+        severity: 'warning',
+        span: [0, 1],
+        data: { function: fn, match: { counted: true, groupIds: ['00gFAKE1'] } },
+      });
+    expect(text('isMemberOfAnyGroupName')).toBe(
+      'isMemberOfAnyGroupName lists groups by name. isMemberOfAnyGroup lists them by ID.',
+    );
+    expect(text('isMemberOfGroupName')).toContain('It matches 1 group today.');
+  });
+
   it('states zero matches over the group or the candidates, naming the evidence', () => {
     const [group, candidates, empty] = SAMPLES['zero-matches'];
     expect(lintCopy(group)).toBe(

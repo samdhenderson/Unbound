@@ -3,7 +3,7 @@
 The rule builder is the Rules-tab rung where an admin writes a group-rule condition, as text or
 as expression blocks, along with the rule's name and target groups. It lints Okta's quirks as they type, previews who the condition places, and saves through
 deactivate, update, reactivate.
-**Status: shipped, behind sixteen facts that wait on a live-org check**
+**Status: shipped, behind nine facts that wait on a live-org check**
 ([below](#facts-pending-live-verification)): a pending fact keeps the feature it gates
 withheld, and the builder says so.
 
@@ -120,10 +120,10 @@ argued sound adds no constraint, or refuses the whole translation with a
 | `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                                                     |
 | `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                                                     |
 | `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                                                   |
-| `user.x != null`, string                                 | `profile.x pr`, once `userSearchPresentEmptyString` is verified                                                                          |
-| `user.x != null`, number / integer / boolean             | `profile.x pr`, once `userSearchPresentZeroFalse` is verified                                                                            |
-| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"`, once `userSearchEqMatchesArrayElement` is verified                                                                 |
-| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` and `groupSearchFoldsCase` are verified |
+| `user.x != null`, string                                 | `profile.x pr` (`userSearchPresentEmptyString`)                                                                          |
+| `user.x != null`, number / boolean             | `profile.x pr` (`userSearchPresentZeroFalse`)                                                                            |
+| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"` (`userSearchEqMatchesArrayElement`)                                                                 |
+| `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` is verified (`groupSearchFoldsCase` is) |
 
 Refused: negation, `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it (`null-as-zero`), `String.endsWith`, a `co` literal under three characters, an attribute under
 a transform, the other `Arrays.*` functions, `isMemberOfGroupNameRegex`, and a top-level field such as
@@ -247,7 +247,7 @@ Nothing else writes a condition.
   preflight, never per pick: `GET /api/v1/groups/{id}/roles`, one per added group, in one
   `runOperation` (`useAdminTargetCheck`). A group with admin roles refuses the confirm, shows
   beside the target with **Remove target**, and withholds Save until it is removed. A `403` or a
-  failed read is stated as **not checked**, never as clear. Okta's own response is the pending
+  failed read is stated as **not checked**, never as clear. Okta's own response is the
   `adminGroupTargetRejected` fact, worded by `adminTargetNote`.
 - **The write.** `planRuleEdit` (`src/shared/rules/ruleEdit.ts`) plans it and `executeRuleEdit`
   (`src/sidepanel/hooks/ruleEditRun.ts`) runs it. It re-reads the rule and refuses if the rule
@@ -269,29 +269,32 @@ Nothing else writes a condition.
 
 The facts live in [`src/shared/rules/ruleConditionFacts.ts`](../src/shared/rules/ruleConditionFacts.ts),
 one entry per fact: the question, the feature it gates (`gates`), the copy for each state, and
-`howToVerify`, the exact steps. **Fifteen of the eighteen facts are pending.** Verified:
-`defaultStatusScope`, and `stringEndsWithAccepted` and `anyGroupNameAccepted` (false,
-[ADR-0039](./adr/0039-group-rules-observed-in-a-live-org.md)): the sentence editor reads those
-functions and never offers them. Only a live-org check by the maintainer moves a fact to
-verified: run the steps against a test org with fake placeholders (`00gFAKE…`,
-`user@example.com`), delete the probe rules afterwards, then set the entry's `state` to
+`howToVerify`, the exact steps. **Nine of the eighteen facts are pending.** Only a live-org
+check by the maintainer moves a fact to verified: run the steps in a test org with fake
+placeholders, delete the probe rules, then set the entry's `state` to
 `{ status: 'verified', value, verifiedOn }`. Copy everywhere (the panel and the guide) branches on
 the fact's state, so recording one moves no sentence.
 
-`defaultStatusScope` was recorded 2026-10-06 on the maintainer's instruction from Okta's support
-article "Group Rule Restrictions", not from a live check: a rule with no status clause reaches
-every status except DEPROVISIONED. It opens the step-down's status row and the "would be
-members" total.
+`defaultStatusScope` was recorded from Okta's support article "Group Rule Restrictions", not from
+a live check: a rule with no status clause reaches every status except DEPROVISIONED. It opens the
+step-down's status row and the "would be members" total.
+
+Eight more were checked live:
+
+- `stringEndsWithAccepted`, `anyGroupNameAccepted`: Okta refuses both. Neither editor offers them.
+- `adminGroupTargetRejected`: Okta refuses the rule.
+- `userSearchEqCaseSensitivity`: `eq` ignores case. Opens nothing.
+- `groupSearchFoldsCase`: group search ignores case.
+- `userSearchEqMatchesArrayElement`, `userSearchPresentEmptyString`, `userSearchPresentZeroFalse`:
+  `Arrays.contains` and **is set** preview org-wide. Integers stay withheld.
 
 The pending facts, by what each withholds while pending (each entry's `gates` states it exactly):
 
 - **Saving and undo:** `putAcceptsExpressionChange` (also the **Edit condition** label),
-  `conditionEditRemovesNonMatching` (also the undo's membership line), `adminGroupTargetRejected`,
-  `expressionLengthLimit` and `getInternalPropertyStatus`.
-- **Candidate search:** `userSearchEqCaseSensitivity`, `userSearchEqMatchesArrayElement`,
-  `userSearchPresentEmptyString`, `userSearchPresentZeroFalse`, `groupSearchCoversEveryType` and
-  `groupSearchFoldsCase`.
-  Those conditions preview only within a chosen group.
+  `conditionEditRemovesNonMatching` (also the undo's membership line), `expressionLengthLimit` and
+  `getInternalPropertyStatus`.
+- **Candidate search:** `groupSearchCoversEveryType`. Name-based clauses get no org-wide
+  preview.
 - **Custom-expression editor:** `signInDeviceProfileAccepted`, `oieListReceiverAccepted`,
   `signInNullOutcome` and `signInExpressionLengthLimit`.
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AttributeChoice } from './attributeChoices';
 import { addSections, groupSearchText, type AddHandlers } from './addOptions';
 import type { AddTab } from './sentenceLabels';
+import { RULE_CONDITION_FACTS } from '../../../../../shared/rules/ruleConditionFacts';
 
 const CHOICES: AttributeChoice[] = [
   { source: 'user', name: 'department', title: 'Department', type: 'text' },
@@ -82,7 +83,22 @@ describe('addSections', () => {
   });
 
   it('never lists a test whose function is pending verification', () => {
-    expect(section('', 'tests').map((o) => o.label)).not.toContain('Text ends with…');
+    const facts = {
+      ...RULE_CONDITION_FACTS,
+      stringEndsWithAccepted: {
+        ...RULE_CONDITION_FACTS.stringEndsWithAccepted,
+        state: { status: 'pending' as const },
+      },
+    };
+    const tests = addSections({
+      query: '',
+      choices: CHOICES,
+      offer: { surface: 'groupRule', facts },
+      tab: 'tests',
+      mode: null,
+      handlers: handlers(),
+    }).find((s) => s.id === 'tests');
+    expect(tests?.options.map((o) => o.label)).not.toContain('Text ends with…');
   });
 
   it('keeps time functions and app-user attributes visible but disabled, with why', () => {

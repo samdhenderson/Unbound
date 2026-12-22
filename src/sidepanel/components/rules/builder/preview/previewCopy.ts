@@ -109,7 +109,7 @@ export const CANDIDATE_WITHHELD_TEXT: Record<CandidateWithheldReason, string> = 
   'presence-misses-empty':
     'it tests whether a text attribute is set, and Okta search leaves out users whose value is empty.',
   'presence-zero-false-unverified':
-    'it tests whether a number or yes/no attribute is set, and whether Okta search counts 0 or false as set has not been verified.',
+    'it tests whether a number or yes/no attribute is set, and whether Okta search counts 0 or false as set has not been verified for this kind of attribute.',
   'presence-misses-zero-false':
     'it tests whether a number or yes/no attribute is set, and Okta search leaves out users whose value is 0 or false.',
   'group-search-scope-unverified':

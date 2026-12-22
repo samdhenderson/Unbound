@@ -6,7 +6,7 @@
  *
  * @remarks
  * - What is offered follows the lens's availability (`sentence/availability`). A test whose
- *   function is pending verification (`String.endsWith`), or a membership kind whose is
+ *   function it withholds (`String.endsWith`), or a membership kind whose function it withholds
  *   (`isMemberOfAnyGroupName`), is not listed.
  * - A typed query reads every category tab at once. Browsing reads only the tab showing.
  * - Once a membership kind is chosen, the picker lists only that kind's group or name section.

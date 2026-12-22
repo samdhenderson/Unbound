@@ -118,8 +118,8 @@ export type UndocumentedFunction = keyof typeof UNDOCUMENTED_FUNCTION_FACTS;
 const PENDING = { status: 'pending' } as const;
 
 /**
- * The facts the rule builder rests on. All but `defaultStatusScope` are pending; see the
- * module remarks for how one becomes verified.
+ * The facts the rule builder rests on, each pending or verified; see the module remarks for
+ * how one becomes verified.
  */
 export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   conditionEditRemovesNonMatching: {
@@ -200,7 +200,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   adminGroupTargetRejected: {
     question:
-      'Does Okta reject a rule whose targets include a group holding admin roles, and with what error? Okta documents that rules cannot assign users to admin groups; the error shape is undocumented.',
+      'Does Okta reject a rule whose targets include a group holding admin roles, and with what error? Okta documents that rules cannot assign users to admin groups; the error shape is undocumented. The live check used a READ_ONLY_ADMIN group and an inactive rule: create and edit gave the same error, with the cause "Group membership rules cannot be created for groups with administrator roles".',
     gates:
       "The admin-group save preflight (GET /api/v1/groups/{id}/roles for added targets). The roles are stated as read; Okta's response to them is withheld while pending.",
     howToVerify: [
@@ -209,20 +209,24 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'Also deactivate an existing test rule and PUT it with this group added to actions.assignUserToGroups.groupIds; record the same fields.',
       'Remove the role (DELETE /api/v1/groups/00gFAKE…/roles/{roleId}) and delete the group.',
     ],
-    state: PENDING,
+    state: {
+      status: 'verified',
+      value: { rejected: true, httpStatus: 400, errorCode: 'E0000001' },
+      verifiedOn: '2026-12-22',
+    },
   },
   userSearchEqCaseSensitivity: {
     question:
       'Does GET /api/v1/users?search=profile.x eq "v" match case exactly? The rule evaluator treats a rule\'s == as case-sensitive.',
     gates:
-      'Candidate search for case-folded clauses (String.toLowerCase on the attribute). While pending those conditions preview only within a chosen group.',
+      'Candidate search for case-folded clauses (String.toLowerCase on the attribute). `candidateSearch` does not translate one yet, whatever this fact says, so those conditions preview only within a chosen group.',
     howToVerify: [
       'Create two users with profile.department "FakeCaseDept" and "fakecasedept".',
       'GET /api/v1/users?search=profile.department eq "FakeCaseDept" and record which of the two come back. Both → case-insensitive; only the first → case-sensitive.',
       'Repeat with sw "FakeCase" and record whether it agrees with eq.',
       "A rule's == was seen to match case exactly (ADR 0039, test 8); this fact is about the user search only.",
     ],
-    state: PENDING,
+    state: { status: 'verified', value: 'case-insensitive', verifiedOn: '2026-12-22' },
   },
   userSearchEqMatchesArrayElement: {
     question:
@@ -235,7 +239,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'GET /api/v1/users?search=profile.fakeRoles eq "FakeRoleA" and record who comes back. A returned → continue; A missing → verified false, and stop.',
       'Repeat with eq "FakeRoleB". Both A and B returned → verified true; A missing → verified false (only the first element is searched).',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: true, verifiedOn: '2026-12-22' },
   },
   userSearchPresentEmptyString: {
     question:
@@ -247,11 +251,11 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'GET /api/v1/users/{id}. If profile.nickName is absent or null → stored-as-absent, and stop.',
       'Otherwise GET /api/v1/users?search=profile.nickName pr and look for the user. Returned → present-matches-empty; not returned → present-skips-empty.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: 'present-matches-empty', verifiedOn: '2026-12-22' },
   },
   userSearchPresentZeroFalse: {
     question:
-      'Does GET /api/v1/users?search=profile.x pr return a user whose number attribute is 0, or whose boolean attribute is false? The rule evaluator reads both as set. SCIM counts them as values; Okta only documents pr as "has a non-empty value".',
+      'Does GET /api/v1/users?search=profile.x pr return a user whose number attribute is 0, or whose boolean attribute is false? The rule evaluator reads both as set. SCIM counts them as values; Okta only documents pr as "has a non-empty value". The live check used a number attribute at 0 and a boolean attribute at false; no integer attribute was checked.',
     gates:
       'Candidate search for an "is set" clause (user.x != null) on a number, integer or boolean attribute. While pending those conditions preview only within a chosen group.',
     howToVerify: [
@@ -260,7 +264,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'GET /api/v1/users?search=profile.fakeCount pr, then GET /api/v1/users?search=profile.fakeFlag pr.',
       'A returned by both → verified true. A missing from either → verified false. B returned by either → pr does not mean "set"; file an issue.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: true, verifiedOn: '2026-12-22' },
   },
   groupSearchCoversEveryType: {
     question:
@@ -277,7 +281,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   groupSearchFoldsCase: {
     question:
-      'Does GET /api/v1/groups?search=profile.name eq "n" (and sw, co) return groups whose names differ from "n" only in letter case? A live org showed isMemberOfGroupName matches across ASCII letter case (ADR 0039, test 11), so the name-based preview needs every case variant.',
+      'Does GET /api/v1/groups?search=profile.name eq "n" (and sw, co) return groups whose names differ from "n" only in letter case? A live org showed isMemberOfGroupName matches across ASCII letter case (ADR 0039, test 11), so the name-based preview needs every case variant. The live check used one ASCII name on an OKTA_GROUP: eq, sw and co each returned it in another letter case.',
     gates:
       'Candidate rosters and the group context for isMemberOfGroupName, isMemberOfGroupNameStartsWith and isMemberOfGroupNameContains. While pending those conditions preview only within a chosen group.',
     howToVerify: [
@@ -286,11 +290,11 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'Repeat with sw "FAKE Case" and co "Case Gr". Both groups returned by each → verified true; otherwise verified false.',
       'Delete both groups.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: true, verifiedOn: '2026-12-22' },
   },
   stringEndsWithAccepted: {
     question:
-      'Does Okta accept `String.endsWith(user.x, "suffix")` in a group rule condition, and does a rule using it add exactly the users whose value ends with the suffix? Okta’s expression reference lists String.startsWith and String.stringContains but not String.endsWith; the evaluator implements it, which is not evidence Okta does. One fact per function, not one for every undocumented function: each is accepted or refused on its own, and a fact holds one answer.',
+      'Does Okta accept `String.endsWith(user.x, "suffix")` in a group rule condition, and does a rule using it add exactly the users whose value ends with the suffix? Okta’s expression reference lists String.startsWith and String.stringContains but not String.endsWith; the evaluator implements it, which is not evidence Okta does. One fact per function, not one for every undocumented function: each is accepted or refused on its own, and a fact holds one answer. The live check got a 400, E0000001, "Invalid function name endsWith".',
     gates:
       'Offering "ends with" and "does not end with" in the sentence editor. While pending, a condition already written with String.endsWith is read and shown, but neither operator is offered.',
     howToVerify: [
@@ -303,7 +307,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   anyGroupNameAccepted: {
     question:
-      'Does Okta accept `isMemberOfAnyGroupName("a", "b")` in a group rule condition, and does a rule using it add exactly the users in a group with one of those names? Okta’s reference lists isMemberOfGroupName and isMemberOfAnyGroup but not isMemberOfAnyGroupName; the evaluator implements it, which is not evidence Okta does. Its own fact, apart from String.endsWith: the two are accepted or refused independently.',
+      'Does Okta accept `isMemberOfAnyGroupName("a", "b")` in a group rule condition, and does a rule using it add exactly the users in a group with one of those names? Okta’s reference lists isMemberOfGroupName and isMemberOfAnyGroup but not isMemberOfAnyGroupName; the evaluator implements it, which is not evidence Okta does. Its own fact, apart from String.endsWith: the two are accepted or refused independently. The live check got a 400, E0000001, "Invalid function name isMemberOfAnyGroupName".',
     gates:
       'Offering membership of any group by name in the sentence editor. While pending, a condition already written with isMemberOfAnyGroupName is read and shown, but the choice is not offered.',
     howToVerify: [

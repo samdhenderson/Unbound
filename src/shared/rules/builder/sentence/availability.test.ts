@@ -35,8 +35,14 @@ const withFact = (
 
 const rule = { surface: 'groupRule' } as const;
 
+const pending: FactState<boolean> = { status: 'pending' };
+
 describe('offeredOperators', () => {
   it('follows the type, and withholds ends-with while its fact is pending', () => {
+    const rule = {
+      surface: 'groupRule',
+      facts: withFact('stringEndsWithAccepted', pending),
+    } as const;
     expect(offeredOperators('text', rule)).toEqual([
       'is',
       'isNot',
@@ -134,7 +140,8 @@ describe('offeredSteps', () => {
 
 describe('offeredMemberships', () => {
   it('withholds membership of any group by name while its fact is pending', () => {
-    expect(offeredMemberships(rule)).toEqual([
+    const unverified = withFact('anyGroupNameAccepted', pending);
+    expect(offeredMemberships({ surface: 'groupRule', facts: unverified })).toEqual([
       'ids',
       'name',
       'nameStartsWith',
