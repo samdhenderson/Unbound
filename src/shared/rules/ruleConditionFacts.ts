@@ -74,6 +74,7 @@ export type SearchPresentEmptyString =
 /** The shape of {@link RULE_CONDITION_FACTS}; a test or story varies one entry. */
 export interface RuleConditionFacts {
   readonly conditionEditRemovesNonMatching: RuleConditionFact<NonMatchingRemoval>;
+  readonly removalSparesOtherSources: RuleConditionFact<boolean>;
   readonly defaultStatusScope: RuleConditionFact<readonly UserStatus[]>;
   readonly getInternalPropertyStatus: RuleConditionFact<InternalStatusSupport>;
   readonly putAcceptsExpressionChange: RuleConditionFact<boolean>;
@@ -124,7 +125,7 @@ const PENDING = { status: 'pending' } as const;
 export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   conditionEditRemovesNonMatching: {
     question:
-      'After a condition PUT and reactivation, does Okta remove people the rule added who no longer match — at reactivation, only at their next profile update, or never?',
+      'After a condition PUT and reactivation, does Okta remove people the rule added who no longer match — at reactivation, only at their next profile update, or never? The live check used one small rule and two STAGED users: the person who stopped matching left about a second after reactivation with no profile update, and deactivating removed nobody. A person who is also in the group by hand or through another rule was not checked; that is `removalSparesOtherSources`.',
     gates:
       'The preview\'s "would leave" tile. Losses stay withheld unless this is verified as removed-on-reactivate.',
     howToVerify: [
@@ -134,6 +135,20 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'POST …/lifecycle/deactivate; PUT /api/v1/groups/rules/{ruleId} with the full rule body and expression `user.department == "FakeDeptA" AND user.title == "FakeTitleX"`; POST …/lifecycle/activate.',
       'Without touching B, re-read the members over several minutes and check the System Log for group.user_membership.remove on B. B gone → removed-on-reactivate.',
       'If B is still a member, update an unrelated attribute on B (POST /api/v1/users/{B} with profile.nickName "FakeNick") and re-read. B gone now → removed-on-next-user-update; B still present → kept.',
+    ],
+    state: { status: 'verified', value: 'removed-on-reactivate', verifiedOn: '2026-12-22' },
+  },
+  removalSparesOtherSources: {
+    question:
+      'When a condition edit drops someone who is also in the group by hand or through another active rule, does Okta keep them in the group, and does GET …/users?expand=group-rules tell such a person apart from one only this rule added?',
+    gates:
+      'Counting leavers. While pending, a member credited to the edited rule who stops matching is counted as undetermined, never as leaving, and the membership sentences speak only of people only this rule added.',
+    howToVerify: [
+      'In a test org create group "FAKE Two Sources" (00gFAKE…) and users A, B and C, all with profile.department "FakeDeptA". Add B to the group by hand (PUT /api/v1/groups/00gFAKE…/users/{B}).',
+      'Create and activate rule 1 `user.department == "FakeDeptA"` targeting the group, and rule 2 `user.login == "<C’s login>"` targeting it too. Wait until all three are members.',
+      'Read GET /api/v1/groups/00gFAKE…/users?expand=group-rules and record _embedded["group-rules"] for each. Repeat with B added by hand after rule 1 had added them.',
+      'Deactivate rule 1, PUT its expression as `user.department == "FakeDeptB"`, activate it, and re-read the members. A leaves in every case.',
+      'B and C both stay, and the embed read before the edit tells B and C apart from A → verified true. Anything else → verified false.',
     ],
     state: PENDING,
   },
@@ -174,7 +189,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
   },
   putAcceptsExpressionChange: {
     question:
-      'Does PUT /api/v1/groups/rules/{id} on an INACTIVE rule accept a changed conditions.expression.value and store it as sent?',
+      'Does PUT /api/v1/groups/rules/{id} on an INACTIVE rule accept a changed conditions.expression.value and store it as sent? The live check edited one small INACTIVE rule: every expression came back identical, double spaces and an accented letter included. The same PUT on an ACTIVE rule is refused with a 400, E0000001, "Rule cannot be modified/deleted while it is active."',
     gates:
       'Saving a changed condition onto an existing rule. While pending the builder offers Copy, not Save, for an existing rule.',
     howToVerify: [
@@ -183,7 +198,7 @@ export const RULE_CONDITION_FACTS: RuleConditionFacts = {
       'GET again and compare conditions.expression.value byte for byte with what was sent: true only if it is identical.',
       'Repeat the PUT against the same rule while ACTIVE and record the status code and errorCode, so the builder can name that refusal.',
     ],
-    state: PENDING,
+    state: { status: 'verified', value: true, verifiedOn: '2026-12-22' },
   },
   expressionLengthLimit: {
     question:
@@ -397,26 +412,44 @@ export function undocumentedFunctionNote(
   return state.value ? null : `Okta refuses ${name} in a group rule condition.`;
 }
 
+/** What is not known about people with a second source, while that fact is pending. */
+const OTHER_SOURCE_UNKNOWN =
+  'What Okta does with someone who is also in the group by hand or through another rule has not been verified.';
+
+/** Whether leavers may be counted: people with a second source are kept and told apart. */
+export function leaversCountable(facts: RuleConditionFacts = RULE_CONDITION_FACTS): boolean {
+  const { state } = facts.removalSparesOtherSources;
+  return state.status === 'verified' && state.value;
+}
+
+/** The activation a save leads to: `reactivated` for a paused rule, `activated` for an inactive one. */
+export type RemovalMoment = 'reactivated' | 'activated';
+
 /**
  * The "would leave" line for people a condition edit drops.
  *
  * @param count - People this rule granted who no longer match.
  * @param facts - Defaults to {@link RULE_CONDITION_FACTS}.
+ * @param moment - Which activation removes them.
  * @returns The consequence once verified, else the named absence.
  */
 export function nonMatchingConsequence(
   count: number,
   facts: RuleConditionFacts = RULE_CONDITION_FACTS,
+  moment: RemovalMoment = 'reactivated',
 ): string {
   const { state } = facts.conditionEditRemovesNonMatching;
   if (state.status === 'pending') {
     return 'Who would leave: not predicted. What Okta does with existing members after a condition change has not been verified.';
   }
+  if (count === 0) return 'No one this rule added is removed.';
   const who = count === 1 ? '1 person' : `${count} people`;
   const lead = `${who} this rule added no longer ${count === 1 ? 'matches' : 'match'}`;
   switch (state.value) {
     case 'removed-on-reactivate':
-      return `${lead} and ${count === 1 ? 'is' : 'are'} removed when the rule is reactivated.`;
+      return leaversCountable(facts)
+        ? `${lead} and ${count === 1 ? 'is' : 'are'} removed when the rule is ${moment}.`
+        : `${lead}. ${conditionEditConsequence(facts, moment)}`;
     case 'removed-on-next-user-update':
       return `${lead}. Okta removes each one at their next profile update, not at reactivation.`;
     case 'kept':
@@ -424,21 +457,35 @@ export function nonMatchingConsequence(
   }
 }
 
+/** The removal sentence for one condition, narrowed while a second source is unverified. */
+function removedSentence(
+  which: 'new' | 'previous',
+  facts: RuleConditionFacts,
+  moment: RemovalMoment,
+): string {
+  const countable = leaversCountable(facts);
+  const lead = `People ${countable ? '' : 'only '}this rule added who do not match the ${which} condition are removed when the rule is ${moment}.`;
+  return countable ? lead : `${lead} ${OTHER_SOURCE_UNKNOWN}`;
+}
+
 /**
  * The membership line on a confirm that saves a **new** condition when no count
- * of leavers was predicted: no preview was run, or the removal fact names a
- * behaviour the preview does not count. With a predicted count, use
- * {@link nonMatchingConsequence}.
+ * of leavers was predicted: no preview was run, or the facts do not let the preview
+ * count them. With a predicted count, use {@link nonMatchingConsequence}.
  *
  * @param facts - Defaults to {@link RULE_CONDITION_FACTS}.
+ * @param moment - Which activation removes them.
  * @returns The consequence once verified, else the named absence and why.
  */
-export function conditionEditConsequence(facts: RuleConditionFacts = RULE_CONDITION_FACTS): string {
+export function conditionEditConsequence(
+  facts: RuleConditionFacts = RULE_CONDITION_FACTS,
+  moment: RemovalMoment = 'reactivated',
+): string {
   const { state } = facts.conditionEditRemovesNonMatching;
   if (state.status === 'pending') return nonMatchingConsequence(0, facts);
   switch (state.value) {
     case 'removed-on-reactivate':
-      return 'People this rule added who do not match the new condition are removed when the rule is reactivated.';
+      return removedSentence('new', facts, moment);
     case 'removed-on-next-user-update':
       return 'People this rule added who do not match the new condition are removed at their next profile update, not at reactivation.';
     case 'kept':
@@ -464,7 +511,7 @@ export function conditionRestoreConsequence(
   }
   switch (state.value) {
     case 'removed-on-reactivate':
-      return 'People this rule added who do not match the previous condition are removed when the rule is reactivated.';
+      return removedSentence('previous', facts, 'reactivated');
     case 'removed-on-next-user-update':
       return 'People this rule added who do not match the previous condition are removed at their next profile update, not at reactivation.';
     case 'kept':

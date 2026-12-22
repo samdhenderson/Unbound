@@ -65,7 +65,7 @@ const RULE_ID = '0prFAKERULE1';
 const NAME = 'FakeRuleName Engineering';
 const LOADED = 'user.department=="FakeDeptEng"';
 const NEXT = 'user.department=="FakeDeptEng" OR user.title=="FakeTitleX"';
-/** What Okta hands back on save: its own spacing, so `after` must come from here. */
+/** A stored condition that is not the one sent: other spacing, same meaning. */
 const RETURNED = 'user.department == "FakeDeptEng" OR user.title == "FakeTitleX"';
 
 /** Every write, in the order it happened. */
@@ -159,7 +159,7 @@ beforeEach(() => {
         actions: body.actions,
         conditions: {
           ...body.conditions,
-          expression: { value: sent === NEXT ? RETURNED : (sent ?? ''), type: 'x' },
+          expression: { value: sent ?? '', type: 'x' },
         },
       }),
     };
@@ -214,13 +214,6 @@ describe('executeRuleEdit — step order', () => {
       ['resume', 'active'],
       ['resume', 'done'],
     ]);
-  });
-
-  it('takes `after` from what Okta returned on save, not from what was sent', async () => {
-    const result = ran(await executeRuleEdit(editApi, EDIT));
-
-    expect(result.before.expression).toBe(LOADED);
-    expect(result.after.expression).toBe(RETURNED);
   });
 
   it('only saves an inactive rule', async () => {
@@ -360,7 +353,136 @@ describe('executeRuleEdit — a missed step', () => {
   });
 });
 
+/** Cancel the run once `after` has been sent: the runner polls before each start. */
+function cancelAfter(after: string) {
+  api.runOperation.mockImplementationOnce((_name, items, task, options) =>
+    runBatch(items, task, {
+      ...options,
+      throwIfCancelled: () => {
+        if (calls.includes(after)) throw new Error('cancelled');
+      },
+    }),
+  );
+}
+
+describe('executeRuleEdit — the stored condition differs from the one sent', () => {
+  beforeEach(() => {
+    api.updateGroupRule.mockImplementation(async (_id: string, body: OktaGroupRule) => {
+      calls.push('save');
+      return {
+        kind: 'saved',
+        rule: rawRule({
+          status: 'INACTIVE',
+          name: body.name,
+          conditions: { ...body.conditions, expression: { value: RETURNED, type: 'x' } },
+        }),
+      };
+    });
+  });
+
+  it('is a mismatch, never a save, and leaves the rule paused rather than activating it', async () => {
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+
+    expect(result.definition).toBe('mismatch');
+    expect(result.steps.map((s) => [s.step, s.status])).toEqual([
+      ['pause', 'done'],
+      ['save', 'mismatch'],
+      ['resume', 'not-run'],
+    ]);
+    expect(calls).toEqual(['pause', 'save']);
+    expect(result.ruleStatus).toBe('paused');
+    expect(onlyAuditEntry().result).toBe('partial');
+    expect(onlyAuditEntry().details.errorMessages).toEqual(['save: stored text differs']);
+  });
+
+  it('takes `after` from what Okta returned on save, so the edit can be undone from it', async () => {
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+
+    expect(result.before.expression).toBe(LOADED);
+    expect(result.after.expression).toBe(RETURNED);
+    expect(result.entry?.status).toBe('completed');
+    expect(result.entry?.metadata).toMatchObject({ after: { expression: RETURNED } });
+  });
+
+  it('does not turn on an inactive rule asked to activate', async () => {
+    api.getRawGroupRule.mockResolvedValue(rawRule({ status: 'INACTIVE' }));
+
+    const result = ran(await executeRuleEdit(editApi, { ...EDIT, activate: true }));
+
+    expect(calls).toEqual(['save']);
+    expect(result.definition).toBe('mismatch');
+    expect(result.ruleStatus).toBe('as-before');
+  });
+
+  it('treats a one-space difference as a mismatch', async () => {
+    api.updateGroupRule.mockResolvedValue({
+      kind: 'saved',
+      rule: rawRule({ conditions: { expression: { value: `${NEXT} `, type: 'x' } } }),
+    });
+    expect(ran(await executeRuleEdit(editApi, EDIT)).definition).toBe('mismatch');
+  });
+
+  it('calls a confirmed save that carries no condition unknown, never saved', async () => {
+    api.updateGroupRule.mockResolvedValue({
+      kind: 'saved',
+      rule: rawRule({ conditions: undefined }),
+    });
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+    expect(result.definition).toBe('unknown');
+    expect(result.steps[1].status).toBe('unknown');
+  });
+});
+
+describe('executeRuleEdit — a cancelled run', () => {
+  it('marks the steps a cancel stopped, and says the rule is paused and unchanged', async () => {
+    cancelAfter('pause');
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+
+    expect(calls).toEqual(['pause']);
+    expect(result.steps).toEqual([
+      { step: 'pause', status: 'done' },
+      { step: 'save', status: 'not-run', stopped: true },
+      { step: 'resume', status: 'not-run', stopped: true },
+    ]);
+    expect(result.definition).toBe('unchanged');
+    expect(result.ruleStatus).toBe('paused');
+    expect(onlyAuditEntry().details.errorMessages).toEqual([
+      'save: cancelled',
+      'resume: cancelled',
+    ]);
+  });
+
+  it('keeps the save when the cancel came after it', async () => {
+    cancelAfter('save');
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+
+    expect(result.definition).toBe('saved');
+    expect(result.ruleStatus).toBe('paused');
+    expect(result.steps[2]).toEqual({ step: 'resume', status: 'not-run', stopped: true });
+    expect(result.entry?.status).toBe('completed');
+  });
+
+  it('does not mark a step an earlier rejection stopped', async () => {
+    api.deactivateGroupRule.mockResolvedValue({ kind: 'failed', error: 'Forbidden' });
+    const result = ran(await executeRuleEdit(editApi, EDIT));
+    expect(result.steps[1]).toEqual({ step: 'save', status: 'not-run' });
+  });
+});
+
 describe('executeRuleEdit — refusals before any write', () => {
+  it.each([
+    ['ACTIVE', false],
+    ['INACTIVE', true],
+  ] as const)('refuses a rule that is %s now and was not when confirmed', async (status, was) => {
+    api.getRawGroupRule.mockResolvedValue(rawRule({ status }));
+
+    const result = await executeRuleEdit(editApi, { ...EDIT, expectedActive: was });
+
+    expect(result).toMatchObject({ kind: 'changed-since', statusNow: status });
+    expect(calls).toEqual([]);
+    expect(mockedAudit.logOperation).not.toHaveBeenCalled();
+  });
+
   it('refuses when the expression changed since it was loaded, byte for byte', async () => {
     api.getRawGroupRule.mockResolvedValue(
       rawRule({
@@ -443,7 +565,7 @@ describe('executeRuleEdit — recording', () => {
       ruleName: NAME,
       undoOfActionId: 'action_original',
       before: { groupIds: ['00gFAKE1', '00gFAKE2'], name: NAME, expression: LOADED },
-      after: { groupIds: ['00gFAKE1', '00gFAKE2'], name: NAME, expression: RETURNED },
+      after: { groupIds: ['00gFAKE1', '00gFAKE2'], name: NAME, expression: NEXT },
     });
     expect(mockedLog.mock.calls[0][2]).toBe('completed');
     const audit = onlyAuditEntry();

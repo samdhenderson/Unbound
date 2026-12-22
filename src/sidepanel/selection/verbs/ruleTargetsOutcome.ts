@@ -98,15 +98,17 @@ export function joinNames(ids: readonly string[], names: Readonly<Record<string,
  * @param fromIds - The groups the rule has.
  * @param toIds - The groups it will have.
  * @param names - Display names by id.
+ * @param staysInactive - The rule is inactive and the save leaves it so.
  */
 export function changeLines(
   fromIds: readonly string[],
   toIds: readonly string[],
   names: Readonly<Record<string, string>>,
+  staysInactive = false,
 ): string[] {
   const { added, removed } = diffGroupIds(fromIds, toIds);
   return [
-    ...added.map((id) => `${nameOf(id, names)} — ${additionConsequence()}`),
+    ...added.map((id) => `${nameOf(id, names)} — ${additionConsequence(staysInactive)}`),
     ...removed.map((id) => `${nameOf(id, names)} — ${removalConsequence()}`),
   ];
 }
@@ -121,7 +123,7 @@ export function changeLines(
  * @param names - Display names by id.
  */
 export function driftLines(
-  now: RuleTargetsState,
+  now: { groupIds: readonly string[]; name: string },
   expected: { groupIds: readonly string[]; name?: string },
   leftPhrase: string,
   names: Readonly<Record<string, string>>,
@@ -187,9 +189,13 @@ export function stepLabel(
   }
 }
 
-/** The executor's step status, as the run surface's. A step never sent is still waiting. */
+/**
+ * The executor's step status, as the run surface's. A step never sent is still waiting, and
+ * a save stored differently is not a confirmed one.
+ */
 export function toStepStatus(status: WriteStepStatus | 'active'): StepStatus {
-  return status === 'not-run' ? 'waiting' : status;
+  if (status === 'not-run') return 'waiting';
+  return status === 'mismatch' ? 'unknown' : status;
 }
 
 /**
@@ -212,7 +218,10 @@ export function stepLines(
 }
 
 /** The sentence for a rule left paused or unconfirmed after its groups were saved. */
-function resumeLine(ruleStatus: 'paused' | 'unknown'): string {
+function resumeLine(ruleStatus: 'paused' | 'unknown', cancelled = false): string {
+  if (cancelled && ruleStatus === 'paused') {
+    return 'Cancelled before the rule was activated again, so it is Inactive and adds no one until it is activated.';
+  }
   return ruleStatus === 'paused'
     ? 'Okta rejected activating the rule again, so it is inactive and adds no one until it is activated.'
     : 'Okta didn’t confirm activating the rule. Activate rule turns it back on whether or not that landed.';
@@ -268,6 +277,7 @@ export function describeTargetWrite(
 
   const { before, after, ruleStatus, steps } = result;
   const pause = steps.find((s) => s.step === 'pause');
+  const cancelled = steps.some((s) => s.step === 'resume' && s.stopped);
 
   if (result.groups === 'saved') {
     const { added, removed } = diffGroupIds(before.groupIds, after.groupIds);
@@ -292,7 +302,7 @@ export function describeTargetWrite(
     }
     return {
       status: 'partly-done',
-      summary: `Saved ${pluralize(after.groupIds.length, TARGET_GROUP)} on ${ruleName}. ${resumeLine(ruleStatus)}`,
+      summary: `Saved ${pluralize(after.groupIds.length, TARGET_GROUP)} on ${ruleName}. ${resumeLine(ruleStatus, cancelled)}`,
       lines,
       followUps: ['resume'],
     };
@@ -304,9 +314,28 @@ export function describeTargetWrite(
     return {
       status: 'partly-done',
       summary: `Okta didn’t confirm saving the target groups on ${ruleName}, so whether they changed is not known. Review groups reloads the rule and shows what Okta holds.`,
-      lines: ruleStatus === 'as-before' ? [] : [resumeLine(ruleStatus)],
+      lines: ruleStatus === 'as-before' ? [] : [resumeLine(ruleStatus, cancelled)],
       followUps: [...resume, 'review'],
     };
+  }
+
+  // A pause Okta did not confirm, or refused, was sent: that is told below.
+  const pauseMissed = pause?.status === 'unknown' || pause?.status === 'rejected';
+  if (!pauseMissed && steps.some((s) => s.step === 'save' && s.stopped)) {
+    return ruleStatus === 'as-before'
+      ? {
+          status: 'partly-done',
+          summary: `Cancelled before anything was sent. The rule is unchanged and is ${wasActive ? 'Active' : 'Inactive'}.`,
+          lines: [],
+          followUps: ['back-to-edit'],
+        }
+      : {
+          status: 'partly-done',
+          summary:
+            'Cancelled. The target groups were not sent, so the rule keeps its previous ones. It was deactivated first and is now Inactive, so it adds no one until it is activated.',
+          lines: [],
+          followUps: ['resume', 'back-to-edit'],
+        };
   }
 
   // Nothing was saved. Say which write stopped it.
@@ -335,7 +364,7 @@ export function describeTargetWrite(
   const tail =
     ruleStatus === 'as-before'
       ? ` and is ${wasActive ? 'Active' : 'Inactive'}.`
-      : `. ${resumeLine(ruleStatus)}`;
+      : `. ${resumeLine(ruleStatus, cancelled)}`;
   return {
     status: 'partly-done',
     summary: `Nothing changed. Okta rejected the edit, and the rule still has its ${previous}${tail}`,

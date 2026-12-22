@@ -39,6 +39,15 @@ const targetsEdit: UpdateRuleTargetsMetadata = {
   },
 };
 
+/** The facts with the membership behaviour not yet checked. */
+const pendingFacts: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  conditionEditRemovesNonMatching: {
+    ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
+    state: { status: 'pending' },
+  },
+};
+
 /** The facts with the membership behaviour recorded as verified `kept`. */
 const keptFacts: RuleConditionFacts = {
   ...RULE_CONDITION_FACTS,
@@ -82,15 +91,25 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Today's build: the membership fact is pending, so the sentence names the absence. */
+/** Today's build: removal is verified only for people this rule alone added. */
+export const ConditionEdit: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/^People only this rule added who do not match the previous/),
+    ).toBeVisible();
+  },
+};
+
+/** The membership fact pending, so the sentence names the absence. */
 export const ConditionPending: Story = {
+  args: { facts: pendingFacts },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Who leaves the rule’s groups: not stated\./)).toBeVisible();
   },
 };
 
-/** Once the maintainer records the fact as `kept`, the same body asserts it. */
+/** The fact recorded as `kept`: the same body asserts it. */
 export const ConditionVerifiedKept: Story = {
   args: { facts: keptFacts },
   play: async ({ canvasElement }) => {

@@ -1,7 +1,7 @@
 # Unbound for Okta Privacy Policy
 
 **Effective Date:** September 9, 2026
-**Last Updated:** September 9, 2026
+**Last Updated:** December 22, 2026
 
 ## Overview
 
@@ -88,8 +88,10 @@ writes is:
   password-reset email to that user. Setting a password sends the password you
   type to Okta, or asks Okta to generate a temporary one and shows it to you once.
   The extension does not store either value.
-- **Group rules.** Create a rule, change a rule's name or target groups, activate
-  a rule, deactivate a rule, and delete a rule. Merging rules saves the rule you
+- **Group rules.** Create a rule, change a rule's name, condition or target groups,
+  activate a rule, deactivate a rule, and delete a rule. Changing a condition changes
+  who the rule adds to its groups, and Okta removes people only that rule added who no
+  longer match. Undo writes the previous version of the rule back. Merging rules saves the rule you
   keep in place, then deactivates and deletes the others.
 
 The extension does **not** create or delete groups, does **not** change

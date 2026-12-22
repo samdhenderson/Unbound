@@ -112,6 +112,29 @@ describe('RuleDetailView — arriving on a verb', () => {
     expect(onArrivalSpent).toHaveBeenCalledTimes(1);
   });
 
+  it('edit-condition opens the builder', () => {
+    const onArrivalSpent = vi.fn();
+    const onDraftCondition = vi.fn();
+    render(view({ arrival: { verb: 'edit-condition' }, onDraftCondition, onArrivalSpent }));
+
+    expect(onDraftCondition).toHaveBeenCalledTimes(1);
+    expect(onArrivalSpent).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a Broken rule', { rule: rule({ status: 'INVALID' }) }],
+    ['no tab', { targetTabId: null }],
+  ])('edit-condition is withheld on %s, and the rule simply opens', (_name, props) => {
+    const onArrivalSpent = vi.fn();
+    const onDraftCondition = vi.fn();
+    render(
+      view({ ...props, arrival: { verb: 'edit-condition' }, onDraftCondition, onArrivalSpent }),
+    );
+
+    expect(onDraftCondition).not.toHaveBeenCalled();
+    expect(onArrivalSpent).toHaveBeenCalledTimes(1);
+  });
+
   it('edit-targets opens Edit groups, and writes nothing', () => {
     const onArrivalSpent = vi.fn();
     render(view({ arrival: { verb: 'edit-targets' }, onArrivalSpent }));

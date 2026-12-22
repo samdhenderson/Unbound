@@ -44,7 +44,7 @@ export function excludedUserIdsOf(rule: OktaGroupRule): string[] {
  *
  * @returns The excluded group ids, possibly empty.
  */
-function excludedGroupIdsOf(rule: OktaGroupRule): string[] {
+export function excludedGroupIdsOf(rule: OktaGroupRule): string[] {
   return stringIdsOf(rule.conditions?.people?.groups?.exclude);
 }
 

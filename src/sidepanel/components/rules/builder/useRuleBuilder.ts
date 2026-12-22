@@ -9,6 +9,8 @@
  *   seed as a draft (`useRuleSeedRequest`).
  * - Every edit goes through {@link RuleDrafts.write}, which drops the draft again once the
  *   text is back where it started.
+ * - A draft on an existing rule is measured from the version it began on, never from the
+ *   rule as the list now shows it. {@link DraftStanding} says whether Okta still holds that.
  * - The parse is `parseRuleSource`'s, re-run per edit.
  * - Nothing here writes to Okta or persists anything.
  *
@@ -16,7 +18,14 @@
  */
 import { useCallback, useEffect, useMemo } from 'react';
 import type { FormattedRule, OktaGroupRule } from '../../../../shared/types';
-import { expressionText } from '../../../../shared/ruleUtils';
+import {
+  baselineOfListed,
+  baselineOfRaw,
+  ruleDrift,
+  sameRuleVersion,
+  type RuleBaseline,
+  type RuleDrift,
+} from '../../../../shared/rules/ruleBaseline';
 import { parseRuleSource } from '../../../../shared/rules/ruleParser';
 import { extractReferencedGroupIds } from '../../../../shared/rules/groupRuleIndex';
 import type { GroupNameResolver } from '../../shared';
@@ -27,6 +36,22 @@ import { useLoadedRawRule } from './useLoadedRawRule';
 
 /** Whether the draft text parses. Three-valued: an empty editor is neither. */
 export type RuleSourceState = 'empty' | 'valid' | 'invalid';
+
+/** How a draft stands against the rule Okta holds. A code; the notice words it. */
+export type DraftStanding =
+  /** No draft, a new rule, or Okta still holds what the draft began from. */
+  | { readonly kind: 'current' }
+  /** Something the draft rests on changed since. */
+  | {
+      readonly kind: 'changed';
+      readonly start: RuleBaseline;
+      readonly current: RuleBaseline;
+      readonly drift: RuleDrift;
+    }
+  /** The draft records no starting version, so nothing can be compared. */
+  | { readonly kind: 'no-start' };
+
+const CURRENT: DraftStanding = { kind: 'current' };
 
 /** Options for {@link useRuleBuilder}. */
 export interface UseRuleBuilderOptions {
@@ -43,10 +68,10 @@ export interface UseRuleBuilderOptions {
   /** Whether the tab is on screen; gates the name requests. */
   isActive: boolean;
   /**
-   * The text Okta holds, when the loaded rule is behind it: set right after a save,
-   * until the reloaded rule catches up. Absent, the baseline is the rule's condition.
+   * The version Okta holds, when the loaded rule is behind it: learned from a save or a
+   * refused one, until the reloaded rule catches up ({@link useKnownRule}).
    */
-  savedBaseline?: string | null;
+  known?: RuleBaseline | null;
   /**
    * Read the rule as Okta holds it ({@link useLoadedRawRule}), once per rule version.
    * Its condition (`''` for a rule with none) is the baseline once read; absent, or
@@ -68,6 +93,12 @@ export interface RuleBuilder {
   hasDraft: boolean;
   /** The text the editor started from: the rule's condition, or nothing for a new rule. */
   baseline: string;
+  /** The version the draft (or an unedited editor) starts from; `null` for a new rule. */
+  start: RuleBaseline | null;
+  /** Whether Okta still holds what the draft began from. */
+  standing: DraftStanding;
+  /** Move the draft onto the version Okta holds now. Writes nothing to Okta. */
+  continueFromCurrent: () => void;
   /** The held draft's staged name and targets, if any. */
   envelope: DraftEnvelope | undefined;
   /** Whether the text parses. */
@@ -92,19 +123,41 @@ export function useRuleBuilder({
   resolveGroupName: resolveFromHost,
   requestGroupNames,
   isActive,
-  savedBaseline,
+  known,
   getRawGroupRule,
 }: UseRuleBuilderOptions): RuleBuilder {
   const raw = useLoadedRawRule({ rule, getRawGroupRule, isActive });
-  const loadedExpression = raw ? expressionText(raw) : undefined;
-  const listed = rule ? (loadedExpression ?? (rule.conditionExpression || rule.condition)) : null;
-  const baseline = savedBaseline ?? listed ?? '';
+  const current = useMemo<RuleBaseline | null>(() => {
+    if (!rule) return null;
+    return known ?? (raw ? baselineOfRaw(raw) : baselineOfListed(rule));
+  }, [rule, known, raw]);
   const draft = drafts.get(draftKey);
+  const began = draft?.baseline;
+  const start = useMemo<RuleBaseline | null>(() => {
+    if (!began) return current;
+    // The same version, read raw since: the fuller copy of what the draft began from.
+    return sameRuleVersion(current?.lastUpdated, began.lastUpdated) ? current : began;
+  }, [began, current]);
+  const baseline = start?.expression ?? '';
   const source = draft?.source ?? baseline;
 
+  const hasDraft = draft !== undefined;
+  const standing = useMemo<DraftStanding>(() => {
+    if (!hasDraft || !current) return CURRENT;
+    if (!began) return { kind: 'no-start' };
+    // A loaded copy older than the draft's start is a stale list, not a change.
+    if (!start || current.lastUpdated < start.lastUpdated) return CURRENT;
+    const drift = ruleDrift(current, start);
+    return drift ? { kind: 'changed', start, current, drift } : CURRENT;
+  }, [hasDraft, began, start, current]);
+
+  const continueFromCurrent = useCallback(() => {
+    if (current) drafts.rebase(draftKey, current);
+  }, [drafts, draftKey, current]);
+
   const setSource = useCallback(
-    (next: string) => drafts.write(draftKey, next, baseline),
-    [drafts, draftKey, baseline],
+    (next: string) => drafts.write(draftKey, next, baseline, start),
+    [drafts, draftKey, baseline, start],
   );
 
   const parse = useMemo(() => parseRuleSource(source), [source]);
@@ -136,8 +189,11 @@ export function useRuleBuilder({
   return {
     source,
     setSource,
-    hasDraft: draft !== undefined,
+    hasDraft,
     baseline,
+    start,
+    standing,
+    continueFromCurrent,
     envelope: draft?.envelope,
     state,
     problem,

@@ -123,6 +123,19 @@ const VERIFIED: RuleConditionFacts = {
     ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
     state: { status: 'verified', value: 'removed-on-reactivate', verifiedOn: '2026-10-01' },
   },
+  removalSparesOtherSources: {
+    ...RULE_CONDITION_FACTS.removalSparesOtherSources,
+    state: { status: 'verified', value: true, verifiedOn: '2026-10-01' },
+  },
+};
+
+/** The removal fact not yet checked. */
+const REMOVAL_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  conditionEditRemovesNonMatching: {
+    ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
+    state: { status: 'pending' },
+  },
 };
 
 /** As if a live org had confirmed a name search returns every group type and every case variant. */
@@ -358,9 +371,21 @@ describe('useRulePreview', () => {
     expect(result.sampleUsers.get(uid(9))?.id).toBe(uid(9));
   });
 
-  it('states the status scope and withholds what the pending removal fact gates, under the repo’s real facts', async () => {
+  it('counts no leaver under the repo’s real facts, and says each is undetermined', async () => {
     install();
     const result = await runToDone(render());
+    // User 9 alone and user 8 beside another rule: neither is counted as leaving.
+    expect(result.targets[0].gainLose.lose).toEqual({
+      state: 'predicted',
+      leaving: [],
+      undetermined: expect.arrayContaining([{ userId: uid(9), reason: 'other-source-unverified' }]),
+    });
+    expect(result.changed.total).toEqual({ state: 'withheld', reason: 'losses-undetermined' });
+  });
+
+  it('states the status scope and withholds what a pending removal fact gates', async () => {
+    install();
+    const result = await runToDone(render({ facts: REMOVAL_PENDING }));
     expect(result.stepDown.matches).toEqual({ state: 'known', n: 2 });
     expect(result.stepDown.wouldBe.state).toBe('known');
     expect(result.changed.total).toEqual({ state: 'withheld', reason: 'removal-unverified' });
@@ -767,6 +792,16 @@ describe('useRulePreview', () => {
     await waitFor(() =>
       expect(hook.result.current.state).toMatchObject({ reason: 'search-over-cap' }),
     );
+  });
+
+  it('withholds who would be placed when the rule’s exclusions were never loaded', async () => {
+    const wouldBe = async (excludedUserIds: string[] | undefined) => {
+      install();
+      const rule = { ...(BASE.rule as FormattedRule), excludedUserIds };
+      return (await runToDone(render({ rule }))).stepDown.wouldBe.state;
+    };
+    expect(await wouldBe([])).toBe('known');
+    expect(await wouldBe(undefined)).toBe('withheld');
   });
 
   it('logs counts and codes only — never the condition, the search, or a user', async () => {

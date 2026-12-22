@@ -10,6 +10,7 @@
  * @see docs/rule-builder.md
  */
 import { useMemo } from 'react';
+import type { RuleBaseline } from '../../../../shared/rules/ruleBaseline';
 import {
   useRuleConditionRun,
   type RuleConditionRun,
@@ -18,9 +19,12 @@ import {
 import { builderCardMarks, type BuilderCard, type CardMark } from './ruleBuilderSave';
 
 /** Options for {@link useBuilderSave}. */
-export interface UseBuilderSaveOptions extends Omit<UseRuleConditionRunOptions, 'onSaved'> {
-  /** Record the saved text as the rule's new baseline. */
-  noteSaved: (expression: string) => void;
+export interface UseBuilderSaveOptions extends Omit<
+  UseRuleConditionRunOptions,
+  'onSaved' | 'onKnown'
+> {
+  /** Record the version Okta was found to hold. */
+  noteKnown: (current: RuleBaseline) => void;
   /** Clear the draft's undo history, after a save. */
   clearHistory: () => void;
   /** The draft's name and targets as they stand, for the **Required** marks. */
@@ -42,17 +46,15 @@ export interface BuilderSave {
  * @returns The run and each card's marks.
  */
 export function useBuilderSave({
-  noteSaved,
+  noteKnown,
   clearHistory,
   envelope,
   ...options
 }: UseBuilderSaveOptions): BuilderSave {
   const saving = useRuleConditionRun({
     ...options,
-    onSaved: (expression) => {
-      noteSaved(expression);
-      clearHistory();
-    },
+    onKnown: noteKnown,
+    onSaved: clearHistory,
   });
   const { gate } = saving;
   const parseState = options.builder.state;

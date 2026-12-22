@@ -99,7 +99,10 @@ const GainCell: React.FC<{ gain: Shown<TileWithheldReason> }> = ({ gain }) =>
   );
 
 const LoseCell: React.FC<{ lose: LoseShown }> = ({ lose }) =>
-  lose.state === 'known' ? (
+  lose.state === 'known' && lose.n === 0 && lose.undetermined.length > 0 ? (
+    // No count: "0 leave" beside members nobody could decide would read as an answer.
+    <WithheldMark word={WITHHELD_WORD.predicted} reason={undecidedLossLine(lose.undetermined)} />
+  ) : lose.state === 'known' ? (
     <CountBadge n={lose.n} sign="−" />
   ) : (
     <TileMarkCell reason={lose.reason} sign="−" />
@@ -168,7 +171,10 @@ const TargetRow: React.FC<{
       : null;
   const discloses = changes.length > 0;
   const total =
-    target && target.gain.state === 'known' && target.lose.state === 'known'
+    target &&
+    target.gain.state === 'known' &&
+    target.lose.state === 'known' &&
+    undetermined === null
       ? target.gain.n + target.lose.n
       : null;
   const listed = listedText(changes.length, total);

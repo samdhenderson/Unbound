@@ -18,9 +18,8 @@ profile source, predicted, audited and undoable). A rule's **name and target gro
 edited in place (`PUT /api/v1/groups/rules/{id}` through `useRuleTargetWrite`, re-read and
 changed-since guarded, undoable). One profile attribute can be set across up to 100 filtered
 group members or ticked users (`selection/verbs/definitions/profile.ts`, item C). Its **condition** is written in the Rule Builder
-([rule-builder.md](./rule-builder.md)), which creates rules and saves name and target edits;
-saving a changed condition onto an existing rule waits on the `putAcceptsExpressionChange`
-live-org check. It still has **no** user `activate`/`reactivate`, no app-push writes, and no policy
+([rule-builder.md](./rule-builder.md)), which creates rules and saves condition, name and target
+edits onto existing ones. It still has **no** user `activate`/`reactivate`, no app-push writes, and no policy
 ops. Every API call targets one browser tab's Okta session — two
 tenants at once is impossible. See [architecture.md](./architecture.md).
 
@@ -645,8 +644,9 @@ Carried forward from the A/B build (surfaced while working, none blocking):
 
 - **A4 live check (highest risk).** The merge's write order and refusals are pinned
   by `useRuleMerge.test.ts` (save before any retire, no delete after an unconfirmed
-  pause, retry touching only the unretired rules, the rename in the `PUT` body), but
-  the in-place `PUT` and the rename have not been exercised against a live tenant.
+  pause, retry touching only the unretired rules, the rename in the `PUT` body). The
+  in-place `PUT` of a condition was checked live on an inactive rule (2026-12-22); the merge
+  itself and the rename have not been exercised against a live tenant.
   The facts about members and names it rests on are typed in
   `shared/rules/ruleTargetFacts.ts`, each confirmed in a live org.
 - ~~**A4 audit attribution.**~~ Resolved (`D-013b`): the current admin is resolved

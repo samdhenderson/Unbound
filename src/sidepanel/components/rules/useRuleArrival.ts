@@ -1,11 +1,12 @@
 /**
  * @module sidepanel/components/rules/useRuleArrival
  * @description Lands a link's destination on the rule rung it opened: **Check user** run
- * for the named user, **Edit groups** open, or **Preview impact** started. Each is the
+ * for the named user, **Edit condition** or **Edit groups** open, or **Preview impact** started. Each is the
  * rung's own verb, pressed for the reader.
  *
  * @remarks
  * - A verb lands only where the rung would offer it: no Check user without a tab, no Edit
+ *   condition where a changed condition cannot be saved (a Broken rule, or no tab), no Edit
  *   groups where the card withholds it (a Broken rule, or no tab), no Preview impact on a
  *   rule with no target groups. Withheld, the rule simply opens.
  * - Either way the destination is spent once. It is a one-shot, so the host clears it and a
@@ -27,6 +28,8 @@ export interface UseRuleArrivalOptions {
   isActive: boolean;
   /** Check a user by id, as the picker would. `undefined` where the verb is omitted. */
   checkUser: ((userId: string) => void) | undefined;
+  /** Open the condition builder. `undefined` where a changed condition cannot be saved. */
+  editCondition: (() => void) | undefined;
   /** Whether the card offers **Edit groups**. */
   canEdit: boolean;
   /** Enter the target-groups editor's edit mode. */
@@ -46,6 +49,7 @@ export function useRuleArrival({
   arrival,
   isActive,
   checkUser,
+  editCondition,
   canEdit,
   beginEdit,
   previewImpact,
@@ -63,6 +67,9 @@ export function useRuleArrival({
       case 'check-user':
         checkUser?.(arrival.userId);
         break;
+      case 'edit-condition':
+        editCondition?.();
+        break;
       case 'edit-targets':
         if (canEdit) beginEdit();
         break;
@@ -71,5 +78,5 @@ export function useRuleArrival({
         break;
     }
     onSpent?.();
-  }, [arrival, isActive, checkUser, canEdit, beginEdit, previewImpact, onSpent]);
+  }, [arrival, isActive, checkUser, editCondition, canEdit, beginEdit, previewImpact, onSpent]);
 }

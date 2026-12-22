@@ -28,17 +28,22 @@ import type {
 import type { Actor } from './useOktaApi/core';
 import type { RuleRejection, RuleUpdateResult, RuleLifecycleResult } from './useOktaApi/ruleWrites';
 import {
-  diffGroupIds,
   planRuleCreate,
   planRuleEdit,
   ruleGroupIds,
-  sameGroupSet,
   type BlockReason,
   type CreateBlock,
   type RuleCreateStep,
   type RuleEditNext,
   type RuleEditStep,
 } from '../../shared/rules/ruleEdit';
+import {
+  baselineOfRaw,
+  ruleDrift,
+  type ExclusionDrift,
+  type RuleBaseline,
+  type RuleExpectation,
+} from '../../shared/rules/ruleBaseline';
 import { logAction } from '../../shared/undoManager';
 import { stepOutcomeText } from '../selection/verbs/misses';
 import { auditStore } from '../../shared/storage/auditStore';
@@ -66,9 +71,10 @@ export type RuleCreateApi = Pick<
 
 /**
  * How one step ended. `not-run` means it was never sent: an earlier step halted
- * the run, or the run was cancelled before it started.
+ * the run, or the run was cancelled before it started ({@link RuleStepReport.stopped}).
+ * `mismatch` is a save Okta confirmed while storing a different condition.
  */
-export type StepStatus = 'done' | 'rejected' | 'unknown' | 'not-run';
+export type StepStatus = 'done' | 'rejected' | 'unknown' | 'mismatch' | 'not-run';
 
 /** One step's outcome, in run order. */
 export interface RuleStepReport<S extends string> {
@@ -80,16 +86,19 @@ export interface RuleStepReport<S extends string> {
   httpStatus?: number;
   /** For `rejected`, the structured reason Okta's response carried, when it did. */
   rejection?: RuleRejection;
+  /** For `not-run`: the admin cancelled the run, rather than an earlier step halting it. */
+  stopped?: true;
 }
 
 /**
  * What happened to the rule's definition: its name, groups and condition.
  *
- * - `saved`: Okta confirmed the save.
+ * - `saved`: Okta confirmed the save, and the condition it stored is the one sent.
+ * - `mismatch`: Okta confirmed the save and stored a different condition. Never a success.
  * - `unchanged`: the save was rejected or never sent; the rule is as found.
  * - `unknown`: the save was sent and not confirmed; it may have applied.
  */
-export type DefinitionOutcome = 'saved' | 'unchanged' | 'unknown';
+export type DefinitionOutcome = 'saved' | 'mismatch' | 'unchanged' | 'unknown';
 
 /**
  * Whether the rule is active or inactive as it was found.
@@ -97,8 +106,8 @@ export type DefinitionOutcome = 'saved' | 'unchanged' | 'unknown';
  * - `as-before`: the rule's status is what it was (it was never paused, or it
  *   was paused and resumed, or an asked-for activation did not land; the
  *   `resume` step's report says which).
- * - `paused`: it was paused and the resume was rejected or never sent; it
- *   adds no one until it is resumed.
+ * - `paused`: it was paused and the resume was rejected or never sent (a cancel, or a
+ *   stored condition that differs); it adds no one until it is resumed.
  * - `unknown`: the pause or the resume was not confirmed.
  */
 export type RuleStatusOutcome = 'as-before' | 'paused' | 'unknown';
@@ -117,18 +126,11 @@ export interface RuleEditState extends RuleTargetsState {
   expression: string | null;
 }
 
-/** What the editor started from. A rule that no longer has it is refused. */
-export interface RuleEditExpected {
-  /** The target groups, compared as a set. */
-  groupIds: readonly string[];
-  /** The name. Omitted, the name is not checked. */
-  name?: string;
-  /**
-   * The condition expression, compared byte for byte; `null` for a rule loaded
-   * with none. Omitted, the expression is not checked.
-   */
-  expression?: string | null;
-}
+/**
+ * What the editor started from. A rule that no longer has it is refused: groups as a set,
+ * the expression byte for byte, exclusions as sets. An omitted field is not checked.
+ */
+export type RuleEditExpected = RuleExpectation;
 
 /** Input to {@link executeRuleEdit}. */
 export interface RuleEditInput {
@@ -137,6 +139,11 @@ export interface RuleEditInput {
   expected: RuleEditExpected;
   /** What changes. An omitted field keeps what Okta holds. */
   next: RuleEditNext;
+  /**
+   * Whether the rule was `ACTIVE` when the edit was confirmed. A rule switched on or off since
+   * is refused: what the confirm said the save does to people no longer holds.
+   */
+  expectedActive?: boolean;
   /** Turn an `INACTIVE` rule on after the save. An `ACTIVE` rule is resumed regardless. */
   activate?: boolean;
   /** Names of the other loaded rules, for the `name-taken` check. */
@@ -167,6 +174,12 @@ export type RuleEditResult<S extends RuleEditStatusOutcome = RuleEditStatusOutco
       nameChanged: boolean;
       /** The expression differs from `expected.expression`; `false` when it was not checked. */
       expressionChanged: boolean;
+      /** How the exclusions compare; `same` when they were not checked. */
+      exclusions: ExclusionDrift;
+      /** The status Okta holds, when it is not the one confirmed. */
+      statusNow?: OktaGroupRule['status'];
+      /** The version Okta holds, for an editor that continues from it. */
+      baseline: RuleBaseline;
     }
   /** The fresh read made the edit impossible; nothing was written. */
   | { kind: 'blocked'; reason: BlockReason }
@@ -179,6 +192,8 @@ export type RuleEditResult<S extends RuleEditStatusOutcome = RuleEditStatusOutco
       before: RuleEditState;
       /** The rule now, as Okta returned it when it confirmed the save. */
       after: RuleEditState;
+      /** The version Okta returned when it confirmed the write; `null` when it did not. */
+      stored: RuleBaseline | null;
       /** Whether the plan changed the condition expression. */
       expressionChanged: boolean;
       /** The undo-history entry, or `null` when the definition did not change. */
@@ -195,6 +210,9 @@ class StepMiss extends Error {
     super(result.error);
   }
 }
+
+/** A save Okta confirmed while storing a different condition. */
+class StoredDiffers extends Error {}
 
 /** A create that did not land, or whose landing nobody confirmed. */
 class CreateMiss extends Error {
@@ -239,10 +257,14 @@ function definitionOf(state: RuleEditState): RuleDefinitionState {
  */
 function reportsOf<S extends string>(
   results: readonly { status: 'fulfilled' | 'rejected' | 'skipped'; item: S; error?: unknown }[],
+  cancelled: boolean,
 ): RuleStepReport<S>[] {
   return results.map((result) => {
     if (result.status === 'fulfilled') return { step: result.item, status: 'done' };
-    if (result.status === 'skipped') return { step: result.item, status: 'not-run' };
+    if (result.status === 'skipped') {
+      return { step: result.item, status: 'not-run', ...(cancelled ? { stopped: true } : {}) };
+    }
+    if (result.error instanceof StoredDiffers) return { step: result.item, status: 'mismatch' };
     const miss =
       result.error instanceof StepMiss || result.error instanceof CreateMiss
         ? result.error.result
@@ -261,13 +283,18 @@ function reportsOf<S extends string>(
 
 /** The audit entry's per-step failure lines: the step and its coded outcome. */
 function auditErrorsOf(steps: readonly RuleStepReport<string>[]): string[] {
-  return steps.flatMap((s) => (s.error === undefined ? [] : [`${s.step}: ${s.error}`]));
+  return steps.flatMap((s) => {
+    if (s.stopped) return [`${s.step}: cancelled`];
+    if (s.status === 'mismatch') return [`${s.step}: stored text differs`];
+    return s.error === undefined ? [] : [`${s.step}: ${s.error}`];
+  });
 }
 
 /** Collapse the step reports into what happened to the definition. */
 function definitionOutcome(steps: readonly RuleStepReport<RuleEditStep>[]): DefinitionOutcome {
   const save = steps.find((s) => s.step === 'save');
   if (save?.status === 'done') return 'saved';
+  if (save?.status === 'mismatch') return 'mismatch';
   if (save?.status === 'unknown') return 'unknown';
   return 'unchanged';
 }
@@ -330,16 +357,16 @@ function recordAudit(entry: AuditLogEntry): void {
  * The side effects run in a fixed order:
  *
  * 1. **Re-read the rule.** The editor started from a copy that may be stale. If the rule's
- *    groups, its name (when given) or its condition expression (when given, compared byte
- *    for byte) no longer match what the editor started from, the run refuses as
- *    `changed-since` and writes nothing.
+ *    groups, name, condition (byte for byte) or exclusions, each when given, no longer match
+ *    what the editor started from, the run refuses as `changed-since` and writes nothing.
  * 2. **Plan** from that fresh read, so the `PUT` body carries the conditions Okta holds now,
  *    exclusions and unmodelled fields included.
  * 3. **Write** the plan's steps through `coreApi.runOperation`, one at a time. A pause that
  *    does not land halts the run. On a rule that was active, a save that does not land still
  *    resumes it, so a rejected edit leaves the rule as it was found rather than paused. On a
  *    rule that was inactive and asked to turn on, a save that does not land halts the run
- *    instead: resuming would turn on the old condition, which nobody asked for.
+ *    instead: resuming would turn on the old condition, which nobody asked for. A save Okta
+ *    confirmed with a different condition halts either way, and the rule stays inactive.
  * 4. **Record** it: an undo-history entry when the definition was saved or may have been
  *    (`UPDATE_RULE_CONDITION` when the expression changed, `UPDATE_RULE_TARGETS` for a name or
  *    target edit), and an audit-trail entry with the resolved actor whenever a write was
@@ -379,21 +406,26 @@ export async function executeRuleEdit(
   }
 
   const current = stateOf(raw);
-  const nameChanged = expected.name !== undefined && raw.name !== expected.name;
-  // Byte for byte: a whitespace or quoting difference is someone else's edit.
-  const expressionChanged =
-    expected.expression !== undefined && current.expression !== expected.expression;
-  if (!sameGroupSet(current.groupIds, expected.groupIds) || nameChanged || expressionChanged) {
+  const baseline = baselineOfRaw(raw);
+  const drift = ruleDrift(baseline, expected);
+  if (drift) {
     log.info('Rule edit refused: the rule changed since it was read', { ruleId });
-    const { added, removed } = diffGroupIds(expected.groupIds, current.groupIds);
+    return { kind: 'changed-since', current, expected, baseline, ...drift };
+  }
+
+  if (input.expectedActive !== undefined && (raw.status === 'ACTIVE') !== input.expectedActive) {
+    log.info('Rule edit refused: the rule was switched on or off since it was read', { ruleId });
     return {
       kind: 'changed-since',
       current,
       expected,
-      added,
-      removed,
-      nameChanged,
-      expressionChanged,
+      baseline,
+      added: [],
+      removed: [],
+      nameChanged: false,
+      expressionChanged: false,
+      exclusions: 'same',
+      statusNow: raw.status,
     };
   }
 
@@ -427,7 +459,22 @@ export async function executeRuleEdit(
             ? await api.updateGroupRule(ruleId, plan.body)
             : await api.activateGroupRule(ruleId);
       if (result.kind === 'saved' || result.kind === 'done') {
-        if (result.kind === 'saved') saved = result.rule;
+        if (result.kind === 'saved') {
+          const stored = result.rule.conditions?.expression?.value;
+          if (plan.expressionChanged && stored === undefined) {
+            onStep?.(step, 'unknown');
+            throw new StepMiss({
+              kind: 'unknown',
+              error: 'Okta confirmed the save without returning the condition it stored.',
+            });
+          }
+          saved = result.rule;
+          // Byte for byte: a save is claimed only for the text that was sent.
+          if (plan.expressionChanged && stored !== plan.expression) {
+            onStep?.(step, 'mismatch');
+            throw new StoredDiffers();
+          }
+        }
         onStep?.(step, 'done');
         return step;
       }
@@ -439,12 +486,14 @@ export async function executeRuleEdit(
       // A pause that did not land halts the run: saving an active rule is the
       // write Okta refuses. A missed save on a paused rule still resumes it, so
       // the rule is left as it was found. A missed save on an inactive rule
-      // halts: its resume would turn on a condition nobody asked for.
-      stopOnError: (_error, step) => step === 'pause' || (step === 'save' && !pausing),
+      // halts: its resume would turn on a condition nobody asked for. So would the
+      // resume after a stored condition that differs, paused or not.
+      stopOnError: (error, step) =>
+        step === 'pause' || (step === 'save' && (!pausing || error instanceof StoredDiffers)),
     },
   );
 
-  const steps = reportsOf(outcome.results);
+  const steps = reportsOf(outcome.results, outcome.cancelled === true);
   for (const report of steps) {
     if (report.status === 'not-run') onStep?.(report.step, 'not-run');
   }
@@ -491,7 +540,8 @@ export async function executeRuleEdit(
     entry = await logAction(
       entryDescription(after, current, plan.expressionChanged, input.undoOfActionId !== undefined),
       metadata,
-      definition === 'saved' ? 'completed' : 'partial',
+      // A mismatch is confirmed and `after` is what Okta stored, so it can be undone.
+      definition === 'unknown' ? 'partial' : 'completed',
     );
   }
 
@@ -532,6 +582,7 @@ export async function executeRuleEdit(
     ruleStatus,
     before: current,
     after,
+    stored: savedRule ? baselineOfRaw(savedRule) : null,
     expressionChanged: plan.expressionChanged,
     entry,
     actor,
@@ -681,7 +732,7 @@ export async function executeRuleCreate(
     { concurrency: 1, stopOnError: (_error, step) => step === 'create' },
   );
 
-  const steps = reportsOf(outcome.results);
+  const steps = reportsOf(outcome.results, outcome.cancelled === true);
   for (const report of steps) {
     if (report.status === 'not-run') onStep?.(report.step, 'not-run');
   }

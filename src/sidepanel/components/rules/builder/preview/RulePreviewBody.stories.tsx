@@ -25,6 +25,7 @@ import {
   outcomeScopePending,
   outcomeTwoTargets,
   outcomeUnevaluable,
+  outcomeLeaversUndetermined,
   outcomeVerified,
   pinnedOffer,
   pinnedVerdict,
@@ -527,6 +528,18 @@ export const DoneFactsVerified: Story = {
     await userEvent.click(why);
     await expect(why).toHaveAttribute('aria-expanded', 'true');
     await holdsTheCard(canvasElement);
+  },
+};
+
+/** Members who stop matching, not counted as leaving: a second source is not verified. */
+export const DoneLeaversUndetermined: Story = {
+  args: done(outcomeLeaversUndetermined),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getAllByRole('button', { name: /^Not predicted/ })[0],
+    ).toHaveAccessibleDescription(/^3 members: cannot be determined/);
+    await expect(canvas.queryByText('−0')).toBeNull();
   },
 };
 

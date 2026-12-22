@@ -25,8 +25,8 @@ import type { AuditLogUndoModalProps } from '../../AuditLogUndoModal';
 export interface UseRuleConditionUndoOptions {
   /** The connected Okta tab the restoring write is scoped to. */
   targetTabId: number | null;
-  /** Called once an undo wrote something, so the loaded rules are re-read. */
-  onUndone: () => void;
+  /** Called once an undo landed or failed, so the loaded rules are re-read. */
+  onSettled: () => void;
 }
 
 /** What {@link useRuleConditionUndo} returns. */
@@ -48,7 +48,7 @@ function noticeOf(outcome: SettledUndoOutcome): AlertMessageData {
       if (outcome.ruleStatus === 'paused') {
         return {
           type: 'warning',
-          text: 'The previous definition is back. Activating the rule again was rejected, so it is inactive and adds no one until it is activated.',
+          text: 'The previous definition is back. The rule was not activated again, so it is inactive and adds no one until it is activated.',
         };
       }
       if (outcome.ruleStatus === 'unknown') {
@@ -72,7 +72,7 @@ function noticeOf(outcome: SettledUndoOutcome): AlertMessageData {
  */
 export function useRuleConditionUndo({
   targetTabId,
-  onUndone,
+  onSettled,
 }: UseRuleConditionUndoOptions): RuleConditionUndo {
   const { undo, undoingActionId } = useUndoAction({ targetTabId });
   return useUndoConfirm({
@@ -80,7 +80,9 @@ export function useRuleConditionUndo({
     undoingActionId,
     toNotice: noticeOf,
     onSettled: (outcome) => {
-      if (outcome.kind === 'undone') onUndone();
+      if (outcome.kind === 'undone') onSettled();
     },
+    // A failed undo can have paused the rule, so the list is read again for it too.
+    onFailed: onSettled,
   });
 }

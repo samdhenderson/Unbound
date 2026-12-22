@@ -125,6 +125,19 @@ const sentences: Array<[string, string]> = [
   ['snapshot:never', SNAPSHOT_NEVER_TEXT],
 ];
 
+describe('undecidedLossLine', () => {
+  it('gives each reason its own count', () => {
+    const line = undecidedLossLine([
+      'membership-attribution-unknown',
+      'rule-unevaluable-after',
+      'membership-attribution-unknown',
+    ]);
+    expect(line).toMatch(
+      /^2 members: .*which rule added them\. 1 member: .*could not be evaluated/,
+    );
+  });
+});
+
 describe('previewCopy', () => {
   it.each(sentences)('%s is a non-empty sentence with no hedge', (_label, text) => {
     expect(text.trim().length).toBeGreaterThan(0);

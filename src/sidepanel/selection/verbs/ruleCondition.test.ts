@@ -21,6 +21,7 @@ import {
 import type { BasketVerb, StepLine, VerbContext } from './types';
 import type { OktaGroupRule } from '../../../shared/types';
 import type { UndoAction } from '../../../shared/undoTypes';
+import type { RuleBaseline } from '@/shared/rules/ruleBaseline';
 import type { RuleCreateResult, RuleEditResult } from '../../hooks/ruleEditRun';
 import { RULE_CONDITION_FACTS, type RuleConditionFacts } from '@/shared/rules/ruleConditionFacts';
 import type { PreviewSummary } from './ruleConditionOutcome';
@@ -56,12 +57,33 @@ const ADMIN_TARGET_PENDING: RuleConditionFacts = {
   },
 };
 
+/** The facts with neither the save nor the removal checked — test-only. */
+const PUT_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  putAcceptsExpressionChange: {
+    ...RULE_CONDITION_FACTS.putAcceptsExpressionChange,
+    state: { status: 'pending' },
+  },
+};
+
+const REMOVAL_PENDING: RuleConditionFacts = {
+  ...PUT_VERIFIED,
+  conditionEditRemovesNonMatching: {
+    ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
+    state: { status: 'pending' },
+  },
+};
+
 /** Also verified: Okta removes non-matching members on reactivation — test-only. */
 const REMOVAL_VERIFIED: RuleConditionFacts = {
   ...PUT_VERIFIED,
   conditionEditRemovesNonMatching: {
     ...RULE_CONDITION_FACTS.conditionEditRemovesNonMatching,
     state: { status: 'verified', value: 'removed-on-reactivate', verifiedOn: '2026-10-01' },
+  },
+  removalSparesOtherSources: {
+    ...RULE_CONDITION_FACTS.removalSparesOtherSources,
+    state: { status: 'verified', value: true, verifiedOn: '2026-10-01' },
   },
 };
 
@@ -152,6 +174,7 @@ const saved: Extract<RuleEditResult, { kind: 'ran' }> = {
   ruleStatus: 'as-before',
   before: { groupIds: [ENG], name: 'Eng', expression: OLD },
   after: { groupIds: [ENG], name: 'Eng', expression: NEXT },
+  stored: null,
   expressionChanged: true,
   entry,
   actor: { kind: 'unavailable', reason: 'failed' },
@@ -159,7 +182,10 @@ const saved: Extract<RuleEditResult, { kind: 'ran' }> = {
 
 describe('conditionSaveAvailability', () => {
   it('withholds Save while Okta accepting an in-place condition change is pending', () => {
-    expect(conditionSaveAvailability()).toEqual({ available: false, reason: 'put-unverified' });
+    expect(conditionSaveAvailability(PUT_PENDING)).toEqual({
+      available: false,
+      reason: 'put-unverified',
+    });
   });
 
   it('offers Save once it is verified as accepted', () => {
@@ -189,7 +215,7 @@ describe('editRuleConditionVerb — preflight', () => {
   });
 
   it('refuses a changed condition without a read while the save fact is pending', async () => {
-    const verb = editRuleConditionVerb(draft, hostWith(saved));
+    const verb = editRuleConditionVerb(draft, hostWith(saved), { facts: PUT_PENDING });
     const { context, getRawGroupRule } = contextWith(rawRule('ACTIVE'));
     const preflight = await preflightOf(verb)(context);
 
@@ -202,6 +228,7 @@ describe('editRuleConditionVerb — preflight', () => {
     const verb = editRuleConditionVerb(
       { ...draft, next: { expression: OLD, name: 'Eng Managers' } },
       hostWith(saved),
+      { facts: PUT_PENDING },
     );
     const preflight = await preflightOf(verb)(contextWith(rawRule('INACTIVE')).context);
     expect(preflight.refusal).toBeUndefined();
@@ -259,7 +286,7 @@ describe('editRuleConditionVerb — preflight', () => {
   });
 
   it('quotes four requests for an active rule, and says no preview was run', async () => {
-    const verb = editRuleConditionVerb(draft, hostWith(saved), { facts: PUT_VERIFIED });
+    const verb = editRuleConditionVerb(draft, hostWith(saved), { facts: REMOVAL_PENDING });
     const preflight = await preflightOf(verb)(contextWith(rawRule('ACTIVE')).context);
 
     expect(preflight.refusal).toBeUndefined();
@@ -298,14 +325,44 @@ describe('editRuleConditionVerb — preflight', () => {
     const verb = editRuleConditionVerb({ ...draft, prediction }, hostWith(saved), {
       facts: REMOVAL_VERIFIED,
     });
-    const preflight = await preflightOf(verb)(contextWith(rawRule('INACTIVE')).context);
+    const preflight = await preflightOf(verb)(contextWith(rawRule('ACTIVE')).context);
     expect(preflight.lines).toEqual([
       'The condition is replaced.',
+      expect.stringMatching(/^This rule is deactivated while it is saved/),
       'The preview checked 40 users.',
       'Engineering - All: 1 person joins.',
       'Engineering - All: 1 person leaves.',
       '1 person this rule added no longer matches and is removed when the rule is reactivated.',
     ]);
+
+    // The same preview on a rule that stays inactive: nothing happens on save.
+    const inactive = await preflightOf(verb)(contextWith(rawRule('INACTIVE')).context);
+    expect(inactive.lines).toEqual([
+      'The condition is replaced.',
+      expect.stringMatching(/^The rule is Inactive and stays Inactive\./),
+      'The preview checked 40 users. These changes happen when the rule is activated, not on save.',
+      'Engineering - All: 1 person joins.',
+      'Engineering - All: 1 person leaves.',
+      '1 person this rule added no longer matches and is removed when the rule is activated.',
+    ]);
+  });
+
+  it('says an inactive rule that stays inactive adds and removes no one on save', async () => {
+    const verb = editRuleConditionVerb(
+      { ...draft, next: { expression: NEXT, groupIds: [ENG, MGR] } },
+      hostWith(saved),
+      { facts: REMOVAL_VERIFIED },
+    );
+    const preflight = await preflightOf(verb)(contextWith(rawRule('INACTIVE')).context);
+    const text = preflight.lines.join('\n');
+    expect(preflight.lines).toContain(
+      'The rule is Inactive and stays Inactive. Saving adds and removes no one; that happens when the rule is activated.',
+    );
+    expect(preflight.lines).toContain(
+      'Engineering Managers — Everyone this rule matches is added once the rule is active.',
+    );
+    expect(text).not.toContain('Everyone this rule matches is added.');
+    expect(text).not.toContain('reactivated');
   });
 
   it('predicts nothing from a preview run on different text', async () => {
@@ -327,9 +384,10 @@ describe('editRuleConditionVerb — preflight', () => {
     );
 
     expect(preflight.refusal?.code).toBe('changed-since');
+    // The target groups are the same, so their count is not said.
     expect(preflight.lines).toEqual([
-      'Now: 1 target group. This view loaded 1.',
       'The condition was edited in Okta since.',
+      'Condition now in Okta: user.department == "Sales"',
     ]);
     expect(preflight.cost).toEqual({ requests: 0, writes: 0 });
     expect(host.settled).toHaveBeenCalledWith({
@@ -337,7 +395,30 @@ describe('editRuleConditionVerb — preflight', () => {
       stale: true,
       leftPaused: false,
       ruleId: RULE,
+      current: expect.objectContaining({ expression: 'user.department == "Sales"' }),
     });
+  });
+
+  it('refuses when the exclusions moved since the draft began', async () => {
+    const verb = editRuleConditionVerb(
+      { ...draft, loaded: { ...draft.loaded, excludedUserIds: [U1], excludedGroupIds: [] } },
+      hostWith(saved),
+      { facts: PUT_VERIFIED },
+    );
+    const preflight = await preflightOf(verb)(contextWith(rawRule('ACTIVE')).context);
+    expect(preflight.refusal?.code).toBe('changed-since');
+    expect(preflight.lines).toContain('Who the rule excludes was changed in Okta since.');
+  });
+
+  it('refuses a moved version when the starting exclusions were never loaded', async () => {
+    const verb = editRuleConditionVerb(
+      { ...draft, loaded: { ...draft.loaded, excludedUserIds: null, lastUpdated: 'v0' } },
+      hostWith(saved),
+      { facts: PUT_VERIFIED },
+    );
+    const preflight = await preflightOf(verb)(contextWith(rawRule('ACTIVE')).context);
+    expect(preflight.refusal?.code).toBe('changed-since');
+    expect(preflight.lines.at(-1)).toMatch(/so whether that changed is not known\.$/);
   });
 
   it('refuses a rule Okta now reports Broken, with the stated reason', async () => {
@@ -358,11 +439,32 @@ describe('editRuleConditionVerb — preflight', () => {
     expect(preflight.refusal?.message).toMatch(/can’t parse this condition/);
   });
 
+  it.each([
+    ['ACTIVE', true],
+    ['INACTIVE', false],
+  ] as const)('holds the run to the %s status the confirm described', async (status, active) => {
+    const host = hostWith(saved);
+    const verb = editRuleConditionVerb(draft, host, { facts: PUT_VERIFIED });
+    const { context } = contextWith(rawRule(status));
+    await verb.run(context, await preflightOf(verb)(context));
+    expect(host.editRule).toHaveBeenCalledWith(expect.objectContaining({ expectedActive: active }));
+  });
+
   it('throws, rather than quoting a cost, when the rule cannot be read', async () => {
     const verb = editRuleConditionVerb(draft, hostWith(saved), { facts: PUT_VERIFIED });
     await expect(preflightOf(verb)(contextWith(null).context)).rejects.toThrow(/could not be read/);
   });
 });
+
+/** The rule after a colleague added a target. */
+const MOVED: RuleBaseline = {
+  groupIds: [ENG, MGR],
+  name: 'Eng',
+  expression: OLD,
+  excludedUserIds: [],
+  excludedGroupIds: [],
+  lastUpdated: '2026-06-02T00:00:00.000Z',
+};
 
 describe('editRuleConditionVerb — run', () => {
   async function runWith(
@@ -528,13 +630,15 @@ describe('editRuleConditionVerb — run', () => {
       removed: [],
       nameChanged: false,
       expressionChanged: false,
+      exclusions: 'same',
+      baseline: MOVED,
     });
     expect(host.settled).toHaveBeenCalledWith(
       expect.objectContaining({ saved: false, stale: true }),
     );
     expect(outcome.status).toBe('refused');
     expect(outcome.lines).toEqual([
-      'Now: 2 target groups. This view loaded 1.',
+      'Now: 2 target groups. This draft started from 1.',
       'Engineering Managers was added since.',
     ]);
     expect(outcome.followUps?.map((f) => f.label)).toEqual(['Review rule', 'Back to edit']);

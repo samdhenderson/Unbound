@@ -8,6 +8,7 @@ import {
   type RuleDraftKey,
   type RuleDraftMode,
 } from './useRuleDrafts';
+import { baselineOfListed, type RuleBaseline } from '../../../../shared/rules/ruleBaseline';
 import { stylesLoaded } from '../../../../test/harness/layout';
 import { NavigationProvider } from '../../../contexts/NavigationContext';
 import type { FormattedRule } from '../../../../shared/types';
@@ -53,6 +54,8 @@ type HarnessProps = Omit<RuleBuilderViewProps, 'drafts'> & {
   initialDraft?: string;
   initialMode?: RuleDraftMode;
   initialEnvelope?: DraftEnvelope;
+  /** The version the draft began from; the rule as passed when omitted. */
+  initialBaseline?: RuleBaseline;
 };
 
 /** Mounts the tab's draft store around the rung, as `RulesTab` does. */
@@ -60,12 +63,23 @@ const Harness = ({
   initialDraft,
   initialMode = 'text',
   initialEnvelope,
+  initialBaseline,
   ...props
 }: HarnessProps) => {
   const drafts = useRuleDrafts(
     initialDraft === undefined
       ? []
-      : [[props.draftKey, { source: initialDraft, mode: initialMode, envelope: initialEnvelope }]],
+      : [
+          [
+            props.draftKey,
+            {
+              source: initialDraft,
+              mode: initialMode,
+              envelope: initialEnvelope,
+              baseline: initialBaseline ?? (props.rule ? baselineOfListed(props.rule) : undefined),
+            },
+          ],
+        ],
   );
   return <RuleBuilderView {...props} drafts={drafts} />;
 };
@@ -206,6 +220,32 @@ export const DisconnectedRung: Story = {
     const strip = within(canvas.getByTestId('rule-builder-action-bar'));
     await expect(strip.getAllByRole('button')[0]).toHaveAccessibleName('Copy expression');
     await expect(canvas.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * The rule changed in Okta after the draft began: the notice says what changed, and one
+ * press continues from the version Okta holds, keeping the edit.
+ */
+export const ChangedSinceDraft: Story = {
+  args: {
+    initialDraft: 'user.department == "Sales"',
+    initialBaseline: {
+      ...baselineOfListed(rule),
+      expression: 'user.department == "Engineering"',
+      lastUpdated: '2026-05-01T14:30:00.000Z',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/changed in Okta after this draft began/)).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Continue from the current version' }),
+    );
+    await expect(canvas.queryByText(/changed in Okta after this draft began/)).toBeNull();
+    await expect(canvas.getByRole('textbox', { name: 'Condition expression' })).toHaveValue(
+      'user.department == "Sales"',
+    );
   },
 };
 

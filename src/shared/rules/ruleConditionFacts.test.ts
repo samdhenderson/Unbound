@@ -10,6 +10,7 @@ import {
   RULE_CONDITION_FACTS,
   adminTargetNote,
   caseFoldedSearchNotice,
+  conditionEditConsequence,
   conditionRestoreConsequence,
   conditionSaveNotice,
   expressionLengthNote,
@@ -36,6 +37,17 @@ function withFact<K extends keyof RuleConditionFacts>(
 
 const pending = { status: 'pending' } as const;
 
+/** Removal answered, with people who have a second source settled as kept and told apart. */
+function withRemoval(value: 'removed-on-reactivate'): RuleConditionFacts {
+  return {
+    ...withFact('conditionEditRemovesNonMatching', verified(value)),
+    removalSparesOtherSources: {
+      ...RULE_CONDITION_FACTS.removalSparesOtherSources,
+      state: verified(true),
+    },
+  };
+}
+
 describe('RULE_CONDITION_FACTS', () => {
   it('gives every fact a question, what it gates, and steps to verify it', () => {
     for (const fact of Object.values(RULE_CONDITION_FACTS)) {
@@ -60,12 +72,7 @@ describe('nonMatchingConsequence', () => {
   });
 
   it('states each verified removal behaviour', () => {
-    expect(
-      nonMatchingConsequence(
-        3,
-        withFact('conditionEditRemovesNonMatching', verified('removed-on-reactivate')),
-      ),
-    ).toBe(
+    expect(nonMatchingConsequence(3, withRemoval('removed-on-reactivate'))).toBe(
       '3 people this rule added no longer match and are removed when the rule is reactivated.',
     );
     expect(
@@ -84,6 +91,31 @@ describe('nonMatchingConsequence', () => {
   });
 });
 
+describe('people with a second source', () => {
+  const UNKNOWN =
+    'What Okta does with someone who is also in the group by hand or through another rule has not been verified.';
+
+  it.each([pending, verified(false)])('narrows each removal sentence while %o', (state) => {
+    const facts: RuleConditionFacts = {
+      ...withRemoval('removed-on-reactivate'),
+      removalSparesOtherSources: { ...RULE_CONDITION_FACTS.removalSparesOtherSources, state },
+    };
+    const lead = (which: string) =>
+      `People only this rule added who do not match the ${which} condition are removed when the rule is reactivated. ${UNKNOWN}`;
+    expect(conditionEditConsequence(facts)).toBe(lead('new'));
+    expect(conditionRestoreConsequence(facts)).toBe(lead('previous'));
+    expect(nonMatchingConsequence(2, facts)).toBe(
+      `2 people this rule added no longer match. ${lead('new')}`,
+    );
+  });
+
+  it('says no one is removed for a count of none', () => {
+    expect(nonMatchingConsequence(0, withRemoval('removed-on-reactivate'))).toBe(
+      'No one this rule added is removed.',
+    );
+  });
+});
+
 describe('conditionRestoreConsequence', () => {
   it('withholds who leaves while pending, naming why', () => {
     expect(conditionRestoreConsequence(withFact('conditionEditRemovesNonMatching', pending))).toBe(
@@ -92,11 +124,7 @@ describe('conditionRestoreConsequence', () => {
   });
 
   it('states each verified removal behaviour', () => {
-    expect(
-      conditionRestoreConsequence(
-        withFact('conditionEditRemovesNonMatching', verified('removed-on-reactivate')),
-      ),
-    ).toBe(
+    expect(conditionRestoreConsequence(withRemoval('removed-on-reactivate'))).toBe(
       'People this rule added who do not match the previous condition are removed when the rule is reactivated.',
     );
     expect(

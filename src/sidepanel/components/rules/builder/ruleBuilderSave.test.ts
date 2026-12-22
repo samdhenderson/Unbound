@@ -26,6 +26,15 @@ const withPut = (value: boolean): RuleConditionFacts => ({
   },
 });
 
+/** The facts with Okta accepting a condition change not yet checked. */
+const PUT_PENDING: RuleConditionFacts = {
+  ...RULE_CONDITION_FACTS,
+  putAcceptsExpressionChange: {
+    ...RULE_CONDITION_FACTS.putAcceptsExpressionChange,
+    state: { status: 'pending' },
+  },
+};
+
 const existing = (over: Partial<BuilderSaveGateInput> = {}): BuilderSaveGateInput => ({
   rule: { status: 'ACTIVE' },
   parseState: 'valid',
@@ -50,24 +59,27 @@ describe('builderSaveGate — an existing rule', () => {
   it.each([
     ['not-connected', { connected: false }],
     ['broken', { rule: { status: 'INVALID' as const } }],
-    ['put-unverified', { facts: RULE_CONDITION_FACTS }],
+    ['put-unverified', { facts: PUT_PENDING }],
     ['put-refused', { facts: withPut(false) }],
     ['empty', { parseState: 'empty' as const }],
     ['unparseable', { parseState: 'invalid' as const }],
     ['unchanged', { changed: false }],
     ['admin-target', { adminTargets: ['00gFAKE1'] }],
+    ['changed-since', { standing: 'changed' as const }],
+    ['no-start', { standing: 'no-start' as const }],
   ])('withholds as %s', (reason, over) => {
     expect(builderSaveGate(existing(over))).toEqual({ offered: false, reason });
   });
 
   it('offers Save for a name or target change while the condition PUT is unverified', () => {
-    expect(
-      builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, expressionChanged: false })),
-    ).toEqual({ offered: true, activate: false });
+    expect(builderSaveGate(existing({ facts: PUT_PENDING, expressionChanged: false }))).toEqual({
+      offered: true,
+      activate: false,
+    });
   });
 
   it('withholds an untouched rule as unchanged, not as an unverified PUT', () => {
-    expect(builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, changed: false }))).toEqual({
+    expect(builderSaveGate(existing({ facts: PUT_PENDING, changed: false }))).toEqual({
       offered: false,
       reason: 'unchanged',
     });
@@ -78,9 +90,10 @@ describe('builderSaveGate — an existing rule', () => {
   });
 
   it('names the unverified PUT before the parse state', () => {
-    expect(
-      builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, parseState: 'invalid' })),
-    ).toEqual({ offered: false, reason: 'put-unverified' });
+    expect(builderSaveGate(existing({ facts: PUT_PENDING, parseState: 'invalid' }))).toEqual({
+      offered: false,
+      reason: 'put-unverified',
+    });
   });
 });
 
@@ -95,7 +108,7 @@ describe('builderSaveGate — a new rule', () => {
   });
 
   it('offers Create and Create & activate whatever the PUT fact says', () => {
-    expect(builderSaveGate(fresh({ facts: RULE_CONDITION_FACTS }))).toEqual({
+    expect(builderSaveGate(fresh({ facts: PUT_PENDING }))).toEqual({
       offered: true,
       activate: true,
     });
@@ -127,7 +140,7 @@ describe('builderSaveGate — a new rule', () => {
 
 describe('copy-only marks follow a changed condition', () => {
   const marksFor = (over: Partial<BuilderSaveGateInput>) => {
-    const gate = builderSaveGate(existing({ facts: RULE_CONDITION_FACTS, ...over }));
+    const gate = builderSaveGate(existing({ facts: PUT_PENDING, ...over }));
     const marks = builderCardMarks({
       gate,
       isNew: false,
@@ -159,8 +172,12 @@ describe('copy-only marks follow a changed condition', () => {
 });
 
 describe('entry labels', () => {
+  it('offer the edit under the facts as recorded', () => {
+    expect(conditionEntryLabel('ACTIVE')).toBe('Edit condition');
+  });
+
   it('promise an edit only where a changed condition can be saved', () => {
-    expect(conditionEntryLabel('ACTIVE', RULE_CONDITION_FACTS)).toBe('Draft condition');
+    expect(conditionEntryLabel('ACTIVE', PUT_PENDING)).toBe('Draft condition');
     expect(conditionEntryLabel('ACTIVE', withPut(true))).toBe('Edit condition');
     expect(conditionEntryLabel('INVALID', withPut(true))).toBe('Draft condition');
     expect(conditionEntryLabel('INACTIVE', withPut(false))).toBe('Draft condition');

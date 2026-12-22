@@ -143,7 +143,7 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
   it('opens on the rule’s live condition from the rule rung', async () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
 
     expect(editor()).toHaveValue(CONDITION);
@@ -155,7 +155,7 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
     // to focus; the rung takes focus itself on arrival rather than leaving it on body.
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
 
     const rung = editor().closest<HTMLElement>('[tabindex="-1"]');
@@ -166,7 +166,7 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
   it('keeps a typed draft across popping the builder, and resumes it', async () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
     await userEvent.type(editor(), ' AND user.title=="Lead"');
 
@@ -175,7 +175,7 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
     // Back on the rule: the card states the draft, and the strip's verb resumes it.
     expect(screen.queryByRole('textbox', { name: 'Condition expression' })).toBeNull();
     expect(screen.getByText(/Unsaved draft of this condition/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Draft condition' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit condition' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Resume draft' }));
     expect(editor()).toHaveValue(`${CONDITION} AND user.title=="Lead"`);
@@ -184,7 +184,7 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
   it('drops the draft on Discard, so the builder reopens on the live condition', async () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
     await userEvent.type(editor(), ' AND');
     await backToRule();
@@ -192,27 +192,27 @@ describe('RulesTab condition builder', { timeout: 20_000 }, () => {
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
 
     expect(screen.queryByText(/Unsaved draft/)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     expect(editor()).toHaveValue(CONDITION);
   });
 
   it('holds no draft once the text is edited back to the live condition', async () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
     await userEvent.type(editor(), 'x');
     await userEvent.type(editor(), '{Backspace}');
     await backToRule();
 
     expect(screen.queryByText(/Unsaved draft/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Draft condition' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit condition' })).toBeInTheDocument();
   });
 
   it('states where unparseable text stops parsing', async () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'open r1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Draft condition' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit condition' }));
     await builderReady();
     await userEvent.type(editor(), ' &&');
 

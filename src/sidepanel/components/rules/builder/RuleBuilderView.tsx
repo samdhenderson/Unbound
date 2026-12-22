@@ -48,12 +48,13 @@ import ConditionEditor from './ConditionEditor';
 import RulePreviewSection, { type RulePreviewHost } from './preview/RulePreviewSection';
 import type { HeldPopulation } from '../../../../shared/rules/builder/lint';
 import RuleBuilderActionBar, { type DraftChange } from './RuleBuilderActionBar';
-import { useSavedBaseline, type RuleBuilderSaveHost } from './useRuleConditionRun';
+import { useKnownRule, type RuleBuilderSaveHost } from './useRuleConditionRun';
 import { useBuilderSave } from './useBuilderSave';
 import { copyLeads } from './ruleBuilderSave';
 import { useRuleConditionFacts } from './useRuleConditionFacts';
 import { isEnvelopeFinding, useBuilderEnvelope } from './useBuilderEnvelope';
 import RuleEnvelopeSection from './RuleEnvelopeSection';
+import DraftDriftNotice from './DraftDriftNotice';
 import { useDraftHistory, useDraftHistoryControls, type DraftHistory } from './useDraftHistory';
 import { useRuleGroupSearch } from '../useRuleGroupSearch';
 import { useOrgEntityIndexIfMounted } from '../../../contexts/OrgEntityIndexContext';
@@ -96,7 +97,8 @@ export interface RuleBuilderViewProps {
 
 /** Input to {@link draftChanges}. */
 interface DraftChangesInput {
-  rule: FormattedRule | null;
+  /** The name the draft started from; `null` for a new rule. */
+  startName: string | null;
   name: string;
   expressionChanged: boolean;
   added: readonly string[];
@@ -106,17 +108,18 @@ interface DraftChangesInput {
 
 /** What the draft changes, one row each, for the discard confirm. */
 function draftChanges({
-  rule,
+  startName,
   name,
   expressionChanged,
   added,
   removed,
   label,
 }: DraftChangesInput): DraftChange[] {
-  const renamed = rule ? name !== rule.name : name.trim() !== '';
+  const isNew = startName === null;
+  const renamed = isNew ? name.trim() !== '' : name !== startName;
   return [
-    ...(renamed ? [{ label: 'Name', value: rule ? `${rule.name} → ${name}` : name }] : []),
-    ...(expressionChanged ? [{ label: 'Condition', value: rule ? 'Edited' : 'Written' }] : []),
+    ...(renamed ? [{ label: 'Name', value: isNew ? name : `${startName} → ${name}` }] : []),
+    ...(expressionChanged ? [{ label: 'Condition', value: isNew ? 'Written' : 'Edited' }] : []),
     ...(added.length > 0 ? [{ label: 'Added to', value: added.map(label).join(', ') }] : []),
     ...(removed.length > 0 ? [{ label: 'Removed', value: removed.map(label).join(', ') }] : []),
   ];
@@ -139,7 +142,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
   history: tabHistory,
 }) => {
   const facts = useRuleConditionFacts();
-  const { savedBaseline, noteSaved } = useSavedBaseline(rule);
+  const { known, noteKnown } = useKnownRule(rule);
   const connected = saveHost !== undefined && saveHost.targetTabId !== null;
   // Every picker on the rung: the snapshot when its groups are walked, else `q=`.
   const searchGroups = useRuleGroupSearch({
@@ -154,7 +157,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
     resolveGroupName: resolveFromHost,
     requestGroupNames,
     isActive,
-    savedBaseline,
+    known,
     getRawGroupRule: connected ? saveHost.api.getRawGroupRule : undefined,
   });
   const { source, state } = builder;
@@ -211,6 +214,20 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
   const conditionFindings = lint.findings.filter((finding) => !isEnvelopeFinding(finding));
   const pageUser = previewHost?.pageUser ?? null;
   const ruleNames = useMemo(() => new Map(rules?.map((r) => [r.id, r.name])), [rules]);
+  // The preview reads the version the draft starts from, which can be newer than the list.
+  const { start } = builder;
+  const previewRule = useMemo<FormattedRule | null>(
+    () =>
+      rule && start
+        ? {
+            ...rule,
+            groupIds: [...start.groupIds],
+            excludedUserIds: start.excludedUserIds ? [...start.excludedUserIds] : undefined,
+            excludedGroupIds: start.excludedGroupIds ? [...start.excludedGroupIds] : undefined,
+          }
+        : rule,
+    [rule, start],
+  );
   const [prediction, setPrediction] = useState<PreviewSummary | null>(null);
   const { saving, marks } = useBuilderSave({
     rule,
@@ -225,7 +242,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
     envelopeNames: envelope.names,
     checkAdminTargets: admin.check,
     adminTargets,
-    noteSaved,
+    noteKnown,
     clearHistory: history.clear,
     envelope: lintEnvelope,
   });
@@ -238,7 +255,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
     return new Set(envelope.groupIds.filter((id) => !addedIds.has(id) && !ids.has(id)));
   }, [lintContext.groups, envelope.added, envelope.groupIds]);
   const discardChanges = draftChanges({
-    rule,
+    startName: builder.start?.name ?? null,
     name: envelope.name,
     expressionChanged: source !== builder.baseline,
     added: envelope.added,
@@ -278,6 +295,17 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
         <AlertMessage message={saving.undo.notice} onDismiss={saving.undo.dismissNotice} />
       )}
 
+      <DraftDriftNotice
+        standing={builder.standing}
+        source={source}
+        names={envelope.names}
+        onContinue={() => {
+          builder.continueFromCurrent();
+          // The notice and its button go away, so focus moves to the condition.
+          mode.focus();
+        }}
+      />
+
       <RuleEnvelopeSection
         isNew={rule === null}
         name={envelope.name}
@@ -316,7 +344,7 @@ const RuleBuilderView: React.FC<RuleBuilderViewProps> = ({
         <RulePreviewSection
           {...previewHost}
           source={source}
-          rule={rule}
+          rule={previewRule}
           isActive={isActive}
           oktaOrigin={oktaOrigin}
           resolveGroupName={builder.resolveGroupName}
