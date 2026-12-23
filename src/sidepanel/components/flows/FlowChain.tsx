@@ -15,7 +15,8 @@ import FolderPath from './FolderPath';
 const FIRST = 5;
 const STEP = 20;
 
-const flowCount = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'flow' : 'flows'}`;
+const flowCount = (n: number, onOnly: boolean) =>
+  `${n.toLocaleString()} ${n === 1 ? 'flow' : 'flows'}${onOnly ? ` that ${n === 1 ? 'is' : 'are'} on` : ''}`;
 
 /** `Step 3`, `Steps 3 and 6`, `Steps 2, 3 and 6`. */
 function stepText(numbers: number[]): string {
@@ -28,6 +29,7 @@ interface RowsProps {
   direction: ChainDirection;
   /** Whether a row's own next level may be counted yet. */
   settled: boolean;
+  onOnly: boolean;
   onToggle: (path: string) => void;
   onOpenFlow: (flowId: number) => void;
   id?: string;
@@ -38,7 +40,7 @@ const ChainRow: React.FC<Omit<RowsProps, 'rows' | 'id'> & { row: Row }> = ({ row
   const { flow, kind, stepNumbers, nextCount } = row;
   const next =
     rest.settled && nextCount !== null
-      ? `${rest.direction === 'calls' ? 'Calls' : 'Called by'} ${flowCount(nextCount)}`
+      ? `${rest.direction === 'calls' ? 'Calls' : 'Called by'} ${flowCount(nextCount, rest.onOnly)}`
       : null;
   return (
     <li>
@@ -110,6 +112,8 @@ interface FlowChainProps {
   contents: ReadonlyMap<number, FlowContentState>;
   /** Every flow that could be a row is read, so the rows can be counted. */
   settled: boolean;
+  /** The rows are flows that are on, and the counts say so. */
+  onOnly?: boolean;
   /** Set when a row is known to be missing, which leaves the count out. */
   partial?: boolean;
   onOpenFlow: (flowId: number) => void;
@@ -130,6 +134,7 @@ const FlowChain: React.FC<FlowChainProps> = ({
   catalog,
   contents,
   settled,
+  onOnly = false,
   partial = false,
   onOpenFlow,
   note,
@@ -152,7 +157,7 @@ const FlowChain: React.FC<FlowChainProps> = ({
     <DetailSection title={direction === 'calls' ? 'Calls' : 'Called by'}>
       {settled && !partial && rows.length > 0 && (
         <h3 className="text-xs font-medium text-neutral-600">
-          {flowCount(rows.length)}
+          {flowCount(rows.length, onOnly)}
           {total !== null &&
             total > rows.length &&
             ` · ${total.toLocaleString()} in the whole chain`}
@@ -167,6 +172,7 @@ const FlowChain: React.FC<FlowChainProps> = ({
             rows={rows}
             direction={direction}
             settled={settled}
+            onOnly={onOnly}
             onToggle={toggle}
             onOpenFlow={onOpenFlow}
           />

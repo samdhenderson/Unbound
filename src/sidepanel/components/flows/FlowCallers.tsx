@@ -1,11 +1,12 @@
 /**
  * @module sidepanel/components/flows/FlowCallers
  * @description A helper's Called by card. Callers can only be found by reading every flow, so
- * none is stated until every flow is read and the list of flows is whole.
+ * none is stated until every flow is read and the list of flows is whole. Until flows that are off
+ * are read, the card counts and names flows that are on.
  *
  * @see docs/claims.md
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { readCoverage } from '../../flows/readCoverage';
 import { useFlowsStore, type FlowsCatalog } from '../../flows/flowsStore';
 import { countUnreadFields } from '../../flows/unreadFields';
@@ -13,6 +14,7 @@ import { DetailSection, LoadingSpinner } from '../shared';
 import FlowChain from './FlowChain';
 import FlowsReadFailure from './FlowsReadFailure';
 import FlowsReadOffer from './FlowsReadOffer';
+import OffFlowsOffer from './OffFlowsOffer';
 import { listGapText } from './flowsListClaims';
 
 const COVERS =
@@ -51,15 +53,23 @@ interface FlowCallersProps {
 }
 
 const FlowCallers: React.FC<FlowCallersProps> = ({ flowId, catalog, onOpenFlow }) => {
-  const { list, contents, readingAll, readAll } = useFlowsStore();
-  const { total, read, failed, unread } = readCoverage(catalog, contents);
+  const { list, contents: all, readingAll, readAll } = useFlowsStore();
+  const { total, read, failed, unread, offUnread } = readCoverage(catalog, all);
+  const onOnly = offUnread.length > 0;
+  // An off flow read on its own page would make the count neither one thing nor the other.
+  const contents = useMemo(
+    () => (onOnly ? new Map([...all].filter(([id]) => catalog.flows.get(id)?.on)) : all),
+    [all, catalog, onOnly],
+  );
   const listing = list.status === 'ready' && list.refreshing;
   const notReloaded = list.status === 'ready' && list.refreshFailure !== undefined;
   const reading = readingAll !== null || listing;
   const waiting = !reading && unread.length > 0;
   const offer = waiting ? (
     <FlowsReadOffer requests={unread.length + failed} onRead={() => void readAll()} />
-  ) : undefined;
+  ) : reading ? undefined : (
+    <OffFlowsOffer count={offUnread.length} />
+  );
 
   const folderId = catalog.flows.get(flowId)?.folderId;
   const inProject = folderId !== undefined && catalog.folders.get(folderId)?.inProject === true;
@@ -92,9 +102,16 @@ const FlowCallers: React.FC<FlowCallersProps> = ({ flowId, catalog, onOpenFlow }
       catalog={catalog}
       contents={contents}
       settled={settled}
+      onOnly={onOnly}
       onOpenFlow={onOpenFlow}
       note={COVERS}
-      none={settled ? 'No flow you can see calls this one.' : undefined}
+      none={
+        settled
+          ? onOnly
+            ? 'No flow that is on calls this one.'
+            : 'No flow you can see calls this one.'
+          : undefined
+      }
       notice={
         reading ? (
           !known && (

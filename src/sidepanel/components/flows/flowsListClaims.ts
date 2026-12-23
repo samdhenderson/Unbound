@@ -39,7 +39,7 @@ export function unreadFieldsText(flows: number): string | null {
 /** What a search of the steps rests on. */
 export interface SearchEvidence {
   catalog: FlowsCatalog;
-  coverage: { failed: number; unread: number[] };
+  coverage: { failed: number; unread: number[]; offUnread: number[] };
   /** How many read flows hold a field that was not read. */
   unreadFields: number;
 }
@@ -84,6 +84,8 @@ export function noMatchText({ list, query, reading, ...evidence }: NoMatchEviden
       ? 'No match in the flows that loaded'
       : coverage.unread.length > 0
         ? 'No match in the flow list'
-        : 'No matching flows';
+        : coverage.offUnread.length > 0
+          ? 'No match in what was read'
+          : 'No matching flows';
   return { title, description: notSearchedText(evidence) ?? undefined };
 }

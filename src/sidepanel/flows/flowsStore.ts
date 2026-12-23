@@ -95,8 +95,11 @@ export interface FlowsStore {
   loadList: () => Promise<void>;
   /** Read these flows' steps, skipping any already read. */
   readFlows: (flowIds: readonly number[]) => Promise<void>;
-  /** List if needed, then read every flow not yet read. Failed ones are tried again. */
-  readAll: () => Promise<void>;
+  /**
+   * List if needed, then read every flow that is on and not yet read. Failed ones are tried
+   * again. `includeOff` reads the flows that are off too.
+   */
+  readAll: (options?: { includeOff: boolean }) => Promise<void>;
   requestedFlowId: number | null;
   /** Show the Flows section on this flow's page. */
   openFlow: (flowId: number) => void;

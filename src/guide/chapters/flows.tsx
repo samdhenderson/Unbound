@@ -131,7 +131,7 @@ const FlowsChapter: React.FC = () => {
 
       <Scene
         title="Inside Steps"
-        intro="The list knows which cards a flow uses, not what is typed into them. While you have a search, the tab offers Read flows, with the number of requests it takes, and then searches the steps too. What it reads is gone when you close the panel."
+        intro="The list knows which cards a flow uses, not what is typed into them. While you have a search, the tab offers Read flows, with the number of requests it takes, and then searches the steps of every flow that is on. What it reads is gone when you close the panel."
         legend={[
           {
             text: (

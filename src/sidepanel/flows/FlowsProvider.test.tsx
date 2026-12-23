@@ -451,6 +451,23 @@ describe('reading steps', () => {
     expect(view.result.current.readingAll).toBeNull();
   });
 
+  it('leaves off flows unread until asked for, and retries one that failed', async () => {
+    const off = (id: number) => ({ ...flow(id, 2), on: false });
+    org.flows[2] = [off(20), off(21)];
+    org.flowIds = [10, 20, 21, 40];
+    const view = await mountListed();
+    failures.set('flow:21', { code: 'server', status: 500 });
+    await act(() => view.result.current.readFlows([21]));
+    failures.clear();
+    sent = [];
+    await act(() => view.result.current.readAll());
+    expect(sent).toEqual(['flow:10', 'flow:21', 'flow:40']);
+
+    sent = [];
+    await act(() => view.result.current.readAll({ includeOff: true }));
+    expect(sent).toEqual(['flow:20']);
+  });
+
   it('stops when that list is cancelled', async () => {
     const view = await mountReady();
     cancelNext = true;

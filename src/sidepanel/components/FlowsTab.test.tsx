@@ -226,9 +226,20 @@ describe('searching inside steps', () => {
     await search('payroll');
     expect(await screen.findByRole('heading', { name: 'No match in the flow list' })).toBeVisible();
     const read = screen.getByRole('button', { name: /Read flows/ });
-    expect(read).toHaveTextContent('3 requests');
+    expect(read).toHaveTextContent('2 requests');
     await userEvent.click(read);
     expect(readAll).toHaveBeenCalledOnce();
+  });
+
+  it('says off flows were not read, claims no plain miss, and reads them on a press', async () => {
+    const readAll = vi.fn(async () => {});
+    const contents = new Map([...CONTENTS].filter(([id]) => id !== 102));
+    render(tree({ readAll, contents }));
+    await search('payroll');
+    expect(await screen.findByRole('heading', { name: 'No match in what was read' })).toBeVisible();
+    expect(screen.getByText('1 flow that is off was not read.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /Read off flows/ }));
+    expect(readAll).toHaveBeenCalledWith({ includeOff: true });
   });
 
   it('withholds the total while the flows are being read', async () => {

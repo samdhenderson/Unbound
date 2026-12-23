@@ -111,6 +111,20 @@ describe('GroupFlowsSection', () => {
     expect(screen.getByText(LIMIT_LINE)).toBeInTheDocument();
   });
 
+  it('limits the count and "none" to flows that are on until the off ones are read', async () => {
+    const readAll = vi.fn(async () => {});
+    const on = (contents: typeof ALL_READ) => new Map([...contents].filter(([id]) => id !== 12));
+    const { unmount } = show({ list: listed(), contents: on(ALL_READ), readAll });
+    expect(screen.getByRole('heading', { name: /in a step \(1 on\)/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Read off flows/ }));
+    expect(readAll).toHaveBeenCalledWith({ includeOff: true });
+    unmount();
+
+    show({ list: listed(), contents: on(NONE_HOLD) });
+    expect(screen.queryByText(NONE_LINE)).not.toBeInTheDocument();
+    expect(screen.getByText(/No step in a flow that is on/)).toBeInTheDocument();
+  });
+
   it.each([
     ['a flow failed', { list: listed(), contents: ONE_FAILED }],
     ['flows are unread', { list: listed(), contents: ONE_READ }],
@@ -163,7 +177,7 @@ describe('GroupFlowsSection', () => {
     expect(screen.getByText('1 flow holds a field the panel does not read.')).toBeInTheDocument();
     unmount();
     show({ list: listed(), contents: ONE_READ });
-    expect(screen.getByText('Read 1 of 3 flows.')).toBeInTheDocument();
+    expect(screen.getByText('Read 1 of 2 flows.')).toBeInTheDocument();
   });
 
   it('names what a lookup by id cannot find', () => {

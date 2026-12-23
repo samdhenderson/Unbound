@@ -119,9 +119,9 @@ export class FlowsSession {
   readonly readFlows = (flowIds: readonly number[]): Promise<void> =>
     this.readContents(flowIds, false);
 
-  readonly readAll = (): Promise<void> => {
+  readonly readAll = ({ includeOff } = { includeOff: false }): Promise<void> => {
     if (this.readingEverything) return this.readingEverything;
-    const work = this.runAll().finally(() => {
+    const work = this.runAll(includeOff).finally(() => {
       if (this.readingEverything === work) this.readingEverything = null;
     });
     this.readingEverything = work;
@@ -201,7 +201,7 @@ export class FlowsSession {
     run.connection.onAnswered();
   }
 
-  private async runAll(): Promise<void> {
+  private async runAll(includeOff: boolean): Promise<void> {
     const connection = this.connection;
     const joinedList = this.listing !== null || !this.catalog();
     if (joinedList) await this.loadList();
@@ -218,7 +218,13 @@ export class FlowsSession {
     ) {
       return;
     }
-    await this.readContents([...catalog.flows.keys()], true);
+    const wanted = [...catalog.flows.values()].filter(
+      ({ id, on }) => on || includeOff || this.state.contents.get(id)?.status === 'failed',
+    );
+    await this.readContents(
+      wanted.map(({ id }) => id),
+      true,
+    );
   }
 
   private async readContents(flowIds: readonly number[], everything: boolean): Promise<void> {

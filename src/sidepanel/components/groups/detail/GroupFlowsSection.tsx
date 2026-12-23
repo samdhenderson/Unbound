@@ -1,13 +1,15 @@
 /**
  * @module sidepanel/components/groups/detail/GroupFlowsSection
  * @description The group page's Flows card: which flows hold this group's id. It reads only on a
- * press, and counts or says "none" only when every flow was read. @see docs/claims.md
+ * press, and counts or says "none" only for flows it read: those that are on, until the reader asks
+ * for the rest. @see docs/claims.md
  */
 import React from 'react';
 import { AlertMessage, Button, DetailSection, LoadingSpinner } from '../../shared';
 import FlowRow from '../../flows/FlowRow';
 import FlowsFailureAlert from '../../flows/FlowsFailureAlert';
 import FlowsReadPrompt from '../../flows/FlowsReadPrompt';
+import OffFlowsOffer from '../../flows/OffFlowsOffer';
 import { listGapText, unreadFieldsText } from '../../flows/flowsListClaims';
 import WithheldMark from '../../rules/builder/preview/WithheldMark';
 import { useFlowsStoreIfMounted, type FlowsStore } from '../../../flows/flowsStore';
@@ -57,6 +59,8 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
     !list.refreshFailure &&
     coverage.read === coverage.total &&
     unreadFields === null;
+  const onOnly = coverage.offUnread.length > 0;
+  const matches = onOnly ? rows.filter(({ flow }) => flow.on).length : rows.length;
   const flowFailures = [...catalog.flows.keys()].flatMap((id) => {
     const state = contents.get(id);
     return state?.status === 'failed' ? [state.failure] : [];
@@ -69,7 +73,7 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
     <>
       <h3 className="text-xs font-medium text-neutral-600">
         References this group in a step
-        {complete && ` (${rows.length})`}
+        {complete && ` (${matches}${onOnly ? ' on' : ''})`}
       </h3>
       <p className="mt-0.5 text-xs text-neutral-500">
         Only references by group id are detected — a flow that looks a group up is not listed, nor
@@ -110,8 +114,12 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
           </p>
         )}
         {!busy && unreadFields && <p className="text-sm text-neutral-600">{unreadFields}</p>}
-        {complete && rows.length === 0 && (
-          <p className="text-sm text-neutral-500">No flow step references this group by id.</p>
+        {complete && matches === 0 && (
+          <p className="text-sm text-neutral-500">
+            {onOnly
+              ? 'No step in a flow that is on references this group by id.'
+              : 'No flow step references this group by id.'}
+          </p>
         )}
         {rows.map((row) => (
           <FlowRow key={row.flow.id} row={row} onOpen={() => store.openFlow(row.flow.id)} />
@@ -130,6 +138,9 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
           ) : (
             <TabPrompt store={store} />
           ))}
+        {!busy && coverage.unread.length === 0 && (
+          <OffFlowsOffer count={coverage.offUnread.length} />
+        )}
       </div>
     </>
   );
@@ -156,7 +167,7 @@ const Body: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, groupId
           word="Not read"
           action="Read flows"
           onClick={readAll}
-          note="1 request per flow, plus folders."
+          note="1 request per flow that is on, plus folders."
         />
       );
     case 'loading':

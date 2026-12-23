@@ -222,16 +222,18 @@ describe('listRows sort', () => {
 });
 
 describe('readCoverage', () => {
-  it('keeps failed apart from unread and ignores a flow no folder listed', () => {
+  it('keeps failed and off flows apart from unread and ignores a flow no folder listed', () => {
     const contents = new Map<number, FlowContentState>([
       ...readContents([holding(1, { kind: 'blank' }), holding(77, { kind: 'blank' })]),
       [2, { status: 'failed', failure: { code: 'transport' } }],
     ]);
-    expect(readCoverage(makeCatalog([flow(1), flow(2), flow(3)]), contents)).toEqual({
+    const flows = [flow(1), flow(2), flow(3), flow(4, { on: false })];
+    expect(readCoverage(makeCatalog(flows), contents)).toEqual({
       total: 3,
       read: 1,
       failed: 1,
       unread: [3],
+      offUnread: [4],
     });
   });
 });

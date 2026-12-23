@@ -253,6 +253,27 @@ describe('Called by', () => {
     ).toBeInTheDocument();
   });
 
+  it('counts callers that are on, and says so, until the off ones are read', () => {
+    const call = (id: number) => callsState(id, [1]);
+    const flows = [
+      helper,
+      other,
+      makeFlow(3, 'Old', { on: false }),
+      makeFlow(4, 'Older', { on: false }),
+    ];
+    show({
+      catalog: makeCatalog(flows),
+      contents: new Map([
+        [1, own],
+        [2, call(2)],
+        [3, call(3)],
+      ]),
+    });
+    expect(screen.getByRole('heading', { name: '1 flow that is on' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Old' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Read off flows/ })).toHaveTextContent('1 request');
+  });
+
   it('says nothing about none for a helper inside a connector project', () => {
     const whole = makeCatalog([helper, other]);
     const folders = new Map(

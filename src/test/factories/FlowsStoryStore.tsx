@@ -51,7 +51,10 @@ export const FlowsStoryStore: React.FC<FlowsStoryStoreProps> = ({
       openWorkflows: () => undefined,
       loadList: async () => undefined,
       readFlows,
-      readAll: () => readFlows([...catalog.flows.keys()]),
+      readAll: ({ includeOff } = { includeOff: false }) =>
+        readFlows(
+          [...catalog.flows.values()].filter(({ on }) => on || includeOff).map(({ id }) => id),
+        ),
       requestedFlowId: null,
       openFlow: () => undefined,
       clearRequestedFlow: () => undefined,

@@ -26,6 +26,7 @@ import FlowsListActionBar from './FlowsListActionBar';
 import FlowsListPanel from './FlowsListPanel';
 import FlowsNotLoaded from './FlowsNotLoaded';
 import FlowsReadPrompt from './FlowsReadPrompt';
+import OffFlowsOffer from './OffFlowsOffer';
 import { flowTotal, listGapText, noMatchText, notSearchedText } from './flowsListClaims';
 import { useFlowsListState } from './useFlowsListState';
 import { workflowsTabAction } from './workflowsTabAction';
@@ -197,6 +198,7 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
           )}
         </DetailSection>
       )}
+      {searchingSteps && unread === 0 && <OffFlowsOffer count={coverage.offUnread.length} />}
       {notSearched && <p className="text-xs text-neutral-600">{notSearched}</p>}
       <FlowsListPanel
         rows={rows}
