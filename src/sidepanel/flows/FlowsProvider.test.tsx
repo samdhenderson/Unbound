@@ -6,7 +6,12 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadFailure } from '../../shared/readFailure';
 import { OktaRequestError } from '../../shared/scheduler/requestResult';
-import type { WorkflowsFlow, WorkflowsFolder, WorkflowsRead } from '../../shared/workflows/types';
+import type {
+  FlowContent,
+  WorkflowsFlow,
+  WorkflowsFolder,
+  WorkflowsRead,
+} from '../../shared/workflows/types';
 import { FlowsProvider } from './FlowsProvider';
 import { useFlowsStore, type WorkflowsReader } from './flowsStore';
 
@@ -59,6 +64,8 @@ let org: {
   children: Record<string, WorkflowsFolder[]>;
   flows: Record<number, WorkflowsFlow[]>;
   flowIds: number[];
+  /** Where a flow says it is kept. */
+  folderOf: Record<number, FlowContent['folder']>;
 };
 /** Reads that fail, by `keyOf`. */
 let failures: Map<string, ReadFailure>;
@@ -89,7 +96,12 @@ function answer(read: WorkflowsRead): unknown {
     case 'flows':
       return org.flows[read.folderId] ?? [];
     case 'flow':
-      return { flowId: read.flowId, steps: [], order: [] };
+      return {
+        flowId: read.flowId,
+        steps: [],
+        order: [],
+        ...(org.folderOf[read.flowId] && { folder: org.folderOf[read.flowId] }),
+      };
     case 'flowIds':
       return org.flowIds;
     case 'connections':
@@ -225,6 +237,7 @@ beforeEach(() => {
     children: { '1': [folder(3, [1], true)], '1.3': [folder(4, [1, 3])] },
     flows: { 1: [flow(10, 1)], 2: [flow(20, 2)], 3: [], 4: [flow(40, 4)] },
     flowIds: [10, 20, 40],
+    folderOf: {},
   };
   failures = new Map();
   sent = [];
@@ -323,6 +336,62 @@ describe('listing', () => {
       failures.set('projects', { code: 'server', status: 500 });
       org.flowIds = [10, 20, 40];
       expect(catalogOf(await mountListed()).complete).toBe(true);
+    });
+  });
+
+  describe('flows no folder or project lists', () => {
+    const connectorFlow = (id: number, folderId: number) => ({
+      ...flow(id, folderId),
+      connectorType: 'Action',
+    });
+
+    it('finds their project from one of them, and lists it whole', async () => {
+      org.flowIds = [10, 20, 40, 71, 72, 73];
+      org.flows[70] = [71, 72, 73].map((id) => connectorFlow(id, 70));
+      org.folderOf = Object.fromEntries(
+        [71, 72, 73].map((id) => [id, { id: 70, name: null, parentPath: [] }]),
+      );
+      const catalog = catalogOf(await mountListed());
+      expect(catalog).toMatchObject({ complete: true, unlistedFlowIds: [] });
+      expect(catalog.folders.get(70)).toMatchObject({
+        name: 'Unnamed connector project',
+        inProject: true,
+      });
+      expect(sent.filter((key) => key === 'flows:70')).toHaveLength(1);
+    });
+
+    it('calls it a connector project only when it holds a connector flow', async () => {
+      org.flowIds = [10, 20, 40, 71];
+      org.flows[70] = [flow(71, 70)];
+      org.folderOf = { 71: { id: 70, name: 'Badges', parentPath: [] } };
+      const catalog = catalogOf(await mountListed());
+      expect(catalog.folders.get(70)).toMatchObject({ name: 'Badges', inProject: false });
+    });
+
+    it('leaves a flow that leads nowhere as missing, and stops asking after 20', async () => {
+      const gone = Array.from({ length: 60 }, (_, at) => 100 + at);
+      org.flowIds = [10, 20, 40, ...gone];
+      const catalog = catalogOf(await mountListed());
+      expect(catalog).toMatchObject({ complete: false, unlistedFlowIds: gone });
+      expect(sent.filter((key) => key.startsWith('flow:'))).toHaveLength(20);
+    });
+
+    it('keeps a found folder under the parent that did not load', async () => {
+      org.flowIds = [10, 20, 40, 71];
+      org.flows[70] = [flow(71, 70)];
+      org.folderOf = { 71: { id: 70, name: 'Badges', parentPath: [1] } };
+      failures.set('folders:1', { code: 'server', status: 500 });
+      const catalog = catalogOf(await mountListed());
+      expect(catalog.folders.get(70)?.parentPath).toEqual([1]);
+    });
+
+    it('names a project it found but could not list', async () => {
+      org.flowIds = [10, 20, 40, 71];
+      org.folderOf = { 71: { id: 70, name: 'Badges', parentPath: [] } };
+      failures.set('flows:70', { code: 'server', status: 500 });
+      const catalog = catalogOf(await mountListed());
+      expect(catalog.failedFolders.has(70)).toBe(true);
+      expect(catalog).toMatchObject({ complete: false, unlistedFlowIds: [71] });
     });
   });
 

@@ -89,6 +89,23 @@ export const rawFlowSchema = z.object({
       z.object({ address: z.string().min(1), uuid: z.string().min(1) }).passthrough(),
     ),
     orderings: z.unknown(),
+    /** The folder, as a record or its id alone. Any other shape is a folder not stated. */
+    group: z
+      .union([
+        z.object({
+          id: numericId,
+          name: z.string().min(1).nullish().catch(undefined),
+          code: z.string().nullish(),
+          path: z
+            .string()
+            .regex(/^(\d+(\.\d+)*)?$/)
+            .nullish()
+            .catch(undefined),
+        }),
+        numericId.transform((id) => ({ id, name: undefined, code: undefined, path: undefined })),
+      ])
+      .nullish()
+      .catch(undefined),
   }),
 });
 
@@ -132,6 +149,7 @@ export const rawStepSchema = z.object({
 
 const flowFieldValueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
+  z.object({ kind: z.literal('texts'), texts: z.array(z.string()) }),
   z.object({ kind: z.literal('mapped'), fromStep: z.string() }),
   z.object({ kind: z.literal('flow'), flowId: numericId }),
   z.object({ kind: z.literal('table') }),
@@ -186,6 +204,9 @@ export const workflowsResultSchemas: ResultSchemas = {
   ),
   flow: z.object({
     flowId: numericId,
+    folder: z
+      .object({ id: numericId, name: z.string().nullable(), parentPath: z.array(numericId) })
+      .optional(),
     steps: z.array(
       z.object({
         key: z.string(),

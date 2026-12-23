@@ -69,6 +69,8 @@ nothing: a list or a flow's steps are read only when a surface asks.
   count or a miss stated before they are read says it covers flows that are on.
 - **`complete` is earned.** Every folder answered, and the org-wide flow ids are exactly the ones the folders and connector projects listed. A
   cancelled or signed-out walk gives no list, and a reload that fails keeps the last list with a `refreshFailure`.
+- **A missing flow leads to its folder.** Older Connector Builder projects are in no list. `listUnlisted` reads a missing
+  flow for its folder, then lists that whole folder, and gives up after 20 in a row that lead nowhere.
 - **A reload drops steps it cannot vouch for:** the flow's `editedAt` moved, is `null`, or the flow is gone. The same
   test applies to steps that land after the reload.
 - **Landed reads are shown together,** every 250 ms, so 800 of them do not mean 800 renders.

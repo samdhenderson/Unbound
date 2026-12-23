@@ -48,6 +48,8 @@ export function stepFieldView(field: FlowField): StepFieldView | null {
       return { kind: 'flow', flowId: value.flowId };
     case 'table':
       return { kind: 'withheld', word: 'Table' };
+    case 'texts':
+      return { kind: 'withheld', word: 'Not shown' };
     case 'unrecognised':
       return { kind: 'withheld', word: 'Not read' };
     case 'text': {

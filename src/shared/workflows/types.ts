@@ -64,6 +64,8 @@ export interface WorkflowsConnection {
 /** What one field of a step holds. A shape we have not tested is `unrecognised`, never blank. */
 export type FlowFieldValue =
   | { kind: 'text'; text: string }
+  /** A list, or a set of pairs: every name and value in it, at any depth, in no stated layout. */
+  | { kind: 'texts'; texts: string[] }
   /** Filled from another step while the flow runs. `fromStep` is that step's {@link FlowStep.key}. */
   | { kind: 'mapped'; fromStep: string }
   | { kind: 'flow'; flowId: number }
@@ -96,6 +98,8 @@ export interface FlowStepNode {
 /** One flow's current steps. Held in memory only: a field can hold a secret. */
 export interface FlowContent {
   flowId: number;
+  /** Where the flow is kept. Absent when Workflows did not say in a shape the panel knows. */
+  folder?: { id: number; name: string | null; parentPath: number[] };
   /** Notes, joins and spacers are left out. */
   steps: FlowStep[];
   /**

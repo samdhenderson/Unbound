@@ -6,7 +6,7 @@ Status: Accepted, 2026-12-22, by the project owner
 
 An admin with many Okta Workflows folders cannot search across them. The Flows page filters
 only the open folder, and nothing in it looks inside a flow. Someone about to change a group
-cannot find the flows that hold its id.
+cannot find the flows that mention it.
 
 Okta publishes no API for reading flows. The Workflows console calls one of its own under
 `/app/api` on `https://<org>.workflows.okta.com`. Okta does not document it, support it, or
@@ -47,6 +47,16 @@ order, and only straight runs and one If/Else that rejoins have been observed. T
 when one walk places every step once and uses every link. Otherwise the steps are shown without
 one.
 
+**A flow that no folder or project lists is found through itself.** Older Connector Builder
+projects appear in neither list: one production org had 106 such flows and no Integration Builder
+project. A flow's own read names its folder, and `flows` lists that folder, so no tenth read is
+needed. The panel asks up to five missing flows at a time and stops after 20 in a row that lead
+to no new folder. What is left still counts as missing. That an old project's flow states its
+folder this way is inferred from the calls its page makes, not from an answer we have seen.
+
+**A list or a set of pairs is searched without its layout.** Every name and value inside is kept
+as text, because an id can be on either side of a pair. The page still shows none of it.
+
 **A custom connector's flows are listed through its project.** No folder read returns them, but
 the org's flow ids count them, so without the two project reads an org with one connector could
 never have a complete list. Projects and their parts are stored as folders are, and shown the
@@ -72,8 +82,9 @@ read, so a helper in a project never claims that nothing calls it.
   Workflows. Nothing else in the panel depends on it.
 - Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has
   not been tested.
-- Projects made in the older Connector Builder use other calls and were not available to test.
-  Their flows are counted as missing from the list, not listed.
+- Projects made in the older Connector Builder were not available to test. One whose name
+  Workflows does not give is shown as an unnamed connector project. A flow that leads to no
+  folder is counted as missing.
 - What a signed-out Workflows session returns has not been observed. A 401 or a redirect
   counts as signed out. Anything else that is not the expected JSON counts as not read.
 - Flow reads report no rate limit, so their pace is this project's choice and not Okta's.

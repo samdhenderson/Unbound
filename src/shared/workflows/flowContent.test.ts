@@ -121,7 +121,37 @@ describe('parseFlowContent', () => {
         'flo',
         { kind: 'unrecognised', flowReference: true },
       ],
-      ['an object', { type: 'object', data: { a: 1 } }, 'body', { kind: 'unrecognised' }],
+      [
+        'a set of pairs, names and values alike',
+        { type: 'object', data: { 4417: 'Night shift', 4418: '' } },
+        'body',
+        { kind: 'texts', texts: ['4417', 'Night shift', '4418'] },
+      ],
+      [
+        'pairs held as rows, at any depth',
+        {
+          type: 'object',
+          data: [
+            { when: { is: 5 }, then: GROUP_ID },
+            { when: null, then: true },
+          ],
+        },
+        'list',
+        { kind: 'texts', texts: ['when', 'is', '5', 'then', GROUP_ID, 'true'] },
+      ],
+      [
+        'rows without their column names, which nobody typed',
+        { type: 'object', data: [{ key: '4417', value: 'Night shift' }] },
+        'list',
+        { kind: 'texts', texts: ['4417', 'Night shift'] },
+      ],
+      ['a list of blanks', { type: 'string', data: ['', null] }, 'list', { kind: 'blank' }],
+      [
+        'a list that names a helper',
+        { type: 'object', data: [{ type: 'flo', data: 202 }] },
+        'list',
+        { kind: 'unrecognised', flowReference: true },
+      ],
       ['no value at all', undefined, 'id', { kind: 'unrecognised' }],
     ])('reads %s', (_case, value, metaKey, expected) => {
       expect(valueOf(value, metaKey)).toEqual(expected);
@@ -167,6 +197,27 @@ describe('parseFlowContent', () => {
       );
       expect(content.steps[1].fields[0].value).toEqual({ kind: 'unrecognised' });
     });
+  });
+
+  it('reads a very long list', () => {
+    const data = Array.from({ length: 200_000 }, (_, at) => at);
+    const value = valueOf({ type: 'number', data }, 'list');
+    expect(value.kind === 'texts' && value.texts.length).toBe(200_000);
+  });
+
+  it.each<[string, unknown, unknown]>([
+    [
+      'a record',
+      { id: 70, name: 'Badges', path: '6.7' },
+      { id: 70, name: 'Badges', parentPath: [6, 7] },
+    ],
+    ['a record with no name', { id: 70 }, { id: 70, name: null, parentPath: [] }],
+    ['an id alone', 70, { id: 70, name: null, parentPath: [] }],
+    ['one Workflows hides', { id: 70, name: 'Forge', code: 'ORG_FORGE_GROUP' }, undefined],
+    ['another shape', 'Badges', undefined],
+  ])('reads the folder from %s', (_case, group, expected) => {
+    const data = { flo: { methods: [], orderings: {}, group } };
+    expect(parseFlowContent(1, data).folder).toEqual(expected);
   });
 
   it('orders branches from the links and the If/Else marks', () => {

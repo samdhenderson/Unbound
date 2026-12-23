@@ -11,7 +11,12 @@
  * @see docs/adr/0040-read-okta-workflows.md
  */
 import { z } from 'zod';
-import { rawFlowSchema, rawStepSchema, type RawField } from '../schemas/workflows';
+import {
+  HIDDEN_FOLDER_CODE,
+  rawFlowSchema,
+  rawStepSchema,
+  type RawField,
+} from '../schemas/workflows';
 import { cardOfAddress, isIfElse } from './cardIdentity';
 import { cardRefSchema, flowOrder } from './flowOrder';
 import type { FlowContent, FlowField, FlowFieldValue, FlowStep } from './types';
@@ -98,6 +103,38 @@ const isFlowReference = ({ key, value }: RawField): boolean =>
 const unrecognised = (field: RawField): FlowFieldValue =>
   isFlowReference(field) ? { kind: 'unrecognised', flowReference: true } : { kind: 'unrecognised' };
 
+/** Property names a list's rows use for their columns, which nobody typed. */
+const COLUMN_NAMES: ReadonlySet<string> = new Set(['id', 'key', 'label', 'name', 'type', 'value']);
+
+/**
+ * Every name and value inside a list or a set of pairs, or `null` when it names a flow to call.
+ * The layout differs by card, so none is assumed: a pair's id can be a name or a value.
+ */
+function textsInside(data: object): string[] | null {
+  const texts = new Set<string>();
+  const waiting: { value: unknown; inList: boolean }[] = [{ value: data, inList: false }];
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const { value, inList } = next;
+    if (Array.isArray(value)) {
+      for (let at = value.length - 1; at >= 0; at -= 1) {
+        waiting.push({ value: value[at], inList: true });
+      }
+    } else if (typeof value === 'object' && value !== null) {
+      const entries = Object.entries(value);
+      if (entries.some(([key, held]) => key === 'flo' || (key === 'type' && held === 'flo'))) {
+        return null;
+      }
+      for (const [key, held] of entries.reverse()) {
+        waiting.push({ value: held, inList: false });
+        if (!inList || !COLUMN_NAMES.has(key.toLowerCase())) {
+          waiting.push({ value: key, inList: false });
+        }
+      }
+    } else if (value !== null && value !== undefined && value !== '') texts.add(String(value));
+  }
+  return [...texts];
+}
+
 /**
  * What a field holds, read from the field alone. One left empty holds `''`, `null`, `[]` or
  * `{}`, by its type.
@@ -107,6 +144,11 @@ function ownValue(field: RawField): FlowFieldValue {
   const { data } = field.value;
   if (data === '') return { kind: 'blank' };
   if (data !== undefined && isEmpty(data) && !isFlowReference(field)) return { kind: 'blank' };
+  if (typeof data === 'object' && data !== null && !isFlowReference(field)) {
+    const texts = textsInside(data);
+    if (texts === null) return { kind: 'unrecognised', flowReference: true };
+    return texts.length > 0 ? { kind: 'texts', texts } : { kind: 'blank' };
+  }
   if (typeof data !== 'string' && typeof data !== 'number' && typeof data !== 'boolean') {
     return unrecognised(field);
   }
@@ -130,7 +172,7 @@ function labelOf({ key, group, metadata }: RawField): string {
 
 /** Parse `GET /publisher/flo/<id>`. Throws a `ZodError` when a step is not in the tested shape. */
 export function parseFlowContent(flowId: number, data: unknown): FlowContent {
-  const { methods: cards, orderings } = rawFlowSchema.parse(data).flo;
+  const { methods: cards, orderings, group } = rawFlowSchema.parse(data).flo;
   const identities = cards.map((card) => cardOfAddress(card.address));
   const keys = cards.map((card) => card.uuid);
 
@@ -188,5 +230,17 @@ export function parseFlowContent(flowId: number, data: unknown): FlowContent {
     })),
     orderings,
   );
-  return { flowId, steps, order };
+  return {
+    flowId,
+    ...(group &&
+      group.code !== HIDDEN_FOLDER_CODE && {
+        folder: {
+          id: group.id,
+          name: group.name ?? null,
+          parentPath: group.path ? group.path.split('.').map(Number) : [],
+        },
+      }),
+    steps,
+    order,
+  };
 }
