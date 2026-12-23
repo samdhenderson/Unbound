@@ -16,6 +16,7 @@ export { default as Button } from './Button';
 export { default as IconButton } from './IconButton';
 export { default as StretchedButton } from './StretchedButton';
 export { default as FilterPill } from './FilterPill';
+export { default as FilterChip } from './FilterChip';
 export { default as SortPill } from './SortPill';
 export { default as CopyButton } from './CopyButton';
 export { default as CopyableId } from './CopyableId';

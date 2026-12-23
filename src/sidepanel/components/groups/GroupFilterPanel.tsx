@@ -13,8 +13,7 @@
  */
 import React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { FilterPill, IconButton, SortPill, TextLink } from '../shared';
-import Icon from '../shared/Icon';
+import { FilterChip, FilterPill, SortPill, TextLink } from '../shared';
 import {
   GROUP_PUSH_OPTIONS,
   GROUP_RULE_OPTIONS,
@@ -259,21 +258,5 @@ const AppPickRow: React.FC<{
     </div>
   );
 };
-
-/** Small chip for showing an active filter, with a remove button. */
-const FilterChip: React.FC<{ label: string; onRemove: () => void }> = ({ label, onRemove }) => (
-  <span className="inline-flex items-center gap-1 px-2 py-1 bg-primary-light text-primary-text rounded-full text-xs font-medium border border-primary-highlight">
-    {label}
-    <IconButton
-      label={`Remove ${label}`}
-      onClick={onRemove}
-      variant="ghost"
-      size="sm"
-      className="rounded-full"
-    >
-      <Icon type="close" size="xs" />
-    </IconButton>
-  </span>
-);
 
 export default GroupFilterPanel;
