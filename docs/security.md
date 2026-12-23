@@ -294,7 +294,7 @@ name.
   `*.okta-emea.com`, with no `<all_urls>`, and pins an explicit `content_security_policy`.
   The five `permissions` each map to a real consumer:
   - `storage`: `chrome.storage.local` (undo history, working set, saved collections,
-    saved Activity views, selected tab, two first-run flags), `chrome.storage.session` (the request log, the Rules
+    saved Activity views, selected tab, the Flows list's view, two first-run flags), `chrome.storage.session` (the request log, the Rules
     tab's state and the rate-limit memo, all memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
   - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click (on any page) and the context menu.
@@ -404,6 +404,7 @@ name.
   They are never logged, stored or exported.
 - **Okta Workflows (memory only).** Folders, flows, connections and step text, which can hold a
   secret, are never logged, stored or exported. The request log keeps a read's route without ids.
+  Only the list's view (`okta_unbound_flows_layout`) is stored.
 - **Working set (Home).** [`shared/storage/workingSetStore.ts`](../src/shared/storage/workingSetStore.ts)
   persists pinned and recently-viewed entities in one `chrome.storage.local` key, scoped by
   org origin so an admin working across two orgs never sees one org's names in the other.

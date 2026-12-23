@@ -3,7 +3,7 @@
  * another section, and what each state may claim about the list and about a search.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withAddressBar } from '../../test/harness/addressBar';
 import { useAppRefresh } from '../hooks/useRefreshSubject';
@@ -53,6 +53,11 @@ const listed = (catalog: Partial<FlowsCatalog>): FlowsStore['list'] => ({
 
 const count = () => screen.getByTestId('flows-count-line');
 const search = (text: string) => userEvent.type(screen.getByRole('searchbox'), text);
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+/** Open folders from the top down to the one that holds a flow. */
+const openFolders = async (...names: string[]) => {
+  for (const name of names) await press(name);
+};
 const openNamed = (name: string) => screen.getByRole('button', { description: name });
 
 describe('moving between the list and a flow', () => {
@@ -74,6 +79,7 @@ describe('moving between the list and a flow', () => {
 
   it('opens a flow from another flow’s page', async () => {
     render(tree());
+    await openFolders('People Ops', 'Onboarding', 'Sales');
     await userEvent.click(openNamed('Sales starter access'));
     await userEvent.click(screen.getByRole('link', { name: 'Called flow' }));
     expect(screen.getByText('Page of flow 104')).toBeVisible();
@@ -95,6 +101,7 @@ describe('moving between the list and a flow', () => {
 
   it('starts over in another org, and keeps the open flow when the connection drops', async () => {
     const { rerender } = render(tree());
+    await openFolders('People Ops', 'Onboarding', 'Sales');
     await userEvent.click(openNamed('Sales starter access'));
 
     rerender(tree({}, null));
@@ -197,7 +204,9 @@ describe('an incomplete list', () => {
         }),
       }),
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('1 of 5 folders did not load.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '1 of 5 folders did not load: People Ops › Onboarding.',
+    );
     expect(count()).toHaveTextContent('Showing 4 of 5');
     await search('payroll');
     expect(
@@ -314,8 +323,138 @@ describe('searching inside steps', () => {
 
 it('mounts a long list a page at a time', async () => {
   render(tree({ list: listed(longCatalog(120)) }));
+  await press('All flows');
   expect(count()).toHaveTextContent('Showing 120 of 120');
   expect(screen.getAllByRole('button', { name: 'Open flow' })).toHaveLength(50);
   await userEvent.click(screen.getByRole('button', { name: 'Load more (+50)' }));
   expect(screen.getAllByRole('button', { name: 'Open flow' })).toHaveLength(100);
+});
+
+describe('folders', () => {
+  it('opens a folder in place, and keeps it open behind a flow’s page', async () => {
+    render(tree());
+    expect(screen.queryByRole('button', { name: 'Open flow' })).not.toBeInTheDocument();
+    await openFolders('People Ops', 'Onboarding', 'Sales');
+    await userEvent.click(openNamed('Sales starter access'));
+    await press('Flows');
+    expect(openNamed('Sales starter access')).toHaveFocus();
+  });
+
+  it('opening a folder does not send a long list back to its first rows', async () => {
+    render(tree({ list: listed(longCatalog(120)) }));
+    await openFolders('People Ops', 'Onboarding', 'Sales');
+    await press('Load more (+50)');
+    await press(/^Load more/);
+    const mounted = screen.getAllByRole('button', { name: 'Open flow' }).length;
+    await press('Shared');
+    expect(mounted).toBe(120);
+    expect(screen.getAllByRole('button', { name: 'Open flow' })).toHaveLength(mounted);
+  });
+
+  it('narrows to one folder from its row, and back from the chip', async () => {
+    render(tree());
+    await openFolders('People Ops', 'Onboarding');
+    await press('Only this folder, Onboarding');
+    // The button is gone: focus is on the folder it narrowed to.
+    expect(screen.getByRole('button', { name: 'Onboarding' })).toHaveFocus();
+    expect(count()).toHaveTextContent('Showing 2 of 4');
+    expect(screen.queryByRole('button', { name: 'Shared' })).not.toBeInTheDocument();
+    await press('Remove Folder: People Ops › Onboarding');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus();
+    expect(count()).toHaveTextContent('Showing 4 of 4');
+    expect(screen.getByRole('button', { name: 'Shared' })).toBeVisible();
+  });
+
+  it('puts search matches under their folder’s full path', async () => {
+    render(tree());
+    await search('starter');
+    expect(
+      await screen.findByRole('heading', { name: 'People Ops › Onboarding › Sales' }),
+    ).toBeVisible();
+    expect(openNamed('Sales starter access')).toBeVisible();
+  });
+
+  it('states no count for a folder with something missing under it', () => {
+    const failedFolders = new Map([[3, { code: 'server', status: 503 } as const]]);
+    render(tree({ list: listed({ complete: false, failedFolders }) }));
+    const row = screen.getByRole('button', { name: 'People Ops' }).closest('li');
+    expect(row).toHaveTextContent('Not all loaded');
+    expect(screen.getByRole('button', { name: 'Shared' }).closest('li')).toHaveTextContent('1');
+  });
+});
+
+describe('the view', () => {
+  it('stores the choice, and starts from a stored one', async () => {
+    const { unmount } = render(tree());
+    await press('All flows');
+    expect(chrome.storage.local.set).toHaveBeenCalledWith({ okta_unbound_flows_layout: 'all' });
+    unmount();
+
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(((
+      _keys: string[],
+      done: (stored: Record<string, unknown>) => void,
+    ) => done({ okta_unbound_flows_layout: 'all' })) as typeof chrome.storage.local.get);
+    render(tree());
+    expect(screen.getByRole('button', { name: 'All flows' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getAllByRole('button', { name: 'Open flow' })).toHaveLength(4);
+  });
+});
+
+describe('filters', () => {
+  it('applies several apps at once, only when asked, and says so on a chip', async () => {
+    render(tree());
+    await press('Filters');
+    await press(/^Apps/);
+    const dialog = screen.getByRole('dialog', { name: 'Apps' });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Slack' }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Jira' }));
+    expect(count()).toHaveTextContent('Showing 4 of 4');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Show 2 flows' }));
+    expect(count()).toHaveTextContent('Showing 2 of 4');
+
+    await press('Filters, 1 applied');
+    await press('Remove Apps: Slack or Jira');
+    expect(count()).toHaveTextContent('Showing 4 of 4');
+  });
+
+  it('drops ticks that were not applied', async () => {
+    render(tree());
+    await press('Filters');
+    await press(/^Apps/);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Slack' }));
+    await userEvent.keyboard('{Escape}');
+    expect(count()).toHaveTextContent('Showing 4 of 4');
+    // Escape closed the picker and left the card open.
+    await press(/^Apps/);
+    expect(screen.getByRole('checkbox', { name: 'Slack' })).not.toBeChecked();
+  });
+
+  it('finds a folder by its path and filters by it', async () => {
+    render(tree());
+    await press('Filters');
+    await press(/^Folder Any/);
+    const dialog = screen.getByRole('dialog', { name: 'Folder' });
+    await userEvent.type(within(dialog).getByRole('searchbox'), 'onboarding › sales');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Sales/ }));
+    expect(count()).toHaveTextContent('Showing 2 of 4');
+  });
+
+  it('stands a zero down only when every flow was listed', async () => {
+    const { rerender } = render(tree());
+    await press('Filters');
+    expect(screen.getByRole('button', { name: 'Connector (0)' })).toBeDisabled();
+    rerender(tree({ list: listed({ complete: false, unlistedFlowIds: [201] }) }));
+    expect(screen.getByRole('button', { name: 'Connector (0)' })).toBeEnabled();
+    expect(screen.getByText('Counts cover the 4 flows that loaded.')).toBeVisible();
+  });
+
+  it('states no counts while a search is still reading steps', async () => {
+    render(tree({ readingAll: { done: 1, total: 4 } }));
+    await press('Filters');
+    await search('sales');
+    expect(await screen.findByRole('button', { name: 'Helper' })).toBeVisible();
+  });
 });

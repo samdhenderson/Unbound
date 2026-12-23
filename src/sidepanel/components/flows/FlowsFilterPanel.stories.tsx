@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { NO_FILTERS } from '../../flows/flowModel';
 import FlowsFilterPanel from './FlowsFilterPanel';
-
-const NONE = { status: 'all', helpersOnly: false, app: null } as const;
 
 /** The flows list's filter card. */
 const meta = {
@@ -13,28 +12,26 @@ const meta = {
     id: { description: "DOM id of the card: the toggle's `aria-controls`." },
     filters: { description: 'The filters that are on.' },
     onChange: { description: 'Called with every filter after a change.' },
-    counts: { description: 'The number on each pill.' },
-    complete: { description: 'Whether the counts cover every flow, so a zero is a fact.' },
+    counts: { description: 'How many flows each pill leaves; `null` while a search is running.' },
+    settled: { description: 'Whether a zero is a fact.' },
+    note: { description: 'What the counts leave out.' },
+    folder: { description: "The chosen folder's path." },
+    onPickApps: { description: 'Open the app picker.' },
+    onPickFolder: { description: 'Open the folder picker.' },
     onClear: { description: 'Reset every filter; absent when none is on.' },
     onClose: { description: 'Close the card (Escape).' },
   },
   args: {
     id: 'flow-filters',
-    filters: NONE,
+    filters: NO_FILTERS,
     onChange: fn(),
+    onPickApps: fn(),
+    onPickFolder: fn(),
     onClose: fn(),
-    complete: true,
+    settled: true,
     counts: {
-      all: 214,
-      on: 131,
-      off: 83,
-      helpers: 38,
-      apps: [
-        { app: 'Okta', count: 168 },
-        { app: 'Slack', count: 52 },
-        { app: 'Gmail', count: 31 },
-        { app: 'Jira', count: 9 },
-      ],
+      status: { all: 214, on: 131, off: 83 },
+      type: { all: 214, standard: 176, helper: 38, connector: 0 },
     },
   },
 } satisfies Meta<typeof FlowsFilterPanel>;
@@ -42,24 +39,34 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
-
-export const OneOn: Story = {
-  args: { filters: { ...NONE, status: 'on' }, onClear: fn() },
-};
-
-/** Past eight apps, the rest are asked for. */
-export const ManyApps: Story = {
-  args: {
-    counts: {
-      ...meta.args.counts,
-      apps: Array.from({ length: 12 }, (_, i) => ({ app: `App ${i + 1}`, count: 12 - i })),
-    },
-  },
-  play: async ({ canvasElement }) => {
+export const Default: Story = {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole('button', { name: 'App 12 (1)' })).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Show all 12 apps' }));
-    await expect(canvas.getByRole('button', { name: 'App 12 (1)' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Helper (38)' }));
+    await expect(args.onChange).toHaveBeenCalledWith({ ...NO_FILTERS, type: 'helper' });
+    await userEvent.click(canvas.getByRole('button', { name: 'Apps Any app' }));
+    await expect(args.onPickApps).toHaveBeenCalledOnce();
   },
 };
+
+/** Every filter on. The card is the same height for two apps or sixty. */
+export const AllOn: Story = {
+  args: {
+    filters: {
+      status: 'on',
+      type: 'standard',
+      apps: ['Slack', 'Jira', 'Zoom', 'Box'],
+      folderId: 2,
+    },
+    folder: 'People Ops › Onboarding',
+    onClear: fn(),
+  },
+};
+
+/** Some flows did not load, so a zero is not a fact and its pill stays usable. */
+export const Incomplete: Story = {
+  args: { settled: false, note: 'Counts cover the 214 flows that loaded.' },
+};
+
+/** A search is still reading steps, so nothing is counted. */
+export const CountsWithheld: Story = { args: { counts: null, settled: false } };

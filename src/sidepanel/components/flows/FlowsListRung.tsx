@@ -10,9 +10,8 @@
  *
  * @see docs/page-shell.md
  */
-import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
-import { AlertMessage, Button, DetailSection, FilterToggle, Input, Rung } from '../shared';
-import Icon from '../shared/Icon';
+import React, { useMemo, useRef, useState } from 'react';
+import { AlertMessage, Button, DetailSection, FilterChip, Rung } from '../shared';
 import WithheldMark from '../rules/builder/preview/WithheldMark';
 import type { ReadFailure } from '../../../shared/readFailure';
 import type { ViewStackTransition } from '../../hooks/useViewStack';
@@ -21,13 +20,21 @@ import { useFlowsStore } from '../../flows/flowsStore';
 import { readCoverage } from '../../flows/readCoverage';
 import { countUnreadFields } from '../../flows/unreadFields';
 import FlowsFailureAlert from './FlowsFailureAlert';
-import FlowsFilterPanel from './FlowsFilterPanel';
+import FlowsFilterControls from './FlowsFilterControls';
 import FlowsListActionBar from './FlowsListActionBar';
 import FlowsListPanel from './FlowsListPanel';
 import FlowsNotLoaded from './FlowsNotLoaded';
 import FlowsReadPrompt from './FlowsReadPrompt';
 import OffFlowsOffer from './OffFlowsOffer';
-import { flowTotal, listGapText, noMatchText, notSearchedText } from './flowsListClaims';
+import { filterChips } from './flowFilterWords';
+import {
+  failedFoldersText,
+  flowTotal,
+  listGapText,
+  noMatchText,
+  notSearchedText,
+} from './flowsListClaims';
+import { useFlowsLayout } from './useFlowsLayout';
 import { useFlowsListState } from './useFlowsListState';
 import { workflowsTabAction } from './workflowsTabAction';
 
@@ -51,15 +58,12 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
   const { tab, list, contents, readingAll, openWorkflows, loadList, readAll } = useFlowsStore();
   const catalog = list.status === 'ready' ? list.catalog : null;
   const view = useFlowsListState(catalog, contents);
-  const { searched, filters, activeFilters, rows, sort } = view;
+  const { searched, filters, activeFilters, rows } = view;
+  const [layout, setLayout] = useFlowsLayout();
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersId = useId();
   const toggleRef = useRef<React.ComponentRef<'button'>>(null);
-  const closeFilters = useCallback(() => {
-    setFiltersOpen(false);
-    toggleRef.current?.focus();
-  }, []);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const coverage = useMemo(
     () => (catalog ? readCoverage(catalog, contents) : null),
@@ -101,6 +105,8 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
   // What a search inside steps still needs, stated only while there is a search.
   const searchingSteps = searched !== '' && !reading;
   const unread = coverage.unread.length;
+  const allSearched = unread === 0 && coverage.failed === 0 && coverage.offUnread.length === 0;
+  const chips = filterChips(filters, catalog);
   const tabAction = workflowsTabAction(tab, openWorkflows);
   const gapText = listGapText(catalog);
   const readRest = () => void readAll();
@@ -116,39 +122,16 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
       strip={
         <FlowsListActionBar
           search={
-            <>
-              <div className="flex gap-2">
-                <div className="min-w-0 flex-1">
-                  <Input
-                    type="search"
-                    value={view.query}
-                    onChange={view.setQuery}
-                    placeholder="Search flows"
-                    size="lg"
-                    icon={<Icon type="search" size="md" />}
-                  />
-                </div>
-                <FilterToggle
-                  open={filtersOpen}
-                  activeCount={activeFilters}
-                  onToggle={() => setFiltersOpen((open) => !open)}
-                  size="lg"
-                  controls={filtersId}
-                  buttonRef={toggleRef}
-                />
-              </div>
-              {filtersOpen && (
-                <FlowsFilterPanel
-                  id={filtersId}
-                  filters={filters}
-                  onChange={view.setFilters}
-                  counts={view.counts}
-                  complete={catalog.complete}
-                  onClear={activeFilters > 0 ? view.clearFilters : undefined}
-                  onClose={closeFilters}
-                />
-              )}
-            </>
+            <FlowsFilterControls
+              catalog={catalog}
+              view={view}
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              toggleRef={toggleRef}
+              searchRef={searchRef}
+              counting={searched !== '' && reading}
+              settled={catalog.complete && (searched === '' || allSearched)}
+            />
           }
         />
       }
@@ -164,7 +147,7 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
       )}
       {catalog.failedFolders.size > 0 && (
         <FlowsFailureAlert
-          subject={`${catalog.failedFolders.size.toLocaleString()} of ${catalog.folders.size.toLocaleString()} folders did not load.`}
+          subject={failedFoldersText(catalog)}
           failures={[...catalog.failedFolders.values()]}
           tab={tab}
           onRetry={() => void loadList()}
@@ -200,19 +183,41 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
       )}
       {searchingSteps && unread === 0 && <OffFlowsOffer count={coverage.offUnread.length} />}
       {notSearched && <p className="text-xs text-neutral-600">{notSearched}</p>}
+      {chips.length > 0 && !filtersOpen && (
+        <ul aria-label="Filters in force" className="flex flex-wrap gap-(--sp-inline)">
+          {chips.map(({ label, without }) => (
+            <li key={label} className="max-w-full">
+              <FilterChip
+                label={label}
+                onRemove={() => {
+                  view.setFilters(without);
+                  toggleRef.current?.focus();
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <FlowsListPanel
-        rows={rows}
+        catalog={catalog}
+        view={view}
+        layout={layout}
+        onLayoutChange={setLayout}
         total={searched !== '' && reading ? null : flowTotal(catalog)}
-        criteria={JSON.stringify([searched, filters])}
-        sort={sort}
-        onSortChange={view.setSort}
         onOpenFlow={onOpenFlow}
         empty={
           narrowed
             ? noMatchText({ ...evidence, list, query: searched, reading })
             : { title: catalog.complete ? 'Workflows listed no flows' : 'No flows loaded' }
         }
-        onClear={narrowed ? view.clearSearchAndFilters : undefined}
+        onClear={
+          narrowed
+            ? () => {
+                view.clearSearchAndFilters();
+                searchRef.current?.focus();
+              }
+            : undefined
+        }
       />
     </Rung>
   );

@@ -21,12 +21,38 @@ export interface FlowListRow {
   places: FlowMatchPlace[];
 }
 
-export type FlowSort = 'folder' | 'name' | 'edited';
+export type FlowSort = 'name' | 'edited';
+
+/** How the list is laid out: by folder, or as one run of flows. */
+export type FlowsLayout = 'folders' | 'all';
+
+export type FlowType = 'standard' | 'helper' | 'connector';
+
+/** The one type a flow is filtered and badged by. A connector's helper is a helper. */
+export function flowTypeOf({ helper, connectorType }: WorkflowsFlow): FlowType {
+  if (helper) return 'helper';
+  return connectorType === null ? 'standard' : 'connector';
+}
 
 export interface FlowFilters {
   status: 'all' | 'on' | 'off';
-  helpersOnly: boolean;
-  app: string | null;
+  type: 'all' | FlowType;
+  /** A flow passes when it uses any of these. Empty passes every flow. */
+  apps: readonly string[];
+  /** The folder a flow is in, at any depth. */
+  folderId: number | null;
+}
+
+export const NO_FILTERS: FlowFilters = { status: 'all', type: 'all', apps: [], folderId: null };
+
+/** Rows that share a folder. */
+export interface FlowGroup {
+  folderId: number;
+  name: string;
+  /** Folder names, root first. `null` when a parent folder did not load. */
+  path: string[] | null;
+  inProject: boolean;
+  rows: FlowListRow[];
 }
 
 export type ChainDirection = 'calls' | 'callers';

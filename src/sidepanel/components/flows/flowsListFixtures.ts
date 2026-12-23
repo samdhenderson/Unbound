@@ -77,6 +77,26 @@ const FLOWS = [
 const byId = <T extends { id: number }>(items: T[]) =>
   new Map(items.map((item) => [item.id, item]));
 
+/** A connector project, a folder four levels down and sixty apps, for the tree and the pickers. */
+export const wideCatalog = (): FlowsCatalog => ({
+  ...CATALOG,
+  folders: byId([
+    ...FOLDERS,
+    folder(6, 'EMEA', [1, 2, 3]),
+    folder(7, '2026 agency intake', [1, 2, 3, 6]),
+    { ...folder(8, 'Badge system'), inProject: true },
+  ]),
+  flows: byId([
+    ...FLOWS,
+    ...Array.from({ length: 60 }, (_, i) =>
+      flow(200 + i, `Sync app ${i + 1}`, 6 + (i % 2), {
+        cards: [{ app: `App ${i + 1}`, name: 'Read Record' }],
+      }),
+    ),
+    flow(300, 'Create badge', 8, { connectorType: 'Action' }),
+  ]),
+});
+
 /** The group id the read steps hold. */
 export const SALES_GROUP_ID = '00gFAKE7sales';
 

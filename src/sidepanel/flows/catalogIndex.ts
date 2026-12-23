@@ -25,10 +25,12 @@ export interface IndexedFlow {
 }
 
 interface CatalogIndex {
-  sorted: Record<FlowSort, IndexedFlow[]>;
+  sorted: Record<FlowSort | 'folder', IndexedFlow[]>;
   byId: ReadonlyMap<number, IndexedFlow>;
   /** Each flow's position in the folder order. */
   position: ReadonlyMap<number, number>;
+  /** Each folder's position, a parent before its subfolders. Without one, a parent did not load. */
+  folderRank: ReadonlyMap<number, number>;
 }
 
 function comparePaths(a: string[], b: string[]): number {
@@ -87,5 +89,6 @@ export const catalogIndexOf = memoByIdentity((catalog: FlowsCatalog): CatalogInd
     sorted: { name, folder, edited },
     byId,
     position: new Map(folder.map(({ row }, at) => [row.flow.id, at])),
+    folderRank: ranks,
   };
 });

@@ -88,8 +88,8 @@ const FlowsChapter: React.FC = () => {
             text: (
               <HotLine scene="list" n={1} {...list}>
                 The search matches a flow&apos;s name, its description, its folders and the cards it
-                uses. The filter beside it, in the panel, narrows by on or off, helper flows, and
-                app.
+                uses. The filter beside it, in the panel, narrows by on or off, type, folder and as
+                many apps as you like.
               </HotLine>
             ),
           },

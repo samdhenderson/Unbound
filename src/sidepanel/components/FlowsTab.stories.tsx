@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within, waitFor } from 'storybook/test';
 import FlowsTab from './FlowsTab';
 import { FlowsStoreContext, type FlowsCatalog, type FlowsStore } from '../flows/flowsStore';
 import {
@@ -7,6 +7,7 @@ import {
   CONTENTS,
   SALES_GROUP_ID,
   longCatalog,
+  wideCatalog,
   makeFlowsStore,
 } from './flows/flowsListFixtures';
 
@@ -39,6 +40,8 @@ const meta = {
     if (args.query === undefined) return;
     await userEvent.type(within(canvasElement).getByRole('searchbox'), args.query);
   },
+  // The view is kept between mounts, so one story's choice would open the next.
+  beforeEach: () => chrome.storage.local.remove('okta_unbound_flows_layout'),
 } satisfies Meta<FlowsStoryArgs>;
 
 export default meta;
@@ -50,7 +53,7 @@ const listed = (catalog: Partial<FlowsCatalog>): FlowsStore['list'] => ({
   refreshing: false,
 });
 
-/** Every flow, sorted by folder. */
+/** The top folders, closed. */
 export const Default: Story = {};
 
 /** Nothing read yet. */
@@ -117,6 +120,73 @@ export const Filters: Story = {
   },
 };
 
+/** Folders open five levels down, beside a connector project. */
+export const FoldersOpen: Story = {
+  args: { store: { list: listed(wideCatalog()) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Before the folders open: past 50 rows, the projects wait for the next page.
+    await waitFor(() =>
+      expect(canvas.getByRole('heading', { name: 'Connector projects' })).toBeVisible(),
+    );
+    for (const name of ['People Ops', 'Onboarding', 'Sales', 'EMEA', '2026 agency intake']) {
+      await userEvent.click(canvas.getByRole('button', { name }));
+    }
+  },
+};
+
+/** Every flow in one run, each with its folder path. */
+export const AllFlows: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'All flows' }));
+  },
+};
+
+/** Sixty apps: the picker scrolls inside the panel, and its button stays on screen. */
+export const AppPicker: Story = {
+  args: { store: { list: listed(wideCatalog()) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Apps Any app' }));
+    const dialog = within(within(canvasElement.ownerDocument.body).getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'App 60' }));
+    const apply = dialog.getByRole('button', { name: 'Show 1 flow' });
+    const { bottom } = apply.getBoundingClientRect();
+    await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+};
+
+/** A folder that failed says so on its row, and the folder above it states no count. */
+export const FolderDidNotLoad: Story = {
+  args: {
+    store: {
+      list: listed({
+        ...CATALOG,
+        complete: false,
+        failedFolders: new Map([[3, { code: 'server', status: 503 }]]),
+      }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'People Ops' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Onboarding' }));
+    await expect(canvas.getByText('Partly loaded')).toBeInTheDocument();
+  },
+};
+
+export const FolderPicker: Story = {
+  args: { store: { list: listed(wideCatalog()) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Folder Any folder' }));
+    const dialog = within(within(canvasElement.ownerDocument.body).getByRole('dialog'));
+    await expect(dialog.getByText('Connector project')).toBeVisible();
+  },
+};
+
 /** A search answered from names, with the steps still unread. */
 export const InsideStepsUnread: Story = { args: { query: 'welcome' } };
 
@@ -155,4 +225,9 @@ export const NoMatch: Story = {
 };
 
 /** Rows mount 50 at a time. */
-export const LongList: Story = { args: { store: { list: listed(longCatalog(3000)) } } };
+export const LongList: Story = {
+  args: { store: { list: listed(longCatalog(3000)) } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'All flows' }));
+  },
+};

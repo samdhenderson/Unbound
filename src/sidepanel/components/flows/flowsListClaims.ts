@@ -5,12 +5,39 @@
  *
  * @see docs/claims.md
  */
+import type { FlowMatchPlace } from '../../flows/flowModel';
 import type { FlowsCatalog, FlowsListState } from '../../flows/flowsStore';
+import type { FolderNode } from '../../flows/folderTree';
+import { folderText } from './flowFilterWords';
 
 /** Every flow Workflows counts, or `null` when it gave no count to check an incomplete list by. */
 export function flowTotal(catalog: FlowsCatalog): number | null {
   if (catalog.unlistedFlowIds === null) return catalog.complete ? catalog.flows.size : null;
   return catalog.flows.size + catalog.unlistedFlowIds.length;
+}
+
+/** Folders named in the alert. Past this the tree marks them, and the alert only counts. */
+const NAMED = 3;
+
+/** How many folders did not load, naming them when they are few. */
+export function failedFoldersText(catalog: FlowsCatalog): string {
+  const failed = [...catalog.failedFolders.keys()];
+  const count = `${failed.length.toLocaleString()} of ${catalog.folders.size.toLocaleString()} folders did not load`;
+  if (failed.length > NAMED) return `${count}.`;
+  return `${count}: ${failed.map((id) => folderText(catalog, id)).join('; ')}.`;
+}
+
+/** A folder's flow count, or what is missing: from this folder, or from one inside it. */
+export function folderCountText({ total, failed, own, children }: FolderNode): string {
+  if (total !== null) return total.toLocaleString();
+  if (!failed) return 'Not all loaded';
+  return own === 0 && children.length === 0 ? 'Did not load' : 'Partly loaded';
+}
+
+/** Where a search matched: the steps and fields, never the text there, which can be a secret. */
+export function placesText(places: readonly FlowMatchPlace[]): string {
+  const names = places.map(({ step, field }) => (field === null ? step : `${step}, ${field}`));
+  return `In ${names.join(' · ')}`;
 }
 
 /** Why the list is incomplete when no folder failed, or `null` when it is complete or one did. */

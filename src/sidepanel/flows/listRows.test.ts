@@ -9,14 +9,13 @@ import {
   makeCatalog,
   readContents,
 } from './flowFixtures';
-import type { FlowFilters, FlowSort } from './flowModel';
+import { NO_FILTERS as ANY, type FlowFilters, type FlowSort } from './flowModel';
 import type { FlowContentState, FlowsCatalog } from './flowsStore';
 import { folderPathOf } from './folderPath';
 import { flowsHoldingId } from './groupLookup';
-import { filterCounts, listRows } from './listRows';
+import { filterCounts, filterFlows, findFlows, groupByFolder } from './listRows';
 import { readCoverage } from './readCoverage';
 
-const ANY: FlowFilters = { status: 'all', helpersOnly: false, app: null };
 const NOTHING_READ: ReadonlyMap<number, FlowContentState> = new Map();
 
 const flow = (id: number, over: Partial<WorkflowsFlow> = {}): WorkflowsFlow => ({
@@ -60,12 +59,12 @@ const search = (
   contents = LARKSPUR_CONTENTS,
   catalog: FlowsCatalog = LARKSPUR_CATALOG,
 ) =>
-  listRows(catalog, contents, { query, filters: ANY, sort: 'folder' }).map((row) => ({
+  findFlows(catalog, contents, query, 'name').map(({ row }) => ({
     id: row.flow.id,
     places: row.places,
   }));
 const ids = (sort: FlowSort, filters: Partial<FlowFilters> = {}, catalog = LARKSPUR_CATALOG) =>
-  listRows(catalog, NOTHING_READ, { query: '', filters: { ...ANY, ...filters }, sort }).map(
+  filterFlows(findFlows(catalog, NOTHING_READ, '', sort), { ...ANY, ...filters }).map(
     (row) => row.flow.id,
   );
 
@@ -87,7 +86,7 @@ describe('folderPathOf', () => {
   });
 });
 
-describe('listRows search', () => {
+describe('findFlows search', () => {
   it.each([
     ['name', 'NIGHTLY group', [FLOW_IDS.groupTidy]],
     ['description', 'first GROUPS', [FLOW_IDS.salesStarter]],
@@ -98,8 +97,8 @@ describe('listRows search', () => {
 
   it('names the card for a card match, before any steps are read', () => {
     expect(search('create issue', NOTHING_READ)).toEqual([
-      { id: FLOW_IDS.ticket, places: [{ step: 'Create Issue', field: null }] },
       { id: FLOW_IDS.conversion, places: [{ step: 'Create Issue', field: null }] },
+      { id: FLOW_IDS.ticket, places: [{ step: 'Create Issue', field: null }] },
     ]);
   });
 
@@ -132,11 +131,11 @@ describe('listRows search', () => {
 
   it('finds a connection by name', () => {
     expect(search('people ops slack').map((row) => row.id)).toEqual([
-      FLOW_IDS.conversion,
       FLOW_IDS.reminder,
+      FLOW_IDS.conversion,
       FLOW_IDS.postWelcome,
     ]);
-    expect(search('people ops slack')[0].places).toEqual([
+    expect(search('people ops slack')[1].places).toEqual([
       { step: 'Send Message to Channel', field: 'Connection' },
     ]);
   });
@@ -160,31 +159,63 @@ describe('listRows search', () => {
   });
 });
 
-describe('listRows uses', () => {
+describe('findFlows uses', () => {
   it('lists each card once, A to Z, without the start card of a helper', () => {
-    const rows = listRows(LARKSPUR_CATALOG, NOTHING_READ, {
-      query: 'add starter',
-      filters: ANY,
-      sort: 'name',
-    });
-    expect(rows[0].uses).toEqual(['Add User to Group', 'Call Flow', 'Reduce', 'Return']);
+    const found = findFlows(LARKSPUR_CATALOG, NOTHING_READ, 'add starter', 'name');
+    expect(found[0].row.uses).toEqual(['Add User to Group', 'Call Flow', 'Reduce', 'Return']);
   });
 });
 
-describe('listRows filters', () => {
+describe('filterFlows', () => {
   it('keeps flows that pass every filter', () => {
     expect(ids('name', { status: 'off' })).toEqual([FLOW_IDS.groupTidy, FLOW_IDS.welcomeCopy]);
-    expect(ids('name', { status: 'on', helpersOnly: true, app: 'Jira' })).toEqual([
+    expect(ids('name', { status: 'on', type: 'helper', apps: ['Jira'] })).toEqual([
       FLOW_IDS.ticket,
     ]);
   });
 
+  it('keeps flows that use any of the chosen apps', () => {
+    const either = ids('name', { apps: ['Jira', 'Gmail'] });
+    expect(new Set(either)).toEqual(
+      new Set([...ids('name', { apps: ['Jira'] }), ...ids('name', { apps: ['Gmail'] })]),
+    );
+    expect(either.length).toBeGreaterThan(ids('name', { apps: ['Jira'] }).length);
+  });
+
+  it('gives each flow one type, a connector’s helper being a helper', () => {
+    const catalog = makeCatalog([
+      flow(1),
+      flow(2, { helper: true }),
+      flow(3, { connectorType: 'Action' }),
+      flow(4, { connectorType: 'Helper', helper: true }),
+    ]);
+    expect(ids('name', { type: 'standard' }, catalog)).toEqual([1]);
+    expect(ids('name', { type: 'helper' }, catalog)).toEqual([2, 4]);
+    expect(ids('name', { type: 'connector' }, catalog)).toEqual([3]);
+  });
+
+  it('keeps flows in a folder and everything under it', () => {
+    const catalog = makeCatalog(
+      [flow(1, { folderId: 10 }), flow(2, { folderId: 12 }), flow(3, { folderId: 11 })],
+      [folder(10, 'IT'), folder(11, 'Sales'), folder(12, 'Badges', [10])],
+    );
+    expect(ids('name', { folderId: 10 }, catalog)).toEqual([1, 2]);
+    expect(ids('name', { folderId: 12 }, catalog)).toEqual([2]);
+  });
+});
+
+describe('filterCounts', () => {
+  const countsFor = (filters: Partial<FlowFilters>, query = '') =>
+    filterCounts(LARKSPUR_CATALOG, findFlows(LARKSPUR_CATALOG, NOTHING_READ, query, 'name'), {
+      ...ANY,
+      ...filters,
+    });
+
   it('counts what each filter holds, a flow once for each app', () => {
-    expect(filterCounts(LARKSPUR_CATALOG)).toEqual({
-      all: 16,
-      on: 14,
-      off: 2,
-      helpers: 9,
+    const { folders, ...counts } = countsFor({});
+    expect(counts).toEqual({
+      status: { all: 16, on: 14, off: 2 },
+      type: { all: 16, standard: 7, helper: 9, connector: 0 },
       apps: [
         { app: 'Okta', count: 8 },
         { app: 'Slack', count: 3 },
@@ -193,10 +224,29 @@ describe('listRows filters', () => {
         { app: 'Jira', count: 2 },
       ],
     });
+    const top = [...LARKSPUR_CATALOG.folders.values()].filter((f) => f.parentPath.length === 0);
+    expect(top.reduce((sum, { id }) => sum + (folders.get(id) ?? 0), 0)).toBe(16);
+  });
+
+  it('answers for each choice as if it were made, the other filters kept', () => {
+    const filters = { status: 'on', apps: ['Slack'] } as const;
+    const counts = countsFor(filters);
+    expect(counts.status.off).toBe(ids('name', { ...filters, status: 'off' }).length);
+    expect(counts.status.all).toBe(ids('name', { ...filters, status: 'all' }).length);
+    expect(counts.type.helper).toBe(ids('name', { ...filters, type: 'helper' }).length);
+    expect(counts.apps.find(({ app }) => app === 'Okta')?.count).toBe(
+      ids('name', { ...filters, apps: ['Okta'] }).length,
+    );
+  });
+
+  it('follows the search, and still lists an app it leaves at zero', () => {
+    const counts = countsFor({}, 'nightly');
+    expect(counts.status.all).toBe(1);
+    expect(counts.apps).toContainEqual({ app: 'Gmail', count: 0 });
   });
 });
 
-describe('listRows sort', () => {
+describe('findFlows sort', () => {
   const catalog = makeCatalog(
     [
       flow(1, { name: 'b', folderId: 11, editedAt: '2026-01-01T00:00:00Z' }),
@@ -208,8 +258,25 @@ describe('listRows sort', () => {
     [folder(10, 'IT'), folder(11, 'Sales'), folder(12, 'Badges', [10])],
   );
 
-  it('sorts by folder then name, a parent before its subfolder, unknown folders last', () => {
-    expect(ids('folder', {}, catalog)).toEqual([5, 4, 3, 1, 2]);
+  it('groups by folder, a parent before its subfolder, unknown folders last', () => {
+    const rows = findFlows(catalog, NOTHING_READ, '', 'name').map(({ row }) => row);
+    const groups = groupByFolder(catalog, rows);
+    expect(groups.map((group) => group.rows.map((row) => row.flow.id))).toEqual([
+      [5],
+      [4, 3],
+      [1],
+      [2],
+    ]);
+    expect(groups.map(({ path }) => path)).toEqual([['IT'], ['IT', 'Badges'], ['Sales'], null]);
+  });
+
+  it('groups connector projects after every folder', () => {
+    const mixed = makeCatalog(
+      [flow(1, { folderId: 20 }), flow(2, { folderId: 21 })],
+      [{ ...folder(20, 'Badge system'), inProject: true }, folder(21, 'Zebra')],
+    );
+    const rows = findFlows(mixed, NOTHING_READ, '', 'name').map(({ row }) => row);
+    expect(groupByFolder(mixed, rows).map(({ folderId }) => folderId)).toEqual([21, 20]);
   });
 
   it('sorts by name whatever the folder', () => {

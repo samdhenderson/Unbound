@@ -40,7 +40,7 @@ export const ConnectorAction: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Action')).toBeVisible();
+    await expect(within(canvasElement).getByText('Connector')).toBeVisible();
   },
 };
 

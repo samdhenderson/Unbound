@@ -15,6 +15,10 @@ export interface FolderPathProps {
 
 /** Folder names joined the way the path field joins them. */
 const FolderPath: React.FC<FolderPathProps> = ({ path }) =>
-  path === null ? <span className="italic">Folder did not load</span> : <>{path.join(' › ')}</>;
+  path === null ? (
+    <span className="italic">Parent folder did not load</span>
+  ) : (
+    <>{path.join(' › ')}</>
+  );
 
 export default FolderPath;

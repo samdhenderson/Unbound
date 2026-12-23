@@ -181,7 +181,8 @@ There is no router. `App.tsx` owns the active tab, and navigation happens at two
 
 ## Persistence
 
-- **`chrome.storage.local`** holds the selected tab (`sidepanel/App.tsx`), undo history
+- **`chrome.storage.local`** holds the selected tab (`sidepanel/App.tsx`), the Flows list's view
+  (`components/flows/useFlowsLayout.ts`), undo history
   (`shared/undoManager.ts`), the working set (pinned and recently viewed entities, `shared/storage/workingSetStore.ts`), saved
   collections (`sidepanel/selection/collectionStore.ts`), and the welcome and greeting flags
   (`shared/storage/welcomeStore.ts`, `greetingStore.ts`). **`chrome.storage.session`**, which is memory only, holds

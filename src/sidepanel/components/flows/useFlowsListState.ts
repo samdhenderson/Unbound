@@ -1,17 +1,27 @@
 /**
  * @module sidepanel/components/flows/useFlowsListState
- * @description The flows list's search, filters and sort, and the rows they leave. Held in
- * memory only: a search can hold text copied out of a step.
+ * @description The flows list's search, filters, sort and open folders, and the rows they leave.
+ * Held in memory only: a search can hold text copied out of a step.
  *
  * @see docs/state-management.md
  */
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import type { FlowFilters, FlowListRow, FlowSort } from '../../flows/flowModel';
+import {
+  NO_FILTERS,
+  type FlowFilters,
+  type FlowListRow,
+  type FlowSort,
+} from '../../flows/flowModel';
 import type { FlowContentState, FlowsCatalog } from '../../flows/flowsStore';
-import { filterCounts, listRows } from '../../flows/listRows';
+import {
+  filterCounts,
+  filterFlows,
+  findFlows,
+  type FlowFilterCounts,
+  type FoundFlow,
+} from '../../flows/listRows';
 
-const NO_FILTERS: FlowFilters = { status: 'all', helpersOnly: false, app: null };
-const NO_ROWS: FlowListRow[] = [];
+const NOTHING_FOUND: FoundFlow[] = [];
 const NO_CONTENTS: ReadonlyMap<number, FlowContentState> = new Map();
 
 /** What {@link useFlowsListState} returns. */
@@ -28,7 +38,13 @@ export interface FlowsListView {
   sort: FlowSort;
   setSort: (sort: FlowSort) => void;
   rows: FlowListRow[];
-  counts: ReturnType<typeof filterCounts> | null;
+  counts: FlowFilterCounts | null;
+  /** How many flows these apps would leave, with everything else as it is. */
+  countWithApps: (apps: readonly string[]) => number;
+  openFolders: ReadonlySet<number>;
+  toggleFolder: (folderId: number) => void;
+  /** Filter by one folder, opened, or by none. */
+  chooseFolder: (folderId: number | null) => void;
   clearFilters: () => void;
   clearSearchAndFilters: () => void;
 }
@@ -44,20 +60,45 @@ export function useFlowsListState(
   contents: ReadonlyMap<number, FlowContentState>,
 ): FlowsListView {
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<FlowFilters>(NO_FILTERS);
-  const [sort, setSort] = useState<FlowSort>('folder');
+  const [chosen, setFilters] = useState<FlowFilters>(NO_FILTERS);
+  const [sort, setSort] = useState<FlowSort>('name');
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<number>>(new Set());
   // Typing stays responsive over thousands of flows: the rows follow the field.
   const searched = useDeferredValue(query).trim();
   // Steps matter only to a search, so without one a landing read does not rebuild the rows.
   const searchedContents = useDeferredValue(searched === '' ? NO_CONTENTS : contents);
 
-  const rows = useMemo(
-    () =>
-      catalog ? listRows(catalog, searchedContents, { query: searched, filters, sort }) : NO_ROWS,
-    [catalog, searchedContents, searched, filters, sort],
-  );
-  const counts = useMemo(() => (catalog ? filterCounts(catalog) : null), [catalog]);
+  // A folder that a reload no longer lists would filter by something no one can see.
+  const gone = chosen.folderId !== null && !!catalog && !catalog.folders.has(chosen.folderId);
+  const filters = useMemo(() => (gone ? { ...chosen, folderId: null } : chosen), [chosen, gone]);
 
+  const found = useMemo(
+    () => (catalog ? findFlows(catalog, searchedContents, searched, sort) : NOTHING_FOUND),
+    [catalog, searchedContents, searched, sort],
+  );
+  const rows = useMemo(() => filterFlows(found, filters), [found, filters]);
+  const counts = useMemo(
+    () => (catalog ? filterCounts(catalog, found, filters) : null),
+    [catalog, found, filters],
+  );
+  const countWithApps = useCallback(
+    (apps: readonly string[]) => filterFlows(found, { ...filters, apps }).length,
+    [found, filters],
+  );
+
+  const toggleFolder = useCallback(
+    (folderId: number) =>
+      setOpenFolders((was) => {
+        const now = new Set(was);
+        if (!now.delete(folderId)) now.add(folderId);
+        return now;
+      }),
+    [],
+  );
+  const chooseFolder = useCallback((folderId: number | null) => {
+    setFilters((was) => ({ ...was, folderId }));
+    if (folderId !== null) setOpenFolders((was) => new Set(was).add(folderId));
+  }, []);
   const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
   const clearSearchAndFilters = useCallback(() => {
     setQuery('');
@@ -66,8 +107,9 @@ export function useFlowsListState(
 
   const activeFilters =
     (filters.status !== 'all' ? 1 : 0) +
-    (filters.helpersOnly ? 1 : 0) +
-    (filters.app !== null ? 1 : 0);
+    (filters.type !== 'all' ? 1 : 0) +
+    (filters.apps.length > 0 ? 1 : 0) +
+    (filters.folderId !== null ? 1 : 0);
 
   return {
     query,
@@ -80,6 +122,10 @@ export function useFlowsListState(
     setSort,
     rows,
     counts,
+    countWithApps,
+    openFolders,
+    toggleFolder,
+    chooseFolder,
     clearFilters,
     clearSearchAndFilters,
   };

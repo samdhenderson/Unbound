@@ -10,10 +10,12 @@
  * @see docs/component-primitives.md
  */
 import React, { useId } from 'react';
-import { Badge, ListRow, StretchedButton } from '../shared';
+import { ListRow, StretchedButton } from '../shared';
 import Icon from '../shared/Icon';
-import type { FlowListRow, FlowMatchPlace } from '../../flows/flowModel';
+import type { FlowListRow } from '../../flows/flowModel';
+import FlowBadges from './FlowBadges';
 import FolderPath from './FolderPath';
+import { placesText } from './flowsListClaims';
 
 /** Props for {@link FlowRow}. */
 export interface FlowRowProps {
@@ -21,9 +23,6 @@ export interface FlowRowProps {
   /** Open the flow's page. */
   onOpen: () => void;
 }
-
-const placeText = ({ step, field }: FlowMatchPlace) =>
-  field === null ? step : `${step}, ${field}`;
 
 /** One flow in a list. */
 const FlowRow: React.FC<FlowRowProps> = ({ row, onOpen }) => {
@@ -41,19 +40,13 @@ const FlowRow: React.FC<FlowRowProps> = ({ row, onOpen }) => {
           <h3 id={nameId} className="min-w-0 break-words text-sm font-semibold text-neutral-900">
             {flow.name}
           </h3>
-          <Badge variant={flow.on ? 'success' : 'neutral'}>{flow.on ? 'On' : 'Off'}</Badge>
-          {flow.helper && <Badge variant="neutral">Helper</Badge>}
-          {flow.connectorType && !flow.helper && (
-            <Badge variant="neutral">{flow.connectorType}</Badge>
-          )}
+          <FlowBadges flow={flow} />
         </div>
         <p className="break-words text-xs text-neutral-600">
           <FolderPath path={folderPath} />
         </p>
         {places.length > 0 ? (
-          <p className="mt-0.5 break-words text-xs text-neutral-600">
-            In {places.map(placeText).join(' · ')}
-          </p>
+          <p className="mt-0.5 break-words text-xs text-neutral-600">{placesText(places)}</p>
         ) : (
           uses.length > 0 && (
             <p className="mt-0.5 truncate text-xs text-neutral-600" title={usesText}>

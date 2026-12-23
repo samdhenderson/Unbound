@@ -116,6 +116,8 @@ databases.
   profile or member list is stored either way. Each org holds at most 20
   collections of at most 2,000 entries each, and a save over either limit is
   refused rather than truncated.
+- Whether the Flows list shows folders or every flow. It holds nothing from
+  Okta Workflows.
 - Two true/false flags: whether the panel's first-run intro has played, and
   whether you have answered Home's invitation to the user guide.
 - **The working set** — the entities you pinned or recently viewed on the Home

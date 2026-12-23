@@ -163,7 +163,11 @@ describe('the path from a press to Workflows and back', () => {
     render(<Panel start="flows" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Load Flows' }));
 
-    const row = await screen.findByRole('button', { description: 'Starter access' }, slow);
+    await userEvent.click(await screen.findByRole('button', { name: 'People Ops' }, slow));
+    await userEvent.click(screen.getByRole('button', { name: 'Sales' }));
+    expect(screen.getByRole('button', { description: 'Starter access' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'All flows' }));
+    const row = screen.getByRole('button', { description: 'Starter access' });
     expect(screen.getAllByText('People Ops › Sales')).toHaveLength(2);
     expect(screen.getByTestId('flows-count-line')).toHaveTextContent('Showing 2 of 2');
 
