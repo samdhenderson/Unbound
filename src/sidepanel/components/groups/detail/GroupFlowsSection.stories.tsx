@@ -5,7 +5,7 @@ import { FlowsStoreContext, type FlowsStore } from '../../../flows/flowsStore';
 import {
   ALL_READ,
   fakeFlowsStore,
-  GROUP_ID,
+  GROUP,
   listed,
   NONE_HOLD,
   ONE_FAILED,
@@ -15,7 +15,7 @@ import {
 const meta = {
   title: 'Components/App screens/Groups/GroupFlowsSection',
   component: GroupFlowsSection,
-  args: { groupId: GROUP_ID },
+  args: { group: GROUP },
   // The flow rows' h3 follow the page's h1, which a lone card does not have.
   parameters: { a11y: { config: { rules: [{ id: 'heading-order', enabled: false }] } } },
 } satisfies Meta<typeof GroupFlowsSection>;
@@ -48,7 +48,7 @@ export const NoMatch: Story = {
   ...withStore({ list: listed(), contents: NONE_HOLD }),
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('No flow step references this group by id.'),
+      within(canvasElement).getByText('No flow step mentions this group by id or name.'),
     ).toBeVisible();
   },
 };

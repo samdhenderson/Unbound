@@ -9,7 +9,7 @@ import { FlowsStoreContext, type FlowsStore } from '../../../flows/flowsStore';
 import {
   ALL_READ,
   fakeFlowsStore,
-  GROUP_ID,
+  GROUP,
   listed,
   NONE_HOLD,
   ONE_FAILED,
@@ -19,7 +19,7 @@ import {
 const show = (over: Partial<FlowsStore> = {}) =>
   render(
     <FlowsStoreContext.Provider value={fakeFlowsStore(over)}>
-      <GroupFlowsSection groupId={GROUP_ID} />
+      <GroupFlowsSection group={GROUP} />
     </FlowsStoreContext.Provider>,
   );
 
@@ -45,12 +45,12 @@ const reloading = (
   over: Partial<Extract<FlowsStore['list'], { status: 'ready' }>>,
 ): FlowsStore['list'] => ({ ...listed(), ...over }) as FlowsStore['list'];
 
-const NONE_LINE = 'No flow step references this group by id.';
-const LIMIT_LINE = /a flow that looks a group up is not listed/;
+const NONE_LINE = 'No flow step mentions this group by id or name.';
+const LIMIT_LINE = /does not say what the\s+flow does with it/;
 
 describe('GroupFlowsSection', () => {
   it('is absent without a provider', () => {
-    const { container } = render(<GroupFlowsSection groupId={GROUP_ID} />);
+    const { container } = render(<GroupFlowsSection group={GROUP} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -102,6 +102,36 @@ describe('GroupFlowsSection', () => {
     const [first] = screen.getAllByRole('button', { name: /Sales starter|Nightly|Open flow/ });
     await userEvent.click(first);
     expect(openFlow).toHaveBeenCalledOnce();
+  });
+
+  it('finds the group by name inside a list or a set of pairs', () => {
+    const lookup = {
+      flowId: 13,
+      order: null,
+      steps: [
+        {
+          key: 's1',
+          name: 'Lookup',
+          app: null,
+          connectionId: null,
+          fields: [
+            {
+              key: 'pairs',
+              label: 'Values',
+              value: { kind: 'texts' as const, texts: ['4417', 'emea sales'] },
+            },
+          ],
+        },
+      ],
+    };
+    show({
+      list: listed(),
+      contents: new Map(NONE_HOLD).set(13, { status: 'read', content: lookup }),
+    });
+    expect(screen.getByRole('heading', { name: /in a step \(1\)/ })).toBeInTheDocument();
+    expect(screen.getByText('Unrelated report')).toBeInTheDocument();
+    expect(screen.getByText('In Lookup, Values')).toBeInTheDocument();
+    expect(screen.queryByText(/4417/)).not.toBeInTheDocument();
   });
 
   it('says none only when every flow is read', () => {
@@ -166,7 +196,7 @@ describe('GroupFlowsSection', () => {
   ])('states no count and no "none" while %s', (_name, over: Partial<FlowsStore>) => {
     show(over);
     expect(
-      screen.getByRole('heading', { name: 'References this group in a step' }),
+      screen.getByRole('heading', { name: 'Mentions this group in a step' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(NONE_LINE)).not.toBeInTheDocument();
     expect(screen.getByText(LIMIT_LINE)).toBeInTheDocument();
@@ -180,10 +210,10 @@ describe('GroupFlowsSection', () => {
     expect(screen.getByText('Read 1 of 2 flows.')).toBeInTheDocument();
   });
 
-  it('names what a lookup by id cannot find', () => {
+  it('names what it does not read', () => {
     show({ list: listed(), contents: NONE_HOLD });
     expect(
-      screen.getByText(/keeps the id in a table or chooses the group while it runs/),
+      screen.getByText(/Tables and groups chosen while a flow runs are not read/),
     ).toBeInTheDocument();
   });
 

@@ -6,6 +6,7 @@ import type { FlowContentState, FlowsCatalog, FlowsStore } from '../../../flows/
 import type { WorkflowsFlow } from '../../../../shared/workflows/types';
 
 export const GROUP_ID = '00gFAKE7sales';
+export const GROUP = { id: GROUP_ID, name: 'EMEA Sales' };
 
 const flow = (id: number, name: string, on: boolean): WorkflowsFlow => ({
   id,

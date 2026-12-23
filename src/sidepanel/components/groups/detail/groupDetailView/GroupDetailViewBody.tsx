@@ -179,7 +179,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             resolveGroupName={resolveRuleGroupName}
             resolveGroupSource={resolveGroupSource}
           />
-          <GroupFlowsSection groupId={group.id} />
+          <GroupFlowsSection group={group} />
         </div>
       )}
 

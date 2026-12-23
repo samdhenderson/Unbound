@@ -143,12 +143,14 @@ afterEach(() => {
 });
 
 /** The group card and the Flows section, one at a time, as `App` shows them. */
+const GROUP = { id: GROUP_ID, name: 'EMEA Sales' };
+
 const Panel = ({ start }: { start: 'group' | 'flows' }) => {
   const [section, setSection] = useState(start);
   return (
     <FlowsProvider oktaOrigin={ORG} targetTabId={1} onShowFlows={() => setSection('flows')}>
       {section === 'group' ? (
-        <GroupFlowsSection groupId={GROUP_ID} />
+        <GroupFlowsSection group={GROUP} />
       ) : (
         withAddressBar('flows', <FlowsTab isActive oktaOrigin={ORG} />)
       )}

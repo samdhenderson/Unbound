@@ -12,7 +12,7 @@ import {
 import { NO_FILTERS as ANY, type FlowFilters, type FlowSort } from './flowModel';
 import type { FlowContentState, FlowsCatalog } from './flowsStore';
 import { folderPathOf } from './folderPath';
-import { flowsHoldingId } from './groupLookup';
+import { flowsMentioning } from './groupLookup';
 import { filterCounts, filterFlows, findFlows, groupByFolder } from './listRows';
 import { readCoverage } from './readCoverage';
 
@@ -156,6 +156,21 @@ describe('findFlows search', () => {
   it('ignores space around the query and lists everything for a blank one', () => {
     expect(search('  nightly  ')).toHaveLength(1);
     expect(search('   ')).toHaveLength(LARKSPUR_CATALOG.flows.size);
+  });
+});
+
+describe('findFlows in lists and pairs', () => {
+  it('finds any value in one, naming only the step and field', () => {
+    const catalog = makeCatalog([flow(1), flow(2)]);
+    const contents = readContents([
+      holding(1, { kind: 'texts', texts: ['4417', 'Night shift'] }),
+      holding(2, { kind: 'texts', texts: ['4418'] }),
+    ]);
+    const [match, ...rest] = findFlows(catalog, contents, 'night', 'name');
+    expect(match.row.flow.id).toBe(1);
+    expect(match.row.places).toHaveLength(1);
+    expect(JSON.stringify(match.row.places)).not.toContain('Night');
+    expect(rest).toEqual([]);
   });
 });
 
@@ -305,9 +320,25 @@ describe('readCoverage', () => {
   });
 });
 
-describe('flowsHoldingId', () => {
+describe('flowsMentioning', () => {
+  /** A group whose name nothing can hold, so only its id counts. */
+  const byId = (id: string) => ({ id, name: '' });
+
+  it('finds a name: any case as the whole value, exact case as a word in longer text', () => {
+    const catalog = makeCatalog([1, 2, 3, 4, 5].map((id) => flow(id)));
+    const contents = readContents([
+      holding(1, { kind: 'text', text: 'it' }),
+      holding(2, { kind: 'text', text: 'Add to IT, then stop' }),
+      holding(3, { kind: 'text', text: 'Do it now' }),
+      holding(4, { kind: 'text', text: 'ITSM' }),
+      holding(5, { kind: 'texts', texts: ['4417', 'IT'] }),
+    ]);
+    const found = flowsMentioning(catalog, contents, { id: GROUP_IDS.vpn, name: 'IT' });
+    expect(found.map((row) => row.flow.id)).toEqual([1, 2, 5]);
+  });
+
   it('finds an id inside a branch', () => {
-    const rows = flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, GROUP_IDS.emeaStaff);
+    const rows = flowsMentioning(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, byId(GROUP_IDS.emeaStaff));
     expect(rows.map((row) => [row.flow.id, row.places])).toEqual([
       [FLOW_IDS.conversion, [{ step: 'Add User to Group', field: 'Group ID' }]],
     ]);
@@ -320,12 +351,14 @@ describe('flowsHoldingId', () => {
       holding(2, { kind: 'text', text: `${GROUP_IDS.payroll}9` }),
       holding(3, { kind: 'text', text: `${GROUP_IDS.payroll}9 ${GROUP_IDS.payroll}` }),
     ]);
-    const found = flowsHoldingId(catalog, contents, GROUP_IDS.payroll);
+    const found = flowsMentioning(catalog, contents, byId(GROUP_IDS.payroll));
     expect(found.map((row) => row.flow.id)).toEqual([1, 3]);
   });
 
   it('finds nothing for an id no flow holds, or an empty one', () => {
-    expect(flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, GROUP_IDS.payroll)).toEqual([]);
-    expect(flowsHoldingId(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, '')).toEqual([]);
+    expect(flowsMentioning(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, byId(GROUP_IDS.payroll))).toEqual(
+      [],
+    );
+    expect(flowsMentioning(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, byId(''))).toEqual([]);
   });
 });

@@ -331,7 +331,7 @@ const ruleVerb = (
 const SCAN_NOTE = `The scan reads the app’s assignments at ${ASSIGNMENT_SCAN_PACE_PER_MINUTE} pages a minute, then the members of each assigned group. Nothing is written to Okta.`;
 
 /** What the flows row finds. */
-const FLOWS_DETAIL = 'Each flow, and the step that uses it.';
+const FLOWS_DETAIL = 'Each flow, and the step that mentions it.';
 
 /** What Preview impact reads, stated for its chooser. */
 const IMPACT_NOTE = `Preview impact reads each target group (1 request), its roster, ${PER_PAGE}, and the org’s rules.`;
@@ -592,7 +592,7 @@ const TASKS: Readonly<Record<TaskKind, readonly TaskDef[]>> = {
     {
       id: 'flows',
       base: () => ({
-        label: 'Find flows that use a group',
+        label: 'Find flows that mention a group',
         detail: FLOWS_DETAIL,
         action: {
           kind: 'choose',
@@ -603,7 +603,7 @@ const TASKS: Readonly<Record<TaskKind, readonly TaskDef[]>> = {
         },
       }),
       group: (s) => ({
-        label: `Find flows that use ${s.name}`,
+        label: `Find flows that mention ${s.name}`,
         detail: FLOWS_DETAIL,
         action: {
           kind: 'navigate',

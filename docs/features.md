@@ -443,7 +443,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Groups tab, group page, Rules pane
 
 - Shows the rules that fill the group and those that read it, marking imported groups `From <source>`.
-- Lists flows holding the group's id, not lookups, tables or runtime values. Needs a Workflows tab or Home row; counts once read.
+- Lists flows that mention its id or name, not tables or runtime values. Needs a Workflows tab or Home; counts once read.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`, `GroupFlowsSection.tsx` beside it
 

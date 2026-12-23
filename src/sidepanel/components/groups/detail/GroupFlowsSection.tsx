@@ -1,7 +1,7 @@
 /**
  * @module sidepanel/components/groups/detail/GroupFlowsSection
- * @description The group page's Flows card: which flows hold this group's id. It reads only on a
- * press, and counts or says "none" only for flows it read: those that are on, until the reader asks
+ * @description The group page's Flows card: which flows mention this group by id or name. It reads only
+ * on a press, and counts or says "none" only for flows it read: those that are on, until the reader asks
  * for the rest. @see docs/claims.md
  */
 import React from 'react';
@@ -13,10 +13,13 @@ import OffFlowsOffer from '../../flows/OffFlowsOffer';
 import { listGapText, unreadFieldsText } from '../../flows/flowsListClaims';
 import WithheldMark from '../../rules/builder/preview/WithheldMark';
 import { useFlowsStoreIfMounted, type FlowsStore } from '../../../flows/flowsStore';
-import { flowsHoldingId } from '../../../flows/groupLookup';
+import { flowsMentioning } from '../../../flows/groupLookup';
 import { readCoverage } from '../../../flows/readCoverage';
 import { countUnreadFields } from '../../../flows/unreadFields';
 import { pluralize } from '../../../../shared/utils/plural';
+
+/** What a flow can mention: a rename is a new name to look for. */
+type MentionedGroup = { id: string; name: string };
 
 /** A short state and the one press that moves on from it. */
 const Prompt: React.FC<{
@@ -45,12 +48,12 @@ const TabPrompt: React.FC<{ store: FlowsStore }> = ({ store }) =>
   );
 
 /** The matches, with whatever keeps them from being the whole answer. */
-const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, groupId }) => {
+const Results: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store, group }) => {
   const { list, contents, readingAll, tab } = store;
   if (list.status !== 'ready') return null;
   const { catalog, refreshing } = list;
   const coverage = readCoverage(catalog, contents);
-  const rows = flowsHoldingId(catalog, contents, groupId);
+  const rows = flowsMentioning(catalog, contents, group);
   const unreadFields = unreadFieldsText(countUnreadFields(catalog, contents).flows);
   const busy = refreshing || readingAll !== null;
   const complete =
@@ -72,12 +75,12 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
   return (
     <>
       <h3 className="text-xs font-medium text-neutral-600">
-        References this group in a step
+        Mentions this group in a step
         {complete && ` (${matches}${onOnly ? ' on' : ''})`}
       </h3>
       <p className="mt-0.5 text-xs text-neutral-500">
-        Only references by group id are detected — a flow that looks a group up is not listed, nor
-        is one that keeps the id in a table or chooses the group while it runs.
+        A mention is this group&apos;s id or exact name typed into a step. It does not say what the
+        flow does with it. Tables and groups chosen while a flow runs are not read.
       </p>
       <div className="mt-2 space-y-2">
         {list.refreshFailure && (
@@ -117,8 +120,8 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
         {complete && matches === 0 && (
           <p className="text-sm text-neutral-500">
             {onOnly
-              ? 'No step in a flow that is on references this group by id.'
-              : 'No flow step references this group by id.'}
+              ? 'No step in a flow that is on mentions this group by id or name.'
+              : 'No flow step mentions this group by id or name.'}
           </p>
         )}
         {rows.map((row) => (
@@ -147,13 +150,13 @@ const Results: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, grou
 };
 
 /** What the card holds: results once anything was read, otherwise how to get them. */
-const Body: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, groupId }) => {
+const Body: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store, group }) => {
   const { list, contents, readingAll, tab } = store;
 
   if (list.status === 'ready') {
     const { total, read, failed } = readCoverage(list.catalog, contents);
     if (readingAll || total === 0 || read + failed > 0) {
-      return <Results store={store} groupId={groupId} />;
+      return <Results store={store} group={group} />;
     }
   }
   if (tab.status !== 'ready') return <TabPrompt store={store} />;
@@ -196,13 +199,13 @@ const Body: React.FC<{ store: FlowsStore; groupId: string }> = ({ store, groupId
  * The Flows card. Absent without a provider, on an org with no known Workflows address, and,
  * unless the reader came looking, without a Workflows tab.
  */
-const GroupFlowsSection: React.FC<{ groupId: string }> = ({ groupId }) => {
+const GroupFlowsSection: React.FC<{ group: MentionedGroup }> = ({ group }) => {
   const store = useFlowsStoreIfMounted();
   if (!store || store.tab.status === 'unsupported') return null;
   if (store.tab.status === 'none' && !store.groupLookup) return null;
   return (
     <DetailSection title="Flows">
-      <Body store={store} groupId={groupId} />
+      <Body store={store} group={group} />
     </DetailSection>
   );
 };

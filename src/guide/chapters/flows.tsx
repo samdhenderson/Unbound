@@ -142,7 +142,7 @@ const FlowsChapter: React.FC = () => {
             ),
           },
         ]}
-        outro="Table names, and values a flow chooses while it runs, are not searched. A flow that looks a group up by name does not hold its id."
+        outro="Table names, and values a flow chooses while it runs, are not searched. A flow that looks a group up by name does not hold its id, but the group's own page looks for both."
       >
         <Marker n={1}>
           <HotTarget scene="steps" n={1} {...steps}>
