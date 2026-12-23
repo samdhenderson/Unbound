@@ -39,20 +39,26 @@ const sizeClasses: Record<'sm' | 'md', string> = {
   md: 'px-3 py-1.5 text-sm gap-2',
 };
 
-/**
- * Renders a bordered "Open in Okta" link that opens the entity's Admin Console page in a new
- * tab. Returns `null` when the target URL cannot be built: a missing origin or id, or, for an
- * app, a missing app type key.
- */
-const OpenInOktaLink: React.FC<OpenInOktaLinkProps> = ({
-  oktaOrigin,
-  target,
-  label = 'Open in Okta',
+/** Props for {@link OktaTabLink}. */
+interface OktaTabLinkProps {
+  /** A URL built by `shared/utils/oktaUrl`; the link hides when it could not be built. */
+  href: string | null;
+  label: string;
+  /** Native tooltip. */
+  title?: string;
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+/** The bordered link that opens an Okta tab, for a page the Admin Console does not hold. */
+export const OktaTabLink: React.FC<OktaTabLinkProps> = ({
+  href,
+  label,
+  title,
   size = 'sm',
   className = '',
 }) => {
   const intent = useOktaIntent();
-  const href = oktaAdminEntityUrl(oktaOrigin, target);
   if (!href) return null;
 
   return (
@@ -60,7 +66,7 @@ const OpenInOktaLink: React.FC<OpenInOktaLinkProps> = ({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      title={`Open this ${target.type} in the Okta Admin Console`}
+      title={title}
       className={`inline-flex items-center ${sizeClasses[size]} font-medium bg-white text-neutral-700 border border-neutral-200 rounded-md hover:bg-neutral-50 hover:border-neutral-500 transition-colors duration-(--dur-instant) ${className}`}
       style={{ fontFamily: 'var(--font-heading)' }}
       {...intent}
@@ -70,5 +76,26 @@ const OpenInOktaLink: React.FC<OpenInOktaLinkProps> = ({
     </a>
   );
 };
+
+/**
+ * Renders a bordered "Open in Okta" link that opens the entity's Admin Console page in a new
+ * tab. Returns `null` when the target URL cannot be built: a missing origin or id, or, for an
+ * app, a missing app type key.
+ */
+const OpenInOktaLink: React.FC<OpenInOktaLinkProps> = ({
+  oktaOrigin,
+  target,
+  label = 'Open in Okta',
+  size,
+  className,
+}) => (
+  <OktaTabLink
+    href={oktaAdminEntityUrl(oktaOrigin, target)}
+    label={label}
+    title={`Open this ${target.type} in the Okta Admin Console`}
+    size={size}
+    className={className}
+  />
+);
 
 export default OpenInOktaLink;

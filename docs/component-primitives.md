@@ -98,8 +98,8 @@ Neither holds verbs ([action-bars.md](./action-bars.md)).
 ### The filter row
 
 A search `Input size="lg"` with a leading glyph, then a `FilterToggle`, rendered as the action strip's (`ActionBar`'s) `subRow`
-so the band and list dock as one surface. The filter panel is a **sibling below the
-band**, never `ActionBar`'s tier (the region behind **More**), which would let the panel outlive the control that closes it. The tab
+so the band and list dock as one surface. The filter panel sits **below the
+band** (Rules, Flows: inside it), never behind **More**, where it would outlive its control. The tab
 shell owns the panel's open state and every axis, so one set of values drives the panel and the list.
 Apps, Rules and Groups follow it (`AppsToolbar`, `RulesSearchRow`, `GroupsTab`). Groups in live-search
 mode renders its search row outside a band and drops the toggle, because live results are not what the
@@ -121,7 +121,7 @@ sort is a `SortPill` row.
 
 **A chip says what the pill said.** The chips (small labels) above an open panel name each applied axis in the pill's
 words (`Type: Okta`, `Size: 1-50`, `Push: Not pushed`) from the one option list both render from, never
-the stored value (`OKTA_GROUP`, `not_pushed`). The vocabulary is [claims.md](./claims.md)'s.
+the stored value (`OKTA_GROUP`, `not_pushed`). The vocabulary is [claims.md](./claims.md)'s. Use `FilterChip`.
 
 ### The count row
 
@@ -137,6 +137,7 @@ count markup (a group's Members) renders directly. Render the row only when the 
 - **`selection`** adds _Select all shown_ and _Deselect shown_ as `link` controls. The two `title` strings
   belong to the caller, because each rung names its own noun and boundary.
 - **`selectMode`** is the list's **Select** control.
+- **`controls`** holds a sort or view switch.
 
 _Select all shown_ adds the rows the current search and filters show, and _Deselect shown_ removes only
 those. Neither touches a row ticked on another screen, because the basket (the users, groups and rules you tick) is panel-wide

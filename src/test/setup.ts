@@ -5,7 +5,7 @@
  *
  * @remarks
  * - Runs before each test file. After every test it resets the module-level entity and
- *   current-user caches, so cached data never suppresses a fetch in the next test.
+ *   current-user caches and the Okta tab in use, so nothing carries into the next test.
  *
  * @see docs/testing.md
  */
@@ -13,6 +13,7 @@ import '@testing-library/jest-dom';
 import { afterEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { resetEntityCache } from '../sidepanel/cache/entityCache';
+import { resetOktaTabInUse } from '../sidepanel/hooks/oktaTabInUse';
 import { resetCurrentUserCache } from '../sidepanel/hooks/useOktaApi/currentUserCache';
 
 // `StableWidth` reserves a slot by rendering its widest state invisibly in the same
@@ -31,6 +32,7 @@ afterEach(() => {
   // Same for the per-tab current-user TTL cache: a cached admin identity must never
   // suppress a /users/me fetch (and shift a mockResolvedValueOnce sequence) later.
   resetCurrentUserCache();
+  resetOktaTabInUse();
 });
 
 // Mock Chrome APIs
@@ -50,6 +52,14 @@ globalThis.chrome = {
       removeListener: vi.fn(),
     },
     onUpdated: {
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+    },
+    onRemoved: {
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+    },
+    onReplaced: {
       addListener: vi.fn(),
       removeListener: vi.fn(),
     },

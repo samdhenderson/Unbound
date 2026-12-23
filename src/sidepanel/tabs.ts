@@ -18,6 +18,7 @@ import { FEATURE_FLAGS } from './featureFlags';
 export type TabType =
   | 'home'
   | 'rules'
+  | 'flows'
   | 'users'
   | 'groups'
   | 'apps'
@@ -53,6 +54,8 @@ const ALL_TAB_DEFS: ReadonlyArray<TabDef> = [
   { id: 'groups', label: 'Groups', icon: 'users' },
   { id: 'apps', label: 'Apps', icon: 'app' },
   { id: 'rules', label: 'Rules', icon: 'bolt' },
+  // Not 'Workflows', which a Go to cell cuts off; that stays the word for Okta's product.
+  { id: 'flows', label: 'Flows', icon: 'link' },
   { id: 'policies', label: 'Policies', icon: 'shield' },
   { id: 'export', label: 'Export', icon: 'download' },
   { id: 'explorer', label: 'Explorer', icon: 'terminal' },

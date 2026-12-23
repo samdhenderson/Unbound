@@ -48,7 +48,19 @@ import { sectionLabel, type GuidePlace } from './parts/panelTopFixtures';
 
 const noop = () => {};
 
-const NUMBER_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const NUMBER_WORD = [
+  'no',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
 
 /** How many sections the Menu button lists, as a word. Counted, never typed into the copy. */
 const GO_TO_COUNT = NUMBER_WORD[LAUNCHPAD_SECTIONS.length] ?? String(LAUNCHPAD_SECTIONS.length);
@@ -325,14 +337,15 @@ const WelcomeChapter: React.FC = () => (
   <ChapterPage id="welcome" show={OVERTURE}>
     <Band title="Open the Panel">
       <p className={LEAD}>
-        Pin the extension from the puzzle-piece menu in the toolbar, then click its icon. Or
-        right-click anywhere on an Okta admin page and choose <strong>Open Unbound for Okta</strong>
-        .
+        Pin the extension from the puzzle-piece menu in the toolbar, then click its icon from any
+        tab. Or right-click anywhere on an Okta admin page and choose{' '}
+        <strong>Open Unbound for Okta</strong>.
       </p>
       <p className={PROSE}>
-        The panel reads the Okta admin tab in front of it and stays open while you move between tabs
-        in that window. It works through the session you are already signed in with, so there is no
-        token to paste and nothing of yours is stored.
+        The panel uses the Okta admin tab in front, or one behind it in the same window, and stays
+        open while you move between tabs. With two orgs open, it changes org when you bring the
+        other org’s tab to the front or close the tab it was using. It works through the session you
+        are already signed in with, so there is no token to paste and nothing of yours is stored.
       </p>
       {/*
        * The one place the shared copy is wrong for a web reader: it tells them

@@ -18,6 +18,8 @@ import { MAX_PACE_PER_MINUTE } from '../shared/scheduler/plan';
 import { OperationCancelledError } from '../shared/scheduler/cancellation';
 import { TabStateManager } from '../shared/tabState/tabStateManager';
 import type { SchedulerStateChangedMessage, UpdateOperationPlanMessage } from '../shared/types';
+import type { RequestPriority } from '../shared/scheduler/types';
+import { parseWorkflowsRead } from '../shared/workflows/reads';
 import { createLogger } from '../shared/utils/logger';
 import { isOktaUrl } from '../shared/utils/oktaUrl';
 import { removeLegacyRequestLog } from '../shared/requestLog';
@@ -125,6 +127,27 @@ function isValidScheduleRequest(request: {
     return false;
   }
   return true;
+}
+
+/**
+ * Everything on a `scheduleWorkflowsRead` message but the read itself, which
+ * `parseWorkflowsRead` checks: the tab, priority, reason and plan id.
+ */
+function isValidWorkflowsReadRequest(request: {
+  tabId?: unknown;
+  priority?: unknown;
+  reason?: unknown;
+  planId?: unknown;
+}): request is { tabId: number; priority?: RequestPriority; reason?: string; planId?: string } {
+  const { tabId, priority, reason, planId } = request;
+  if (typeof tabId !== 'number' || !Number.isInteger(tabId)) return false;
+  if (priority !== undefined && !ALLOWED_PRIORITIES.has(String(priority))) return false;
+  if (reason !== undefined && (typeof reason !== 'string' || reason.length > MAX_REASON_LENGTH)) {
+    return false;
+  }
+  return (
+    planId === undefined || (typeof planId === 'string' && planId.length <= MAX_PLAN_ID_LENGTH)
+  );
 }
 
 /** Bounds a plan `name` the same way `reason` is bounded, and for the same reason. */
@@ -305,6 +328,38 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
       return true; // Keep message channel open for async response
 
+    case 'scheduleWorkflowsRead': {
+      // Same sender posture as `scheduleApiRequest`.
+      if (rejectIfFromTab(sender, 'scheduleWorkflowsRead', sendResponse)) {
+        return true;
+      }
+
+      const read = parseWorkflowsRead(request.read);
+      if (!read || !isValidWorkflowsReadRequest(request)) {
+        sendResponse({ success: false, error: 'Invalid scheduleWorkflowsRead message' });
+        return true;
+      }
+
+      // No `ensureRateLimitThreshold`: that probe asks the Okta org, not Workflows.
+      globalScheduler
+        .scheduleWorkflowsRead(read, {
+          tabId: request.tabId,
+          priority: request.priority ?? 'normal',
+          reason: request.reason,
+          planId: request.planId,
+        })
+        .then(sendResponse)
+        .catch((error) => {
+          sendResponse({
+            success: false,
+            error: 'Workflows read failed',
+            ...(error instanceof OperationCancelledError ? { cancelled: true } : {}),
+          });
+        });
+
+      return true; // Keep message channel open for async response
+    }
+
     case 'updateOperationPlan': {
       // Same sender posture as `scheduleApiRequest`.
       if (rejectIfFromTab(sender, 'updateOperationPlan', sendResponse)) {
@@ -482,20 +537,10 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 chrome.action.onClicked.addListener((tab) => {
-  log.debug('Extension icon clicked', { tabId: tab.id });
-
-  if (tab.url && isOktaUrl(tab.url)) {
-    chrome.sidePanel.open({ windowId: tab.windowId });
-    log.debug('Side panel opened');
-  } else {
-    chrome.notifications.create({
-      type: 'basic',
-      iconUrl: '/assets/icons/icon128.png',
-      title: 'Unbound for Okta',
-      message: 'Please navigate to an Okta page to use this extension.',
-    });
-    log.debug('Notification shown - not on Okta page');
-  }
+  // On any page: the panel finds the window's Okta tab itself. Called with nothing awaited
+  // before it, because Chrome only opens the panel inside the click.
+  chrome.sidePanel.open({ windowId: tab.windowId });
+  log.debug('Side panel opened', { tabId: tab.id });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {

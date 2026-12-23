@@ -22,6 +22,7 @@ const schedulerMethods = {
   onStateChange: vi.fn(),
   onStateDirty: vi.fn(),
   scheduleRequest: vi.fn(async () => ({ success: true, data: {} })),
+  scheduleWorkflowsRead: vi.fn(async () => ({ success: true, data: [] })),
   declarePlan: vi.fn(() => true),
   refinePlan: vi.fn(),
   completePlan: vi.fn(),
@@ -115,7 +116,6 @@ beforeEach(async () => {
       create: vi.fn(async () => ({})),
     },
     storage: { sync: { set: vi.fn() } },
-    notifications: { create: vi.fn() },
     sidePanel: { open: vi.fn() },
   } as unknown as typeof chrome;
 
@@ -174,6 +174,40 @@ describe('tab state cleanup alarm', () => {
     await onAlarm({ name: 'tabStateCleanup' });
 
     expect(tabStateMethods.cleanupExpiredStates).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('toolbar click', () => {
+  function click(tab: Partial<chrome.tabs.Tab>): void {
+    const onClicked = (chrome.action.onClicked.addListener as unknown as Mock).mock.calls[0][0] as (
+      tab: chrome.tabs.Tab,
+    ) => void;
+    onClicked(tab as chrome.tabs.Tab);
+  }
+
+  // Asserted with nothing awaited: Chrome opens the panel only inside the click itself.
+  it.each([
+    ['an Okta page', 'https://acme.okta.com/admin'],
+    ['a page the extension has no access to', undefined],
+  ])('opens the panel at once on %s', (_page, url) => {
+    click({ id: 7, windowId: 3, url });
+    expect(chrome.sidePanel.open).toHaveBeenCalledTimes(1);
+    expect(chrome.sidePanel.open).toHaveBeenCalledWith({ windowId: 3 });
+  });
+
+  it('keeps the right-click entry on Okta pages', () => {
+    const onInstalled = (chrome.runtime.onInstalled.addListener as unknown as Mock).mock
+      .calls[0][0] as (details: { reason: string }) => void;
+    onInstalled({ reason: 'chrome_update' });
+    expect(chrome.contextMenus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentUrlPatterns: [
+          'https://*.okta.com/*',
+          'https://*.oktapreview.com/*',
+          'https://*.okta-emea.com/*',
+        ],
+      }),
+    );
   });
 });
 
@@ -361,6 +395,71 @@ describe('scheduleApiRequest reason validation', () => {
       error: 'Invalid scheduleApiRequest message',
     });
     expect(schedulerMethods.scheduleRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('scheduleWorkflowsRead', () => {
+  const message = (overrides: Record<string, unknown> = {}) => ({
+    action: 'scheduleWorkflowsRead',
+    read: { kind: 'flow', flowId: 101 },
+    tabId: 9,
+    reason: 'Read flows',
+    planId: 'plan-1',
+    ...overrides,
+  });
+
+  it('schedules a checked read and never as an ordinary request', async () => {
+    const { returned, sendResponse } = send(message(), SIDE_PANEL);
+
+    expect(returned).toBe(true);
+    expect(schedulerMethods.scheduleWorkflowsRead).toHaveBeenCalledWith(
+      { kind: 'flow', flowId: 101 },
+      { tabId: 9, priority: 'normal', reason: 'Read flows', planId: 'plan-1' },
+    );
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, data: [] }));
+    // `scheduleRequest` is also how the rate-limit probe goes out, so this covers it.
+    expect(schedulerMethods.scheduleRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects one from a tab', () => {
+    const { sendResponse } = send(message(), CONTENT_SCRIPT);
+
+    expect(sendResponse).toHaveBeenCalledWith({
+      success: false,
+      error: 'scheduleWorkflowsRead not allowed from tabs',
+    });
+    expect(schedulerMethods.scheduleWorkflowsRead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a path in place of a read', { read: '/app/api/org' }],
+    ['an unknown kind', { read: { kind: 'tables' } }],
+    ['a read with a field it does not name', { read: { kind: 'org', method: 'POST' } }],
+    ['no tab', { tabId: undefined }],
+    ['a fractional tab', { tabId: 1.5 }],
+    ['an unknown priority', { priority: 'urgent' }],
+    ['an over-long reason', { reason: 'x'.repeat(81) }],
+    ['an over-long plan id', { planId: 'x'.repeat(65) }],
+  ])('rejects %s', (_case, overrides) => {
+    const { sendResponse } = send(message(overrides), SIDE_PANEL);
+
+    expect(sendResponse).toHaveBeenCalledWith({
+      success: false,
+      error: 'Invalid scheduleWorkflowsRead message',
+    });
+    expect(schedulerMethods.scheduleWorkflowsRead).not.toHaveBeenCalled();
+  });
+
+  it('marks a read its stopped operation dropped as cancelled', async () => {
+    const { OperationCancelledError } = await import('../shared/scheduler/cancellation');
+    schedulerMethods.scheduleWorkflowsRead.mockRejectedValueOnce(new OperationCancelledError());
+    const { sendResponse } = send(message(), SIDE_PANEL);
+
+    await vi.waitFor(() =>
+      expect(sendResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ success: false, cancelled: true }),
+      ),
+    );
   });
 });
 

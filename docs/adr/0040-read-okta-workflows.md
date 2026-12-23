@@ -1,0 +1,90 @@
+# 0040: Okta Workflows is read through its console's own API, read-only and within fixed limits
+
+Status: Accepted, 2026-12-22, by the project owner
+
+## Context
+
+An admin with many Okta Workflows folders cannot search across them. The Flows page filters
+only the open folder, and nothing in it looks inside a flow. Someone about to change a group
+cannot find the flows that mention it.
+
+Okta publishes no API for reading flows. The Workflows console calls one of its own under
+`/app/api` on `https://<org>.workflows.okta.com`. Okta does not document it, support it, or
+promise to keep it. The project allows an undocumented read only beside a documented
+fallback, and here there is none.
+
+The calls were checked live in one test org as a super admin on 2026-12-22. Three things found
+there shaped this decision:
+
+- A flow list carries each flow's `client_token`, which looks like the secret that invokes it.
+- A card can hold anything an admin typed, secrets included.
+- The host has its own session and its own rate limit, 6,000 requests a minute.
+
+## Decision
+
+**The panel may read Workflows through this API, as an exception for this feature alone.**
+These limits are part of the exception:
+
+1. **`GET` only.** Nothing is created, changed, run or switched on or off.
+2. **Nine reads, and no others:** the org, folders, Integration Builder projects, what is inside
+   a project, the flows in a folder or project part, one flow, the org's flow ids, its flow
+   counts, and connections. The panel names a read and its ids; the
+   content script builds the path. A tenth read needs this record's limits revisited.
+3. **Trimmed in the page.** The content script parses each answer and passes on named fields
+   only. `client_token` never leaves the page.
+4. **Memory only.** Nothing read from Workflows is stored, logged or exported.
+5. **Through the scheduler**, in one bucket of its own. A run over many flows is paced at 1,200
+   requests a minute or fewer. Runs are paced one by one, not together.
+6. **Withhold when the shape is wrong.** An answer that differs from the tested one fails as
+   unreadable. It never reads as an empty list or an empty flow, and the panel says when a
+   search was incomplete.
+
+A Workflows tab answers these reads and nothing else. The general request path, the SAML
+action and the page readers are refused there, because they are written for the Okta org.
+
+**A flow's order is stated only when its links settle it.** Cards are not listed in running
+order, and only straight runs and one If/Else that rejoins have been observed. The order is given
+when one walk places every step once and uses every link. Otherwise the steps are shown without
+one.
+
+**A flow that no folder or project lists is found through itself.** Older Connector Builder
+projects appear in neither list: one production org had 106 such flows and no Integration Builder
+project. A flow's own read names its folder, and `flows` lists that folder, so no tenth read is
+needed. The panel asks up to five missing flows at a time and stops after 20 in a row that lead
+to no new folder. What is left still counts as missing. That an old project's flow states its
+folder this way is inferred from the calls its page makes, not from an answer we have seen.
+
+**A list or a set of pairs is searched without its layout.** Every name and value inside is kept
+as text, because an id can be on either side of a pair. The page still shows none of it.
+
+**A custom connector's flows are listed through its project.** No folder read returns them, but
+the org's flow ids count them, so without the two project reads an org with one connector could
+never have a complete list. Projects and their parts are stored as folders are, and shown the
+same way. A connector's dropdowns and fields may also use a helper flow, and those uses are not
+read, so a helper in a project never claims that nothing calls it.
+
+## Alternatives rejected
+
+- **Send Workflows paths through `makeApiRequest`.** It takes any same-origin path and four
+  writing methods, and returns the whole answer. The console has a write beside almost every
+  read, sometimes on the same path.
+- **Parse in the side panel**, as Okta's API responses are. The raw answer would cross two
+  message hops with `client_token` in it.
+- **Drop a row that does not parse**, as `parseOktaList` does. A dropped folder or flow would
+  make "no card holds this id" untrue without anyone knowing.
+- **`POST /group/folderView` for the top folders.** It is a read, and it alone says which top
+  folders have subfolders. `GET /group?org_id=` lists the same folders without that field, so
+  each top folder costs one more read and `GET` stays the only method.
+
+## Consequences
+
+- Okta can change or remove these calls without notice. The feature then says it cannot read
+  Workflows. Nothing else in the panel depends on it.
+- Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has
+  not been tested.
+- Projects made in the older Connector Builder were not available to test. One whose name
+  Workflows does not give is shown as an unnamed connector project. A flow that leads to no
+  folder is counted as missing.
+- What a signed-out Workflows session returns has not been observed. A 401 or a redirect
+  counts as signed out. Anything else that is not the expected JSON counts as not read.
+- Flow reads report no rate limit, so their pace is this project's choice and not Okta's.

@@ -123,6 +123,12 @@ Group-rule inspection and editing:
 - Scan an app's individual assignments, see which a group already covers or is one group
   away from, and add the people to that group
 
+### Flows tab
+
+- Find an Okta Workflows flow in any folder by name, description, folder or card, through a
+  Workflows tab open in the same window. Nothing is written to Workflows
+- Read the flows to search inside their steps too. A match names the step and field
+
 ### Policies tab
 
 - Browse authentication policies, filter them, and open one
@@ -230,15 +236,13 @@ Data-handling specifics are in [`PRIVACY.md`](PRIVACY.md).
 The extension requests the narrowest set of permissions its features require. Host access is
 scoped to Okta domains only.
 
-| Permission      | Why it's needed                                                                                                                                                                                                                          |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `activeTab`     | On a toolbar click, read the active tab's URL when it is not an Okta page, to prompt the administrator to navigate to Okta.                                                                                                              |
-| `storage`       | Keep the extension's settings and state on this machine: undo history, request log, pins, saved collections, per-tab state, and a per-org rate-limit memo.                                                                               |
-| `sidePanel`     | Render the extension UI in Chrome's side panel.                                                                                                                                                                                          |
-| `contextMenus`  | Add the right-click "Open Unbound for Okta" entry on Okta pages.                                                                                                                                                                         |
-| `notifications` | Show one message when the toolbar icon is clicked on a page that is not an Okta page, asking the administrator to navigate to one.                                                                                                       |
-| `alarms`        | Run three background tasks: prune the audit trail daily, prune expired tab state hourly, and attempt an org inventory refresh every 15 minutes.                                                                                          |
-| `scripting`     | Re-inject the extension's own content script into already-open Okta tabs after an install or update. The files and match patterns are read back from the manifest, so injection cannot reach a page the manifest does not already match. |
+| Permission     | Why it's needed                                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`      | Keep the extension's settings and state on this machine: undo history, request log, pins, saved collections, per-tab state, and a per-org rate-limit memo.                                                                               |
+| `sidePanel`    | Render the extension UI in Chrome's side panel.                                                                                                                                                                                          |
+| `contextMenus` | Add the right-click "Open Unbound for Okta" entry on Okta pages.                                                                                                                                                                         |
+| `alarms`       | Run three background tasks: prune the audit trail daily, prune expired tab state hourly, and attempt an org inventory refresh every 15 minutes.                                                                                          |
+| `scripting`    | Re-inject the extension's own content script into already-open Okta tabs after an install or update. The files and match patterns are read back from the manifest, so injection cannot reach a page the manifest does not already match. |
 
 **Host permissions** (content script + API access) are limited to:
 
@@ -309,7 +313,8 @@ Then load the `dist/` folder as an unpacked extension (steps under Option B).
 ## Usage
 
 1. Log into your Okta admin console.
-2. Click the Unbound for Okta icon to open the side panel.
+2. Click the Unbound for Okta icon to open the side panel. You can click it from any tab in the
+   same window; the panel works through the Okta tab behind it.
 3. When the Okta tab is on a user or group page, the panel offers it as Home's subject, and
    offers to open the page in the panel.
 4. Open the Menu to go to a section, or to search for a group, user, app, rule or policy.

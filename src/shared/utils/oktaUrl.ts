@@ -1,7 +1,7 @@
 /**
  * @module shared/utils/oktaUrl
- * @description Okta URL detection and Admin Console deep links. Reach for it for any host
- * check on a URL and any "Open in Okta" link.
+ * @description Okta and Okta Workflows URL detection, and deep links into both. Reach for it
+ * for any host check on a URL and any "Open in Okta" link.
  *
  * @remarks
  * - Every host check parses a hostname. Substring matching on a URL is banned.
@@ -18,15 +18,62 @@ const APP_TYPE_KEY_RE = /^\w+$/;
 /** Okta domain suffixes the extension operates on (matches manifest host permissions). */
 const OKTA_DOMAINS = ['okta.com', 'oktapreview.com', 'okta-emea.com'] as const;
 
+/** Okta's own public sites. They share the domain, and none of them is an org. */
+const OKTA_PUBLIC_HOSTS: ReadonlySet<string> = new Set([
+  'www.okta.com',
+  'help.okta.com',
+  'support.okta.com',
+  'developer.okta.com',
+  'login.okta.com',
+  'status.okta.com',
+  'trust.okta.com',
+]);
+
+/**
+ * The labels in front of the Okta domain (`['acme', 'workflows']`), or `null` when `url` is
+ * not an HTTPS URL on one. Empty for the bare domain.
+ */
+function oktaSubdomainLabels(url: string | null | undefined): string[] | null {
+  if (!url) return null;
+  let hostname: string;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return null;
+    hostname = parsed.hostname;
+  } catch {
+    return null;
+  }
+  for (const domain of OKTA_DOMAINS) {
+    if (hostname === domain) return [];
+    if (hostname.endsWith(`.${domain}`)) {
+      return hostname.slice(0, -(domain.length + 1)).split('.');
+    }
+  }
+  return null;
+}
+
+/** `workflows` after an org's own label: `<sub>.workflows.<domain>`. */
+const isWorkflowsHost = (labels: string[]): boolean => labels.indexOf('workflows', 1) !== -1;
+
+/**
+ * Whether `url` is an org's Okta Workflows site (`<sub>.workflows.okta.com`), which shares
+ * Okta's domain but is not an Okta org and does not answer Okta's API.
+ */
+export function isWorkflowsUrl(url: string | null | undefined): boolean {
+  const labels = oktaSubdomainLabels(url);
+  return labels !== null && isWorkflowsHost(labels);
+}
+
 /**
  * Whether `url` points at an Okta org (commercial, preview, or EMEA).
  *
  * Matches the parsed **hostname** (exact or dot-separated subdomain) over HTTPS
  * only, so `https://okta.com.evil.com/` cannot pass. This check gates which tab
- * the extension treats as the authenticated Okta session. Nullish and
- * unparseable input are not Okta, so callers can pass `tab.url` directly.
+ * the extension treats as the authenticated Okta session, so a Workflows site
+ * ({@link isWorkflowsUrl}) and Okta's own public sites are not one. Nullish and unparseable input are not Okta,
+ * so callers can pass `tab.url` directly.
  *
- * @returns `true` if the URL's hostname is a known Okta domain.
+ * @returns `true` if the URL's hostname can be an Okta org's.
  *
  * @example
  * isOktaUrl('https://acme.okta.com/admin'); // => true
@@ -34,16 +81,9 @@ const OKTA_DOMAINS = ['okta.com', 'oktapreview.com', 'okta-emea.com'] as const;
  * isOktaUrl(undefined); // => false
  */
 export function isOktaUrl(url: string | null | undefined): boolean {
-  if (!url) return false;
-  let hostname: string;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return false;
-    hostname = parsed.hostname;
-  } catch {
-    return false;
-  }
-  return OKTA_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+  const labels = oktaSubdomainLabels(url);
+  if (labels === null || isWorkflowsHost(labels)) return false;
+  return !OKTA_PUBLIC_HOSTS.has(new URL(url as string).hostname);
 }
 
 /**
@@ -64,6 +104,31 @@ export function oktaOriginOf(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The org an Okta URL belongs to, with the admin console's `-admin` host read as the org it
+ * administers, so `acme-admin.okta.com` and `acme.okta.com` compare equal.
+ *
+ * @returns The plain `https://host` origin, or `null` when the URL is not an Okta org.
+ */
+export function oktaOrgKeyOf(url: string | null | undefined): string | null {
+  const origin = oktaOriginOf(url);
+  return origin === null ? null : origin.replace(/^(https:\/\/[^.]+?)-admin\./, '$1.');
+}
+
+/**
+ * The Okta Workflows origin for an org. Only `<sub>.okta.com` has a known Workflows address,
+ * so preview, EMEA and any other host answer `null`.
+ *
+ * @example
+ * workflowsOriginFor('https://acme-admin.okta.com'); // => 'https://acme.workflows.okta.com'
+ * workflowsOriginFor('https://acme.oktapreview.com'); // => null
+ */
+export function workflowsOriginFor(orgOrigin: string | null | undefined): string | null {
+  if (!orgOrigin || oktaOriginOf(orgOrigin) !== orgOrigin) return null;
+  const sub = /^https:\/\/([a-z0-9-]+)\.okta\.com$/.exec(oktaOrgKeyOf(orgOrigin) ?? '')?.[1];
+  return sub ? `https://${sub}.workflows.okta.com` : null;
 }
 
 /**
@@ -138,4 +203,22 @@ export function oktaAdminEntityUrl(
       }
       return `${origin}/admin/app/${target.name}/instance/${target.id}`;
   }
+}
+
+/**
+ * Link to one flow in Okta Workflows.
+ *
+ * @param workflowsOrigin - From {@link workflowsOriginFor}.
+ * @param externalId - The flow's external id, which its Workflows URL is keyed by.
+ * @returns The absolute URL, or `null` when either part is missing or unsafe.
+ */
+export function workflowsFlowUrl(
+  workflowsOrigin: string | null | undefined,
+  externalId: string | null | undefined,
+): string | null {
+  if (!workflowsOrigin || !externalId) return null;
+  if (!isWorkflowsUrl(workflowsOrigin)) return null;
+  if (new URL(workflowsOrigin).origin !== workflowsOrigin) return null;
+  if (!ID_SEGMENT_RE.test(externalId)) return null;
+  return `${workflowsOrigin}/app/flows/${externalId}`;
 }

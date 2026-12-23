@@ -11,7 +11,7 @@
  * behaviour proper is pinned in its own describe block.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RateLimitDetector, bucketOf } from './rateLimitDetector';
+import { RateLimitDetector, WORKFLOWS_BUCKET, bucketOf } from './rateLimitDetector';
 
 /** A fixed wall-clock instant used as "now" for every test. */
 const NOW_MS = 1_700_000_000_000;
@@ -36,6 +36,13 @@ describe('bucketOf', () => {
     ['/api/v1/rate-limit-settings/warning-threshold', '/api/v1/rate-limit-settings'],
   ])('buckets %s to %s', (endpoint, bucket) => {
     expect(bucketOf(endpoint)).toBe(bucket);
+  });
+
+  it('puts every Workflows path in one bucket, and nothing that only looks like one', () => {
+    expect(bucketOf('/app/api')).toBe(WORKFLOWS_BUCKET);
+    expect(bucketOf('/app/api/publisher/flo/{id}')).toBe(WORKFLOWS_BUCKET);
+    expect(bucketOf('/app/api/flo?group_id={id}')).toBe(WORKFLOWS_BUCKET);
+    expect(bucketOf('/app/apiary/0oaFAKE1')).toBe('/app/apiary/0oaFAKE1');
   });
 
   it('leaves a non-/api/v1 path in a bucket of its own', () => {
@@ -71,6 +78,24 @@ describe('RateLimitDetector', () => {
       });
       expect(d.getForEndpoint('/api/v1/groups')).toEqual(info);
       expect(d.getMostRestrictive()).toEqual(info);
+    });
+
+    it('reads the Workflows spelling, and keeps it out of the org-wide figure', () => {
+      const d = new RateLimitDetector();
+      d.parseHeaders(headers('100', '90', String(NOW_SECONDS + 60)), '/api/v1/groups');
+      const info = d.parseHeaders(
+        {
+          'x-ratelimit-limit': '6000',
+          'x-ratelimit-remaining': '3',
+          'x-ratelimit-reset': String(NOW_SECONDS + 60),
+        },
+        '/app/api/org',
+      );
+
+      expect(info).toMatchObject({ limit: 6000, remaining: 3, bucket: WORKFLOWS_BUCKET });
+      expect(d.getForBucket(WORKFLOWS_BUCKET)).toEqual(info);
+      expect(d.getMostRestrictive()?.bucket).toBe('/api/v1/groups');
+      expect(d.getState().globalLimit?.bucket).toBe('/api/v1/groups');
     });
 
     it('stores the path without its query, so a query-bearing request keeps no `?`', () => {

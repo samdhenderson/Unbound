@@ -59,6 +59,7 @@ export const CHAPTER_STANDING: Readonly<Record<FeatureChapterId, ChapterStanding
     note: 'An app has a page of its own for reading who can reach it and through what. That page cannot yet change an assignment or export what it shows.',
   },
   rules: { status: 'shipped' },
+  flows: { status: 'shipped' },
   policies: {
     status: 'unresolved',
     note: 'A policy opens onto a page that reads its rules in evaluation order. What a rule then demands (device, factors, session length) is not shown, and whether this tab deepens or folds into the others is undecided.',

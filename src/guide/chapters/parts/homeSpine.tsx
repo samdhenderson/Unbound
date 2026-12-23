@@ -32,6 +32,7 @@ const CAPS: TaskCapabilities = {
   canNavigateTo: () => true,
   canDraftRule: () => true,
   canOpenUsersReport: () => true,
+  canFindGroupFlows: () => true,
 };
 
 /**

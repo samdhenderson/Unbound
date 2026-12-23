@@ -399,6 +399,31 @@ describe('ApiScheduler plan ledger', () => {
       ).resolves.toMatchObject({ success: true });
     });
 
+    it('does not revive a request of that plan from its retry wait', async () => {
+      sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
+      scheduler = new ApiScheduler({ maxRetries: 3, retryDelay: 300 });
+      const read = scheduler.scheduleRequest(
+        '/api/v1/groups',
+        'GET',
+        undefined,
+        1,
+        'normal',
+        'w',
+        'export',
+      );
+      const outcome = read.then(
+        () => 'resolved',
+        (error) => error,
+      );
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+
+      scheduler.cancelPlan('export');
+
+      await expect(outcome).resolves.toBeInstanceOf(OperationCancelledError);
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(scheduler.getState().activeRequests).toBe(0);
+    });
+
     it('is a no-op for a plan that was never declared', () => {
       sendMessage.mockImplementation(respondHealthy());
       scheduler = new ApiScheduler({ maxRetries: 0 });

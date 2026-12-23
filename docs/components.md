@@ -150,6 +150,11 @@ Inside `components/shared` a raw element is acceptable only where the semantics 
 `PickerField` (a field that opens a picker dialog, `aria-haspopup="dialog"`) and `Switch`
 (`role="switch"` with `aria-checked`, a view setting such as the clause ledger's **Raw expression**;
 a filter toggle stays a `FilterPill`).
+
+A filter with no fixed number of values (Flows' apps and folders) is a `PickerField` that opens a searchable
+`Modal`, never a row of pills: a filter panel in the docked band cannot scroll. Render the `Modal` beside the
+panel, not inside it. React events bubble through a portal, so Escape in the picker would close the panel too.
+
 `MenuItemRow` (`<div role="menuitem">` or `menuitemcheckbox`) and `PopoverOptionRow`
 (`<div role="option">`) are not buttons: a menu line needs `aria-checked` and a disabled item that stays
 visible and named, and a combobox (a text field with a pop-up list of options) option must not be interactive, because focus stays in the field

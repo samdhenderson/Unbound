@@ -78,6 +78,15 @@ describe('reinjectContentScripts', () => {
     });
   });
 
+  it('still injects into a Workflows tab, which is not an Okta org', async () => {
+    tabsQuery.mockResolvedValue([{ id: 4, url: 'https://acme.workflows.okta.com/app/folders' }]);
+
+    const reinjectContentScripts = await loadModule();
+    await reinjectContentScripts();
+
+    expect(injectedTabIds()).toEqual([4]);
+  });
+
   it('iterates every content_scripts entry', async () => {
     setupChrome([
       { matches: ['https://*.okta.com/*'], js: ['assets/one.js'] },

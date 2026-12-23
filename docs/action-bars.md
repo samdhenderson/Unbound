@@ -116,8 +116,8 @@ Where that leaves an export:
    `export-rules`. Any other export on those rungs goes to the tier.
 3. **Otherwise the rung has no `primary`.**
 4. **A read-only rung may have no page verbs.** `actions` is then `[]` and `ActionBar`
-   draws no action row. `AppsListActionBar` and `PoliciesListActionBar` are this shape and
-   pass no `register` either.
+   draws no action row. `AppsListActionBar`, `FlowsListActionBar` and
+   `PoliciesListActionBar` are this shape and pass no `register` either.
 
 Rule 2 is policed by a comment above the descriptor array that enumerates every verb the
 rung offers in any state and which `primary` question each fails (`RulesListActionBar` is

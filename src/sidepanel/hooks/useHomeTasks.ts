@@ -28,6 +28,7 @@ import {
   type TaskRowView,
 } from '../components/home/spine/taskRegistry';
 import type { HomeSubject } from './useHomeSubject';
+import { useFlowsStoreIfMounted } from '../flows/flowsStore';
 
 type ChooseAction = Extract<TaskAction, { kind: 'choose' }>;
 
@@ -94,14 +95,19 @@ export function useHomeTasks({ nav, home }: UseHomeTasksOptions): HomeTasks {
     setFirst(null);
   }, []);
   const rows = useRef(new Map<string, HTMLElement>());
+  const flows = useFlowsStoreIfMounted();
+  // No provider, or an org with no known Workflows address: the flows row is not offered.
+  const canFindFlows = flows !== undefined && flows.tab.status !== 'unsupported';
+  const startGroupLookup = flows?.startGroupLookup;
 
   const caps = useMemo<TaskCapabilities>(
     () => ({
       canNavigateTo: nav.canNavigateTo,
       canDraftRule: nav.canDraftRule,
       canOpenUsersReport: nav.canOpenUsersReport,
+      canFindGroupFlows: () => canFindFlows,
     }),
-    [nav],
+    [nav, canFindFlows],
   );
 
   const { memberCount, groupType } = home.facts;
@@ -147,6 +153,7 @@ export function useHomeTasks({ nav, home }: UseHomeTasksOptions): HomeTasks {
       switch (action.kind) {
         case 'navigate':
           setChooserRow(null);
+          if (action.groupLookup) startGroupLookup?.();
           nav.navigateTo(action.intent);
           return;
         case 'choose':
@@ -154,7 +161,7 @@ export function useHomeTasks({ nav, home }: UseHomeTasksOptions): HomeTasks {
           return;
       }
     },
-    [nav, setChooserRow],
+    [nav, setChooserRow, startGroupLookup],
   );
 
   const pick = useCallback(
@@ -168,10 +175,11 @@ export function useHomeTasks({ nav, home }: UseHomeTasksOptions): HomeTasks {
         return;
       }
       setChooserRow(null);
+      if (chooserAction.groupLookup) startGroupLookup?.();
       if (then && first) nav.navigateTo(then.to(first, picked));
       else if (chooserAction.to) nav.navigateTo(chooserAction.to(picked));
     },
-    [chooser, chooserAction, first, nav, setChooserRow],
+    [chooser, chooserAction, first, nav, setChooserRow, startGroupLookup],
   );
 
   const { offer, use: takeOffer } = home;
