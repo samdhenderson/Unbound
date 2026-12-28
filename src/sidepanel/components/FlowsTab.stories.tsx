@@ -202,7 +202,7 @@ export const InsideStepsReading: Story = {
   },
 };
 
-/** Steps read: each row names the step and field, never the text around the match. */
+/** Steps read: each row names the step and marks the match. */
 export const InsideStepsRead: Story = {
   args: { query: SALES_GROUP_ID, store: { contents: CONTENTS } },
 };

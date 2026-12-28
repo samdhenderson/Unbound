@@ -26,6 +26,7 @@ import FlowsListPanel from './FlowsListPanel';
 import FlowsNotLoaded from './FlowsNotLoaded';
 import FlowsReadPrompt from './FlowsReadPrompt';
 import OffFlowsOffer from './OffFlowsOffer';
+import SearchedGroup from './SearchedGroup';
 import { filterChips } from './flowFilterWords';
 import {
   failedFoldersText,
@@ -182,6 +183,7 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
         </DetailSection>
       )}
       {searchingSteps && unread === 0 && <OffFlowsOffer count={coverage.offUnread.length} />}
+      <SearchedGroup query={searched} />
       {notSearched && <p className="text-xs text-neutral-600">{notSearched}</p>}
       {chips.length > 0 && !filtersOpen && (
         <ul aria-label="Filters in force" className="flex flex-wrap gap-(--sp-inline)">

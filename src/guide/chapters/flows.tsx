@@ -60,7 +60,10 @@ const SHOW: ShowSpec = {
   beats: [
     { caption: 'Every flow Workflows shows you, each with the folder it lives in.', hold: 4 },
     { caption: 'Type a word and one box searches every folder at once.', hold: 4 },
-    { caption: 'Paste a group id: each flow that holds it, and the step and field it is in.' },
+    {
+      caption:
+        'Paste a group id: each flow that holds it, and the step it is in, with the id marked.',
+    },
   ],
   render: (beat) =>
     beat === 0 ? (
@@ -136,13 +139,14 @@ const FlowsChapter: React.FC = () => {
           {
             text: (
               <HotLine scene="steps" n={1} {...steps}>
-                These two flows hold the id of one group. The row names the step and the field, and
-                never the text around the match, because a step can hold a secret.
+                These two flows hold the id of one group. The row names the step by its number and
+                marks the id where it is typed. A flow with more than three matches shows the first
+                three, then a button for the rest.
               </HotLine>
             ),
           },
         ]}
-        outro="Table names, and values a flow chooses while it runs, are not searched. A flow that looks a group up by name does not hold its id, but the group's own page looks for both."
+        outro="Table names, and values a flow chooses while it runs, are not searched. Neither are request contents and keys, which stay in the Workflows page. A flow that looks a group up by name does not hold its id, but the group's own page looks for both."
       >
         <Marker n={1}>
           <HotTarget scene="steps" n={1} {...steps}>

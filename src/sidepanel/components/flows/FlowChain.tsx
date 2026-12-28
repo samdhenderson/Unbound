@@ -18,10 +18,10 @@ const STEP = 20;
 const flowCount = (n: number, onOnly: boolean) =>
   `${n.toLocaleString()} ${n === 1 ? 'flow' : 'flows'}${onOnly ? ` that ${n === 1 ? 'is' : 'are'} on` : ''}`;
 
-/** `Step 3`, `Steps 3 and 6`, `Steps 2, 3 and 6`. */
-function stepText(numbers: number[]): string {
-  if (numbers.length === 1) return `Step ${numbers[0]}`;
-  return `Steps ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+/** `Step 3`, `Steps 3 and 5.B`, `Steps 2, 3 and 5.B.II`. */
+function stepText(places: string[]): string {
+  if (places.length === 1) return `Step ${places[0]}`;
+  return `Steps ${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}`;
 }
 
 interface RowsProps {

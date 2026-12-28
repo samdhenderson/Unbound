@@ -31,13 +31,34 @@ These limits are part of the exception:
    counts, and connections. The panel names a read and its ids; the
    content script builds the path. A tenth read needs this record's limits revisited.
 3. **Trimmed in the page.** The content script parses each answer and passes on named fields
-   only. `client_token` never leaves the page.
+   only. `client_token` never leaves the page, nor does text typed where secrets go (below).
 4. **Memory only.** Nothing read from Workflows is stored, logged or exported.
 5. **Through the scheduler**, in one bucket of its own. A run over many flows is paced at 1,200
    requests a minute or fewer. Runs are paced one by one, not together.
 6. **Withhold when the shape is wrong.** An answer that differs from the tested one fails as
    unreadable. It never reads as an empty list or an empty flow, and the panel says when a
    search was incomplete.
+
+**Text typed into a step is shown.** The admin can already read it in Workflows, and the panel
+already held it in memory so a search could look through it. Hiding it only meant a search could
+say where a match was and not what it was. Limit 4 still covers it.
+
+**Text typed where secrets go stays in the Workflows page.** Workflows marks no field as secret, so
+[`secretFields.ts`](../../src/shared/workflows/secretFields.ts) goes by the card, the field's group,
+its name and the shape of what it holds:
+
+- everything typed into a card that sends an API request, and into a field group for a request or
+  credentials;
+- the key, passphrase, secret and salt fields of encryption, signing and JWT cards;
+- a field named like a password, secret, token, API key or authorization;
+- text shaped like an authorization header, a signed token or a private key, or JSON that names
+  one of the fields above.
+
+The panel is told only that something was typed there, and shows `Not shown`, or one line for a whole
+request. A value linked from
+another step still shows its source, because a link holds no text. Text set into a secret by name is
+kept back with it. A secret typed as ordinary text into an ordinary field is shown. In a table filter
+only the shape of each side is checked, and a name typed for a field is not checked at all.
 
 A Workflows tab answers these reads and nothing else. The general request path, the SAML
 action and the page readers are refused there, because they are written for the Okta org.
@@ -66,18 +87,29 @@ a row that lead to no new folder. What is left counts as missing. One production
 connector flows were first listed this way, but an older project's name is not in that answer, so
 the panel says the name was not read.
 
-**A list or a set of pairs is searched without its layout.** Every name and value inside is kept
-as text, because an id can be on either side of a pair. The page still shows none of it. A table
-filter is the one layout read by name: its columns and typed values are kept, and the words and
-card ids around them are not.
+**A field is read by the markers Workflows stores beside it.** They say whether a field was added by
+hand, picked from a menu or hidden, so a card the panel has never seen still reads. Lookup keeps a
+reader of its own. The markers `custom`, `forceHide`, `proxy`, `table` and `expr` are known from
+Okta's public templates and have not been confirmed in a live flow. Each is optional, so one that is
+missing or in another shape costs a detail of that field and the flow still loads.
 
-**A name an admin typed is searched apart from the panel's own labels.** A Lookup stores its left
-side as a field's name, and Assign, Return and Construct store their row names the same way. The
-panel keeps that text for search. A Lookup's can be an email or an id, so the page and a match say
-`Row 2` and never the text.
+**A list or a set of pairs is read without its layout.** Every name and value inside is kept as
+text, because an id can be on either side of a pair. The page shows them side by side and does not
+say which belongs to which. A table filter's layout is known, so it reads as column, comparison and
+value.
+
+**A name an admin typed is kept apart from the panel's own labels.** A Lookup stores its left side
+as a field's name, and Assign, Return and Construct store their row names the same way. That text is
+searched and shown like any other typed text, and a label from the console is not searched.
+
+**Object Construct nests a dotted name.** Run in the test org, rows named `profile.team` and
+`profile.role` returned one `profile` object, so the page nests them. No other card was tested, so
+their names stay as typed.
 
 **A link outranks a leftover value.** A number, a true or false, or an object that another card
-fills can still hold what was there before, so the link is believed.
+fills can still hold what was there before, so the link is believed. The inputs of a card that
+starts a flow keep what was typed to try the flow out. Those values are dropped, because the flow
+never uses them and a search would match them.
 
 **A hidden `expand` card is followed and never shown.** Workflows adds one to pass on a value from
 inside an object. The field names the step behind it, and its links are left out of the running
@@ -102,8 +134,18 @@ read, so a helper in a project never claims that nothing calls it.
   folders have subfolders. `GET /group?org_id=` lists the same folders without that field, so
   each top folder costs one more read and `GET` stays the only method.
 
+- **Keep typed text hidden and name only the step and field.** This was the first version. A Lookup
+  read as `Row 2`, and an admin had to open Workflows to learn what a match was. It protected
+  little, since the same admin can read the text there.
+- **Hold request contents in the panel and leave them off the page.** A search could then still
+  confirm that a secret is there, so they are not passed on at all.
+
 ## Consequences
 
+- A group id typed inside an API request is not found by search or on the group's page. A miss
+  says that request contents and keys are not searched.
+- Join and Get Multiple are not read further yet. A value that passes through a Join shows as
+  `Not read`.
 - Okta can change or remove these calls without notice. The feature then says it cannot read
   Workflows. Nothing else in the panel depends on it.
 - Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has

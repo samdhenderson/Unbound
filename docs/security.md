@@ -69,8 +69,7 @@ user gesture and does nothing without a logged-in Okta tab.
 
 **Content-script re-injection.** On install or update, MV3 orphans the content script in
 every open Okta tab without injecting the new one.
-[`reinjectContentScripts.ts`](../src/background/reinjectContentScripts.ts) closes that gap
-(its `scripting` permission is covered in §7). A liveness-probe claim
+[`reinjectContentScripts.ts`](../src/background/reinjectContentScripts.ts) closes that gap. A liveness-probe claim
 (`window.__oktaUnboundClaim`) in [`content/index.ts`](../src/content/index.ts) keeps a tab
 from running two listeners.
 
@@ -108,7 +107,7 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
 
 - **Foreign-sender rejection.** The `chrome.runtime.onMessage` listener opens with
   `sender.id !== chrome.runtime.id → reject`, before any action dispatch, and the content
-  script's `handleMessage` does the same. This defends against other installed extensions.
+  script's `handleMessage` does the same.
 - **Tab-origin rejection.** `rejectIfFromTab` rejects any message with `sender.tab` set, so a
   content script (a page context) can never drive an authenticated Okta request. It fronts
   `scheduleApiRequest`, `scheduleWorkflowsRead`, `pauseScheduler`, `resumeScheduler`, `clearSchedulerQueue`,
@@ -124,7 +123,6 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
   characters, and `logQuery` a boolean. Anything else is rejected, never coerced. The
   cap bounds what reaches the stored request log; `shared/requestLog.ts` re-applies it for
   background-internal callers.
-  `logQuery: false` only narrows what the log stores.
 - **`updateOperationPlan` is validated and gates only a declared pace.** `isValidPlanUpdate`
   caps the plan id (64), plan name (80) and leg count (16), holds every leg `endpoint` to the
   same single-`/` shape, and holds `maxPerMinute` to an integer from 1 to
@@ -145,8 +143,7 @@ All controls below are in [`background/index.ts`](../src/background/index.ts) un
 - **No external surface.** No `externally_connectable` key in the manifest and no
   `onMessageExternal` listener anywhere in `src/`.
 - **The one non-API fetch: `extractSamlResponse`.** The Explorer's SAML pane can follow an
-  app's sign-on link ([`content/samlRequest.ts`](../src/content/samlRequest.ts)). It is its
-  own action because `makeApiRequest` parses a body only for JSON. The page is fetched inside
+  app's sign-on link ([`content/samlRequest.ts`](../src/content/samlRequest.ts)). The page is fetched inside
   the content script and **only the base64 `SAMLResponse` crosses back**: never the HTML, a
   fragment of it or a header, and a failure is reported without the URL. It runs the same
   same-origin and normalisation guards and sender validation as every other fetch, and takes
@@ -165,8 +162,7 @@ Enforced at the single fetch choke point,
 
 - **Same-origin path guard.** `isSameOriginPath(endpoint)` rejects non-strings, anything not
   starting with a single `/`, and `//host`, then re-parses `new URL(endpoint, window.location.origin)`
-  and requires the origin to match the current Okta page. It repeats the background's check independently. The origin is never
-  taken from the message.
+  and requires the origin to match the current Okta page. The origin is never taken from the message.
 - **Path-normalisation guard.** `isNormalizedPath(endpoint)`
   ([`shared/utils/apiPath.ts`](../src/shared/utils/apiPath.ts)) requires the path to survive
   a parse unchanged (`new URL(path, origin).pathname === path`). The URL is built by
@@ -178,9 +174,8 @@ Enforced at the single fetch choke point,
 - **Response-header allow-list.** Only six headers cross the message boundary back to the
   background: `FORWARDED_RESPONSE_HEADERS` = `link`, `x-rate-limit-limit`,
   `x-rate-limit-remaining`, `x-rate-limit-reset`, `x-total-count`, `x-okta-request-id`,
-  projected by `collectForwardedHeaders`. Each has a named consumer, and adding a key means
-  naming one: the rate-limit trio feeds `rateLimitDetector.parseHeaders`; `link` drives every
-  paginated walk; `x-total-count` feeds `syncMeta.readTotalCount` and the app-assignment count
+  projected by `collectForwardedHeaders`. Adding a key means naming its consumer:
+  the rate-limit trio feeds `rateLimitDetector.parseHeaders`; `link` drives every paginated walk; `x-total-count` feeds `syncMeta.readTotalCount` and the app-assignment count
   probe; `x-okta-request-id` is recorded for this panel's own writes so Activity can name this
   panel as the actor. The failure arm carries them too, because only a 429's headers say when the scheduler may
   resume. Pinned by
@@ -206,6 +201,11 @@ name.
   page, and every other action is refused on a Workflows page.
 - **Only named fields leave the page** ([`schemas/workflows.ts`](../src/shared/schemas/workflows.ts)).
   `client_token`, which a flow list carries, never does (`content/workflowsRead.test.ts`).
+- **API request contents, credentials, keys and values shaped like a token stay in the page.**
+  Workflows marks no secrets, so [`secretFields.ts`](../src/shared/workflows/secretFields.ts) goes
+  by card, group, field name and value shape.
+- **Other typed text is shown**, since the admin can already read it in Workflows, even a secret
+  in an ordinary field, table filter or (any shape) field name.
 - **It fails closed.** A redirect counts as an ended session. Non-JSON and any other shape fail
   as unreadable. A failure carries a fixed sentence, a status and the rate-limit headers, never
   the answer.
@@ -337,7 +337,7 @@ name.
   - A single-user profile-update entry carries the **prior and new values** of the attributes
     it touched. Prior values are kept for the first `MAX_CAPTURED_ATTRIBUTES` (25) attributes,
     and every value is bounded at `MAX_CAPTURED_VALUE_CHARS` (1024). An over-cap value is omitted, not truncated, since
-    a prefix is still PII (personal data), and the change is marked unrestorable.
+    a prefix is still PII, and the change is marked unrestorable.
   - A bulk profile-set entry carries one prior value per user, for at most
     `MAX_CAPTURED_COHORT` (100) users and `MAX_CAPTURED_BULK_VALUE_CHARS` (256) characters
     each. A run over the cohort cap is refused before it writes.
@@ -363,7 +363,7 @@ name.
 - **API request log (bounded and redacted).**
   [`shared/requestLog.ts`](../src/shared/requestLog.ts) keeps a rolling log of every
   settled request in `chrome.storage.session` under `apiRequestLog`, captured in the scheduler.
-  Session storage is memory only, so the log is never on disk and is gone when the browser closes. Endpoints pass through
+  The log is never on disk and is gone when the browser closes. Endpoints pass through
   `redactEndpoint` ([`shared/utils/redact.ts`](../src/shared/utils/redact.ts)) before they
   reach storage: each path segment and query value is percent-decoded, then Okta-id-shaped,
   email-shaped and phone-shaped substrings become placeholders. The log holds at most 50
@@ -403,7 +403,7 @@ name.
   attribute values from those users on screen, each cut at `VARIANT_VALUE_MAX_CHARS` (60).
   They are never logged, stored or exported.
 - **Okta Workflows (memory only).** Folders, flows, connections and step text, which can hold a
-  secret, are never logged, stored or exported. The request log keeps a read's route without ids.
+  secret (§5), are never logged, stored or exported. The request log keeps a read's route without ids.
   Only the list's view (`okta_unbound_flows_layout`) is stored.
 - **Working set (Home).** [`shared/storage/workingSetStore.ts`](../src/shared/storage/workingSetStore.ts)
   persists pinned and recently-viewed entities in one `chrome.storage.local` key, scoped by

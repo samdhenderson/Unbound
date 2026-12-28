@@ -4,7 +4,7 @@
  * where the search matched. The whole row opens the flow.
  *
  * @remarks
- * - A match names the step and field, never the text around it, which can hold a secret.
+ * - The matches' own button sits beside the button that opens the flow, never inside it.
  * - The cards read "Uses", A to Z, so the line never reads as a running order.
  *
  * @see docs/component-primitives.md
@@ -15,7 +15,7 @@ import Icon from '../shared/Icon';
 import type { FlowListRow } from '../../flows/flowModel';
 import FlowBadges from './FlowBadges';
 import FolderPath from './FolderPath';
-import { placesText } from './flowsListClaims';
+import FlowMatches from './FlowMatches';
 
 /** Props for {@link FlowRow}. */
 export interface FlowRowProps {
@@ -30,32 +30,28 @@ const FlowRow: React.FC<FlowRowProps> = ({ row, onOpen }) => {
   const { flow, folderPath, uses, places } = row;
   const usesText = `Uses ${uses.join(', ')}`;
   return (
-    <ListRow
-      className="relative flex items-center justify-between gap-4"
-      testId={`flow-${flow.id}`}
-    >
+    <ListRow className="relative" testId={`flow-${flow.id}`}>
       <StretchedButton label="Open flow" describedBy={nameId} onClick={onOpen} />
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex flex-wrap items-center gap-(--sp-inline)">
-          <h3 id={nameId} className="min-w-0 break-words text-sm font-semibold text-neutral-900">
-            {flow.name}
-          </h3>
-          <FlowBadges flow={flow} />
-        </div>
-        <p className="break-words text-xs text-neutral-600">
-          <FolderPath path={folderPath} />
-        </p>
-        {places.length > 0 ? (
-          <p className="mt-0.5 break-words text-xs text-neutral-600">{placesText(places)}</p>
-        ) : (
-          uses.length > 0 && (
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-(--sp-inline)">
+            <h3 id={nameId} className="min-w-0 break-words text-sm font-semibold text-neutral-900">
+              {flow.name}
+            </h3>
+            <FlowBadges flow={flow} />
+          </div>
+          <p className="break-words text-xs text-neutral-600">
+            <FolderPath path={folderPath} />
+          </p>
+          {places.length === 0 && uses.length > 0 && (
             <p className="mt-0.5 truncate text-xs text-neutral-600" title={usesText}>
               {usesText}
             </p>
-          )
-        )}
+          )}
+        </div>
+        <Icon type="chevron-right" size="sm" className="shrink-0 text-neutral-400" />
       </div>
-      <Icon type="chevron-right" size="sm" className="shrink-0 text-neutral-400" />
+      <FlowMatches places={places} flowName={flow.name} />
     </ListRow>
   );
 };

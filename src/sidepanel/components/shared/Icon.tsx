@@ -44,6 +44,7 @@ export const ICON_TYPES = [
   'minus',
   'search',
   'link',
+  'flow',
   'external-link',
   'handoff',
   'pin',

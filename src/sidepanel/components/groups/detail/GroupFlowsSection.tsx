@@ -1,16 +1,16 @@
 /**
  * @module sidepanel/components/groups/detail/GroupFlowsSection
  * @description The group page's Flows card: which flows mention this group by id or name. It reads only
- * on a press, and counts or says "none" only for flows it read: those that are on, until the reader asks
+ * on a press, and says "none" only for flows it read: those that are on, until the reader asks
  * for the rest. @see docs/claims.md
  */
 import React from 'react';
 import { AlertMessage, Button, DetailSection, LoadingSpinner } from '../../shared';
-import FlowRow from '../../flows/FlowRow';
 import FlowsFailureAlert from '../../flows/FlowsFailureAlert';
 import FlowsReadPrompt from '../../flows/FlowsReadPrompt';
 import OffFlowsOffer from '../../flows/OffFlowsOffer';
-import { listGapText, unreadFieldsText } from '../../flows/flowsListClaims';
+import { KEPT_BACK, listGapText, NOT_TYPED, unreadFieldsText } from '../../flows/flowsListClaims';
+import GroupFlowMentions from './GroupFlowMentions';
 import WithheldMark from '../../rules/builder/preview/WithheldMark';
 import { useFlowsStoreIfMounted, type FlowsStore } from '../../../flows/flowsStore';
 import { flowsMentioning } from '../../../flows/groupLookup';
@@ -64,6 +64,7 @@ const Results: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store
     unreadFields === null;
   const onOnly = coverage.offUnread.length > 0;
   const matches = onOnly ? rows.filter(({ flow }) => flow.on).length : rows.length;
+  const notRead = coverage.unread.length + coverage.offUnread.length + coverage.failed;
   const flowFailures = [...catalog.flows.keys()].flatMap((id) => {
     const state = contents.get(id);
     return state?.status === 'failed' ? [state.failure] : [];
@@ -73,79 +74,66 @@ const Results: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store
   const readAll = () => void store.readAll();
 
   return (
-    <>
-      <h3 className="text-xs font-medium text-neutral-600">
-        Mentions this group in a step
-        {complete && ` (${matches}${onOnly ? ' on' : ''})`}
-      </h3>
-      <p className="mt-0.5 text-xs text-neutral-500">
-        A mention is this group&apos;s id or exact name typed into a step. It does not say what the
-        flow does with it. Tables and groups chosen while a flow runs are not read.
-      </p>
-      <div className="mt-2 space-y-2">
-        {list.refreshFailure && (
-          <FlowsFailureAlert
-            subject="The flows did not reload."
-            failures={[list.refreshFailure]}
-            tab={tab}
-            onRetry={reload}
-            onOpenWorkflows={store.openWorkflows}
-          />
-        )}
-        {!readingAll && flowFailures.length > 0 && (
-          <FlowsFailureAlert
-            subject={`${coverage.failed} of ${pluralize(coverage.total, { one: 'flow', other: 'flows' })} did not load.`}
-            failures={flowFailures}
-            tab={tab}
-            onRetry={readAll}
-            onOpenWorkflows={store.openWorkflows}
-          />
-        )}
-        {catalog.failedFolders.size > 0 && (
-          <FlowsFailureAlert
-            subject={`${pluralize(catalog.failedFolders.size, { one: 'folder', other: 'folders' })} did not load.`}
-            failures={[...catalog.failedFolders.values()]}
-            tab={tab}
-            onRetry={reload}
-            onOpenWorkflows={store.openWorkflows}
-          />
-        )}
-        {gapText && <AlertMessage message={{ type: 'warning', text: gapText }} />}
-        {!busy && coverage.unread.length > 0 && (
-          <p className="text-sm text-neutral-600">
-            {`Read ${coverage.read.toLocaleString()} of ${pluralize(coverage.total, { one: 'flow', other: 'flows' })}.`}
-          </p>
-        )}
-        {!busy && unreadFields && <p className="text-sm text-neutral-600">{unreadFields}</p>}
-        {complete && matches === 0 && (
-          <p className="text-sm text-neutral-500">
-            {onOnly
-              ? 'No step in a flow that is on mentions this group by id or name.'
-              : 'No flow step mentions this group by id or name.'}
-          </p>
-        )}
-        {rows.map((row) => (
-          <FlowRow key={row.flow.id} row={row} onOpen={() => store.openFlow(row.flow.id)} />
+    <div className="space-y-2">
+      {list.refreshFailure && (
+        <FlowsFailureAlert
+          subject="The flows did not reload."
+          failures={[list.refreshFailure]}
+          tab={tab}
+          onRetry={reload}
+          onOpenWorkflows={store.openWorkflows}
+        />
+      )}
+      {!readingAll && flowFailures.length > 0 && (
+        <FlowsFailureAlert
+          subject={`${coverage.failed} of ${pluralize(coverage.total, { one: 'flow', other: 'flows' })} did not load.`}
+          failures={flowFailures}
+          tab={tab}
+          onRetry={readAll}
+          onOpenWorkflows={store.openWorkflows}
+        />
+      )}
+      {catalog.failedFolders.size > 0 && (
+        <FlowsFailureAlert
+          subject={`${pluralize(catalog.failedFolders.size, { one: 'folder', other: 'folders' })} did not load.`}
+          failures={[...catalog.failedFolders.values()]}
+          tab={tab}
+          onRetry={reload}
+          onOpenWorkflows={store.openWorkflows}
+        />
+      )}
+      {gapText && <AlertMessage message={{ type: 'warning', text: gapText }} />}
+      {!busy && coverage.unread.length > 0 && (
+        <p className="text-sm text-neutral-600">
+          {`${pluralize(notRead, { one: 'flow', other: 'flows' })} not read.`}
+        </p>
+      )}
+      {!busy && unreadFields && <p className="text-sm text-neutral-600">{unreadFields}</p>}
+      {complete && matches === 0 && (
+        <p className="text-sm text-neutral-500">
+          {onOnly
+            ? 'No step in a flow that is on mentions this group by id or name.'
+            : 'No flow step mentions this group by id or name.'}{' '}
+          {KEPT_BACK} {NOT_TYPED}
+        </p>
+      )}
+      <GroupFlowMentions rows={rows} onOpenFlow={store.openFlow} />
+      {busy && (
+        <LoadingSpinner
+          size="sm"
+          message={readingAll ? 'Reading flows…' : 'Listing flows…'}
+          centered
+        />
+      )}
+      {!readingAll &&
+        coverage.unread.length > 0 &&
+        (tab.status === 'ready' ? (
+          <FlowsReadPrompt requests={coverage.unread.length + coverage.failed} onRead={readAll} />
+        ) : (
+          <TabPrompt store={store} />
         ))}
-        {busy && rows.length === 0 && (
-          <LoadingSpinner
-            size="sm"
-            message={readingAll ? 'Reading flows…' : 'Listing flows…'}
-            centered
-          />
-        )}
-        {!readingAll &&
-          coverage.unread.length > 0 &&
-          (tab.status === 'ready' ? (
-            <FlowsReadPrompt requests={coverage.unread.length + coverage.failed} onRead={readAll} />
-          ) : (
-            <TabPrompt store={store} />
-          ))}
-        {!busy && coverage.unread.length === 0 && (
-          <OffFlowsOffer count={coverage.offUnread.length} />
-        )}
-      </div>
-    </>
+      {!busy && coverage.unread.length === 0 && <OffFlowsOffer count={coverage.offUnread.length} />}
+    </div>
   );
 };
 
@@ -204,7 +192,7 @@ const GroupFlowsSection: React.FC<{ group: MentionedGroup }> = ({ group }) => {
   if (!store || store.tab.status === 'unsupported') return null;
   if (store.tab.status === 'none' && !store.groupLookup) return null;
   return (
-    <DetailSection title="Flows">
+    <DetailSection title="Flows that mention this group">
       <Body store={store} group={group} />
     </DetailSection>
   );

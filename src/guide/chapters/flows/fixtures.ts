@@ -3,7 +3,7 @@
  * @description The Flows chapter's fixtures: four flows in their folders, and the two that hold one group's id.
  * @see docs/guide.md
  */
-import type { FlowListRow } from '../../../sidepanel/flows/flowModel';
+import type { FlowListRow, FlowMatchPlace } from '../../../sidepanel/flows/flowModel';
 
 const row = (
   id: number,
@@ -63,10 +63,18 @@ export const flows: FlowListRow[] = [
 /** The group id searched for in the second scene. */
 export const GROUP_ID = '00gFAKE7sales';
 
-/** The flows whose steps hold {@link GROUP_ID}, each naming where. */
+const held = (place: string, step: string): FlowMatchPlace => ({
+  place,
+  step,
+  part: 'value',
+  field: 'Group ID',
+  text: { before: '', hit: GROUP_ID, after: '' },
+});
+
+/** The flows whose steps hold {@link GROUP_ID}, each saying where. */
 export const holdsGroup: FlowListRow[] = [
-  { ...flows[0], places: [{ step: 'List Group Members', field: 'Group ID' }] },
-  { ...flows[2], places: [{ step: 'Add User to Group', field: 'Group ID' }] },
+  { ...flows[0], places: [held('2', 'List Group Members'), held('3.A', 'Remove User from Group')] },
+  { ...flows[2], places: [held('4', 'Add User to Group')] },
 ];
 
 /** The flows whose name, folder or cards hold the text. */

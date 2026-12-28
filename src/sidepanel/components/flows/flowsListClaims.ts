@@ -34,11 +34,29 @@ export function folderCountText({ total, failed, own, children }: FolderNode): s
   return own === 0 && children.length === 0 ? 'Did not load' : 'Partly loaded';
 }
 
-/** Where a search matched: the steps and fields, never the text there, which can be a secret. */
-export function placesText(places: readonly FlowMatchPlace[]): string {
-  const names = places.map(({ step, field }) => (field === null ? step : `${step}, ${field}`));
-  return `In ${names.join(' · ')}`;
+/** An added row Workflows numbers but does not name, which reads as part of where the match is. */
+const ITEM = /^Item \d+$/;
+
+/** Whether {@link placeText} already names the field. */
+export const isNumberedItem = (field: string | null): boolean => field !== null && ITEM.test(field);
+
+/** Where a match is: `Step 5.B, List Construct, item 2`. No number where none is known. */
+export function placeText({ place, step, part, field }: FlowMatchPlace): string {
+  return [
+    place !== null && `Step ${place}`,
+    step,
+    part === 'connection' && 'Connection',
+    field !== null && isNumberedItem(field) && field.toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
+
+/** What typed text the panel never holds, said wherever a miss is. */
+export const KEPT_BACK = 'Request contents and keys are not searched.';
+
+/** What a step names without typing it. */
+export const NOT_TYPED = 'Table names and values chosen while a flow runs are not searched.';
 
 /** Why the list is incomplete when no folder failed, or `null` when it is complete or one did. */
 export function listGapText(catalog: FlowsCatalog): string | null {
@@ -79,7 +97,7 @@ export function notSearchedText({
 }: SearchEvidence): string | null {
   const stepsRead = coverage.unread.length === 0 && coverage.failed === 0;
   const left = [
-    stepsRead && 'Table names and values chosen while a flow runs are not searched.',
+    stepsRead && NOT_TYPED,
     catalog.connectionsFailed && 'Connection names did not load, so they are not searched.',
     stepsRead && unreadFieldsText(unreadFields),
   ].filter(Boolean);
@@ -114,5 +132,7 @@ export function noMatchText({ list, query, reading, ...evidence }: NoMatchEviden
         : coverage.offUnread.length > 0
           ? 'No match in what was read'
           : 'No matching flows';
-  return { title, description: notSearchedText(evidence) ?? undefined };
+  // With steps still unread, the title already says only the list was searched.
+  const limits = [coverage.unread.length === 0 && KEPT_BACK, notSearchedText(evidence)];
+  return { title, description: limits.filter(Boolean).join(' ') || undefined };
 }

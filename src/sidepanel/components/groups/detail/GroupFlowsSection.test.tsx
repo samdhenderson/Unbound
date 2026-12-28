@@ -2,7 +2,7 @@
  * When the Flows card shows, what it may claim from partial reads, and what its presses ask for.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GroupFlowsSection from './GroupFlowsSection';
 import { FlowsStoreContext, type FlowsStore } from '../../../flows/flowsStore';
@@ -46,8 +46,9 @@ const reloading = (
   over: Partial<Extract<FlowsStore['list'], { status: 'ready' }>>,
 ): FlowsStore['list'] => ({ ...listed(), ...over }) as FlowsStore['list'];
 
-const NONE_LINE = 'No flow step mentions this group by id or name.';
-const LIMIT_LINE = /does not say what the\s+flow does with it/;
+const NONE_LINE = /^No flow step mentions this group by id or name\./;
+const KEPT_BACK = /Request contents and keys are not searched\./;
+const GAP = /not read\.|did not load|does not read/;
 
 describe('GroupFlowsSection', () => {
   it('is absent without a provider', () => {
@@ -93,16 +94,18 @@ describe('GroupFlowsSection', () => {
     expect(readAll).toHaveBeenCalledOnce();
   });
 
-  it('counts the matches once every flow is read, and opens one', async () => {
+  it('lists the matches by id with their steps, and opens one', async () => {
     const openFlow = vi.fn();
     show({ list: listed(), contents: ALL_READ, openFlow });
-    expect(screen.getByRole('heading', { name: /in a step \(2\)/ })).toBeInTheDocument();
-    expect(screen.getByText(LIMIT_LINE)).toBeInTheDocument();
+    const byId = within(screen.getByRole('list', { name: 'By ID' }));
+    expect(byId.getAllByRole('button')).toHaveLength(2);
+    expect(byId.getAllByText('Add User to Group')).toHaveLength(2);
+    expect(byId.getAllByText('In People Ops')).toHaveLength(2);
+    expect(screen.queryByRole('heading', { name: 'By name' })).not.toBeInTheDocument();
     expect(screen.queryByText('Unrelated report')).not.toBeInTheDocument();
-    // Either match: the row's own order and accessible name belong to the list.
-    const [first] = screen.getAllByRole('button', { name: /Sales starter|Nightly|Open flow/ });
-    await userEvent.click(first);
-    expect(openFlow).toHaveBeenCalledOnce();
+    expect(screen.queryByText(GAP)).not.toBeInTheDocument();
+    await userEvent.click(byId.getByRole('button', { name: 'Sales starter access' }));
+    expect(openFlow).toHaveBeenCalledExactlyOnceWith(11);
   });
 
   it('finds the group by name inside a list or a set of pairs', () => {
@@ -130,24 +133,28 @@ describe('GroupFlowsSection', () => {
       list: listed(),
       contents: new Map(NONE_HOLD).set(13, { status: 'read', content: lookup }),
     });
-    expect(screen.getByRole('heading', { name: /in a step \(1\)/ })).toBeInTheDocument();
-    expect(screen.getByText('Unrelated report')).toBeInTheDocument();
-    expect(screen.getByText('In Lookup, Values')).toBeInTheDocument();
+    const byName = within(screen.getByRole('list', { name: 'By name' }));
+    expect(byName.getByRole('button', { name: 'Unrelated report' })).toBeInTheDocument();
+    expect(byName.getByText('Lookup')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'By ID' })).not.toBeInTheDocument();
     expect(screen.queryByText(/4417/)).not.toBeInTheDocument();
   });
 
   it('says none only when every flow is read', () => {
     show({ list: listed(), contents: NONE_HOLD });
     expect(screen.getByText(NONE_LINE)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /in a step \(0\)/ })).toBeInTheDocument();
-    expect(screen.getByText(LIMIT_LINE)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^By/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(GAP)).not.toBeInTheDocument();
   });
 
-  it('limits the count and "none" to flows that are on until the off ones are read', async () => {
+  it('limits "none" to flows that are on until the off ones are read', async () => {
     const readAll = vi.fn(async () => {});
     const on = (contents: typeof ALL_READ) => new Map([...contents].filter(([id]) => id !== 12));
     const { unmount } = show({ list: listed(), contents: on(ALL_READ), readAll });
-    expect(screen.getByRole('heading', { name: /in a step \(1 on\)/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'By ID' })).getAllByRole('button')).toHaveLength(
+      1,
+    );
+    expect(screen.getByText('1 flow that is off was not read.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Read off flows/ }));
     expect(readAll).toHaveBeenCalledWith({ includeOff: true });
     unmount();
@@ -195,28 +202,36 @@ describe('GroupFlowsSection', () => {
         contents: NONE_HOLD,
       },
     ],
-  ])('states no count and no "none" while %s', (_name, over: Partial<FlowsStore>) => {
+  ])('states no "none" while %s', (_name, over: Partial<FlowsStore>) => {
     show(over);
     expect(
-      screen.getByRole('heading', { name: 'Mentions this group in a step' }),
+      screen.getByRole('heading', { name: 'Flows that mention this group' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(NONE_LINE)).not.toBeInTheDocument();
-    expect(screen.getByText(LIMIT_LINE)).toBeInTheDocument();
   });
 
-  it('says why there is no count: fields not read, or flows not read', () => {
+  it('says what is missing: fields not read, or flows not read', () => {
     const { unmount } = show({ list: listed(), contents: UNREAD_FIELD });
     expect(screen.getByText('1 flow holds a field the panel does not read.')).toBeInTheDocument();
     unmount();
     show({ list: listed(), contents: ONE_READ });
-    expect(screen.getByText('Read 1 of 2 flows.')).toBeInTheDocument();
+    expect(screen.getByText('2 flows not read.')).toBeInTheDocument();
   });
 
-  it('names what it does not read', () => {
-    show({ list: listed(), contents: NONE_HOLD });
-    expect(
-      screen.getByText(/Tables and groups chosen while a flow runs are not read/),
-    ).toBeInTheDocument();
+  it('names what it does not search, only where it says none', () => {
+    const { unmount } = show({ list: listed(), contents: NONE_HOLD });
+    expect(screen.getByText(KEPT_BACK)).toHaveTextContent(
+      /Table names and values chosen while a flow runs are not searched/,
+    );
+    unmount();
+    show({ list: listed(), contents: ALL_READ });
+    expect(screen.queryByText(KEPT_BACK)).not.toBeInTheDocument();
+  });
+
+  it('says it is still reading, matches or none', () => {
+    show({ list: listed(), contents: ONE_READ, readingAll: { done: 1, total: 3 } });
+    expect(screen.getByRole('button', { name: 'Sales starter access' })).toBeInTheDocument();
+    expect(screen.getByText('Reading flows…')).toBeInTheDocument();
   });
 
   it('retries the flows that did not load', async () => {

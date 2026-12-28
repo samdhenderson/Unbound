@@ -5,10 +5,42 @@
  */
 import type { FlowBranchName, FlowStep, WorkflowsFlow } from '../../shared/workflows/types';
 
-/** Where a search matched. Names a step and field, never the text around the match. */
+/** Text cut to what surrounds a match. `hit` is empty where nothing in it matched. */
+export interface FlowMatchText {
+  before: string;
+  hit: string;
+  after: string;
+}
+
+/** A value from another step, beside a match. */
+export interface FlowMatchPassed {
+  kind: 'passed';
+  /** Its step's place, or `null` when the order is unknown. */
+  place: string | null;
+  name?: string;
+  path?: string;
+}
+
+/** One side of a row or a condition: typed text, a passed value, or the panel's words. */
+export type FlowMatchSide = FlowMatchText | FlowMatchPassed | string;
+
+/** Where a search matched inside a flow, and what it matched there. */
 export interface FlowMatchPlace {
+  /** The step's place, `5.B.II`, or `null` when its order is unknown or its steps are not read. */
+  place: string | null;
   step: string;
+  /** What matched: the card's name, its connection's, or a field's typed name or value. */
+  part: 'card' | 'connection' | 'name' | 'value';
+  /** The field's label, for a match in a field. */
   field: string | null;
+  /** The matched text, for a match in a field. */
+  text: FlowMatchText | null;
+  /** The whole of what the match is part of: a Lookup's row, or a condition. */
+  within?:
+    | { kind: 'lookup'; when: FlowMatchSide; returns: FlowMatchSide }
+    | { kind: 'condition'; left: FlowMatchSide; word: string; right: FlowMatchSide | null };
+  /** How a step mentions a group, where a group is what was looked for. */
+  by?: 'id' | 'name';
 }
 
 export interface FlowListRow {
@@ -65,8 +97,8 @@ export interface ChainRow {
   /** `null` for a flow id no folder listed. */
   flow: WorkflowsFlow | null;
   folderPath: string[] | null;
-  /** Step numbers in the calling flow, or `null` when its order is unknown. */
-  stepNumbers: number[] | null;
+  /** Places in the calling flow, `5.B.II`, or `null` when its order is unknown. */
+  stepNumbers: string[] | null;
   /**
    * How many flows it leads to next. `null` when its steps or one of its calls are not read, and
    * among callers until every flow is read.
@@ -85,9 +117,18 @@ export interface Chain {
   total: number | null;
 }
 
-/** A step with the number it is shown under. */
+/** A step with the number it is shown under. Both names are `null` when its order is unknown. */
 export interface NumberedStep {
-  number: number | null;
+  /** Its own mark at its level: 1, then A, then I, then i, and A again below that. */
+  number: string | null;
+  /** Every mark down to it, `5.B.II`. */
+  place: string | null;
   step: FlowStep;
-  branches: { when: FlowBranchName; steps: NumberedStep[]; unordered?: true }[];
+  branches: {
+    when: FlowBranchName;
+    /** The key of the card's field that decides this branch. */
+    test?: string;
+    steps: NumberedStep[];
+    unordered?: true;
+  }[];
 }

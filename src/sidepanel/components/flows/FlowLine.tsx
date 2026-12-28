@@ -10,7 +10,7 @@ import { ListRow, StretchedButton } from '../shared';
 import Icon from '../shared/Icon';
 import type { FlowListRow } from '../../flows/flowModel';
 import FlowBadges from './FlowBadges';
-import { placesText } from './flowsListClaims';
+import FlowMatches from './FlowMatches';
 
 /** Props for {@link FlowLine}. */
 export interface FlowLineProps {
@@ -27,22 +27,20 @@ const FlowLine: React.FC<FlowLineProps> = ({ row: { flow, places }, onOpen }) =>
       as="li"
       frame="flush"
       density="row"
-      className="flex items-center gap-3 rounded-md after:hidden hover:bg-neutral-50"
+      className="rounded-md after:hidden hover:bg-neutral-50"
       testId={`flow-${flow.id}`}
     >
       <StretchedButton label="Open flow" describedBy={nameId} onClick={onOpen} />
-      <div className="min-w-0 flex-1">
-        <p id={nameId} className="break-words text-sm text-neutral-900">
+      <div className="flex items-center gap-3">
+        <p id={nameId} className="min-w-0 flex-1 break-words text-sm text-neutral-900">
           {flow.name}
         </p>
-        {places.length > 0 && (
-          <p className="mt-0.5 break-words text-xs text-neutral-600">{placesText(places)}</p>
-        )}
+        <div className="flex shrink-0 flex-row-reverse items-center gap-1">
+          <FlowBadges flow={flow} />
+        </div>
+        <Icon type="chevron-right" size="sm" className="shrink-0 text-neutral-400" />
       </div>
-      <div className="flex shrink-0 flex-row-reverse items-center gap-1">
-        <FlowBadges flow={flow} />
-      </div>
-      <Icon type="chevron-right" size="sm" className="shrink-0 text-neutral-400" />
+      <FlowMatches places={places} flowName={flow.name} />
     </ListRow>
   );
 };

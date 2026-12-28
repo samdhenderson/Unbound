@@ -1,6 +1,6 @@
 /** @module sidepanel/flows/chain.test */
 import { describe, expect, it } from 'vitest';
-import type { FlowContent, FlowStepNode, WorkflowsFlow } from '../../shared/workflows/types';
+import type { FlowContent, WorkflowsFlow } from '../../shared/workflows/types';
 import { layOutChain, reachableUnread } from './chain';
 import {
   FLOW_IDS,
@@ -11,7 +11,6 @@ import {
 } from './flowFixtures';
 import type { ChainDirection, ChainRow } from './flowModel';
 import type { FlowContentState } from './flowsStore';
-import { flattenSteps, numberSteps } from './numberSteps';
 
 const { onboard, addStarterGroups, orderLaptop, postWelcome, findGroups, orgChart, retry, ticket } =
   FLOW_IDS;
@@ -65,9 +64,9 @@ describe('layOutChain, calls', () => {
   it('lists each called flow once in step order, with every step that calls it', () => {
     const chain = larkspur(onboard, 'calls');
     expect(brief(chain.rows)).toEqual([
-      [addStarterGroups, 'closed', [3, 6], 2],
-      [orderLaptop, 'closed', [4], 2],
-      [postWelcome, 'leaf', [7], 0],
+      [addStarterGroups, 'closed', ['3', '6'], 2],
+      [orderLaptop, 'closed', ['4'], 2],
+      [postWelcome, 'leaf', ['7'], 0],
     ]);
     expect(chain.rows[0].folderPath).toEqual(['Shared', 'Helpers', 'Groups']);
     expect(chain.total).toBe(7);
@@ -107,7 +106,7 @@ describe('layOutChain, calls', () => {
     ] as const) {
       const chain = larkspur(onboard, 'calls', [`${onboard}/${orderLaptop}`], contents);
       expect(chain.total).toBeNull();
-      expect(brief(chain.rows[1].rows)[1]).toEqual([ticket, kind, [3], null]);
+      expect(brief(chain.rows[1].rows)[1]).toEqual([ticket, kind, ['3'], null]);
     }
   });
 
@@ -148,7 +147,7 @@ describe('layOutChain, calls', () => {
       contents: readContents([calling(1, 1)]),
       open: new Set(),
     });
-    expect(brief(chain.rows)).toEqual([[1, 'loop', [1], 1]]);
+    expect(brief(chain.rows)).toEqual([[1, 'loop', ['1'], 1]]);
     expect(chain.total).toBe(0);
   });
 
@@ -164,6 +163,20 @@ describe('layOutChain, calls', () => {
       { flowId: 88, flow: null, folderPath: null, kind: 'unread' },
     ]);
     expect(chain.total).toBeNull();
+  });
+
+  it('names a call inside a branch by its full place', () => {
+    const content = calling(1, 2, 3);
+    const inner = { stepKey: 's1', branches: [] };
+    const order = [{ stepKey: 's0', branches: [{ when: 'Then' as const, steps: [inner] }] }];
+    const chain = layOutChain({
+      rootId: 1,
+      direction: 'calls',
+      catalog: makeCatalog([flow(1), flow(2), flow(3)]),
+      contents: readContents([{ ...content, order }, calling(2), calling(3)]),
+      open: new Set(),
+    });
+    expect(chain.rows.map((row) => row.stepNumbers)).toEqual([['1'], ['1.A']]);
   });
 
   it('gives no step numbers when the order is unknown', () => {
@@ -182,9 +195,9 @@ describe('layOutChain, callers', () => {
   it('lists callers in folder order with the steps that call', () => {
     const chain = larkspur(postWelcome, 'callers');
     expect(brief(chain.rows)).toEqual([
-      [FLOW_IDS.conversion, 'leaf', [14], 0],
-      [onboard, 'leaf', [7], 0],
-      [FLOW_IDS.salesStarter, 'leaf', [5], 0],
+      [FLOW_IDS.conversion, 'leaf', ['7'], 0],
+      [onboard, 'leaf', ['7'], 0],
+      [FLOW_IDS.salesStarter, 'leaf', ['5'], 0],
     ]);
     expect(chain.total).toBe(3);
   });
@@ -202,8 +215,8 @@ describe('layOutChain, callers', () => {
   it('shows known callers but no counts until every listed flow is read', () => {
     const chain = larkspur(findGroups, 'callers', [], without(FLOW_IDS.audit));
     expect(brief(chain.rows)).toEqual([
-      [orderLaptop, 'closed', [2], null],
-      [addStarterGroups, 'closed', [2], null],
+      [orderLaptop, 'closed', ['2'], null],
+      [addStarterGroups, 'closed', ['2'], null],
     ]);
     expect(chain.total).toBeNull();
   });
@@ -272,74 +285,5 @@ describe('reachableUnread', () => {
     expect(
       reachableUnread({ rootId: 1, catalog: makeCatalog([flow(1), flow(2)]), contents }),
     ).toEqual([2]);
-  });
-});
-
-describe('numberSteps', () => {
-  const contentOf = (id: number) => {
-    const state = LARKSPUR_CONTENTS.get(id);
-    if (state?.status !== 'read') throw new Error('fixture flow is not read');
-    return state.content;
-  };
-  const conversion = contentOf(FLOW_IDS.conversion);
-  const known = conversion.order ?? [];
-
-  it('numbers a branch in full before the next branch and the step after', () => {
-    const steps = numberSteps(conversion);
-    expect(steps.map((step) => step.number)).toEqual([1, 2, 3, 4, 5, 13, 14, 15]);
-    expect(
-      steps[4].branches.map(({ when, steps: inside }) => [when, inside.map((s) => s.number)]),
-    ).toEqual([
-      ['Then', [6, 7, 8, 9, 10]],
-      ['Else', [11, 12]],
-    ]);
-  });
-
-  it('numbers nothing in a branch whose order is not known, and carries on after it', () => {
-    const steps = ['a', 'b', 'c', 'd'].map((key) => ({ ...conversion.steps[0], key }));
-    const leaf = (stepKey: string) => ({ stepKey, branches: [] });
-    const order: FlowStepNode[] = [
-      {
-        stepKey: 'a',
-        branches: [{ when: 'Try', steps: [leaf('b'), leaf('c')], unordered: true }],
-      },
-      leaf('d'),
-    ];
-    const numbered = flattenSteps(numberSteps({ flowId: 1, steps, order }));
-    expect(numbered.map(({ number }) => number)).toEqual([1, null, null, 2]);
-  });
-
-  it('numbers nothing when the order is not known, and keeps the nesting', () => {
-    const steps = ['a', 'b'].map((key) => ({ ...conversion.steps[0], key }));
-    const inner: FlowStepNode = { stepKey: 'b', branches: [] };
-    const unordered: FlowStepNode[] = [
-      { stepKey: 'a', branches: [{ when: 'If error', steps: [inner] }] },
-    ];
-    const [only, ...rest] = numberSteps({ flowId: 1, steps, order: null, unordered });
-    expect(rest).toEqual([]);
-    expect(only.number).toBeNull();
-    expect(only.branches[0].steps.map(({ step, number }) => [step.key, number])).toEqual([
-      ['b', null],
-    ]);
-  });
-
-  it('follows the order, not the array', () => {
-    const content = calling(1, 2, 3);
-    const steps = numberSteps({ ...content, order: [...(content.order ?? [])].reverse() });
-    expect(steps.map(({ number, step }) => [number, step.key])).toEqual([
-      [1, 's1'],
-      [2, 's0'],
-    ]);
-  });
-
-  it.each([
-    ['is unknown', null],
-    ['misses a step', known.slice(1)],
-    ['repeats a step', [...known, known[0]]],
-    ['names a step the flow lacks', [...known, { stepKey: 'gone', branches: [] }]],
-  ])('shows every step without numbers when the order %s', (_why, order) => {
-    const steps = flattenSteps(numberSteps({ ...conversion, order }));
-    expect(steps.map(({ step }) => step)).toEqual(conversion.steps);
-    expect(steps.every((step) => step.number === null)).toBe(true);
   });
 });

@@ -9,10 +9,15 @@ import {
   makeCatalog,
   readContents,
 } from './flowFixtures';
-import { NO_FILTERS as ANY, type FlowFilters, type FlowSort } from './flowModel';
+import {
+  NO_FILTERS as ANY,
+  type FlowFilters,
+  type FlowMatchPlace,
+  type FlowSort,
+} from './flowModel';
 import type { FlowContentState, FlowsCatalog } from './flowsStore';
 import { folderPathOf } from './folderPath';
-import { flowsMentioning } from './groupLookup';
+import { flowsMentioning, splitMentions } from './groupLookup';
 import { filterCounts, filterFlows, findFlows, groupByFolder } from './listRows';
 import { readCoverage } from './readCoverage';
 
@@ -55,6 +60,14 @@ const holding = (flowId: number, value: FlowFieldValue) => ({
   order: null,
 });
 
+/** Where a match is and the text it marked. */
+const at = ({ place, step, field, text }: FlowMatchPlace) => ({
+  place,
+  step,
+  field,
+  hit: text?.hit ?? null,
+});
+
 const search = (
   query: string,
   contents = LARKSPUR_CONTENTS,
@@ -62,7 +75,7 @@ const search = (
 ) =>
   findFlows(catalog, contents, query, 'name').map(({ row }) => ({
     id: row.flow.id,
-    places: row.places,
+    places: row.places.map(at),
   }));
 const ids = (sort: FlowSort, filters: Partial<FlowFilters> = {}, catalog = LARKSPUR_CATALOG) =>
   filterFlows(findFlows(catalog, NOTHING_READ, '', sort), { ...ANY, ...filters }).map(
@@ -98,18 +111,38 @@ describe('findFlows search', () => {
 
   it('names the card for a card match, before any steps are read', () => {
     expect(search('create issue', NOTHING_READ)).toEqual([
-      { id: FLOW_IDS.conversion, places: [{ step: 'Create Issue', field: null }] },
-      { id: FLOW_IDS.ticket, places: [{ step: 'Create Issue', field: null }] },
+      {
+        id: FLOW_IDS.conversion,
+        places: [{ place: null, step: 'Create Issue', field: null, hit: null }],
+      },
+      {
+        id: FLOW_IDS.ticket,
+        places: [{ place: null, step: 'Create Issue', field: null, hit: null }],
+      },
     ]);
   });
 
-  it('finds typed text only in flows that were read, naming step and field', () => {
-    expect(search('welcome aboard', NOTHING_READ)).toEqual([]);
-    const rows = search('welcome aboard');
-    expect(rows).toEqual([
-      { id: FLOW_IDS.conversion, places: [{ step: 'Send Email', field: 'Subject' }] },
+  it('numbers a card match once the steps are read, and names it once', () => {
+    expect(search('create issue')).toEqual([
+      {
+        id: FLOW_IDS.conversion,
+        places: [{ place: '5.G', step: 'Create Issue', field: null, hit: null }],
+      },
+      {
+        id: FLOW_IDS.ticket,
+        places: [{ place: '2', step: 'Create Issue', field: null, hit: null }],
+      },
     ]);
-    expect(JSON.stringify(rows)).not.toContain('aboard');
+  });
+
+  it('finds typed text only in flows that were read, with its step, field and text', () => {
+    expect(search('welcome ABOARD', NOTHING_READ)).toEqual([]);
+    expect(search('welcome ABOARD')).toEqual([
+      {
+        id: FLOW_IDS.conversion,
+        places: [{ place: '8', step: 'Send Email', field: 'Subject', hit: 'Welcome aboard' }],
+      },
+    ]);
   });
 
   it('finds a group id in every step that holds it', () => {
@@ -117,12 +150,27 @@ describe('findFlows search', () => {
       {
         id: FLOW_IDS.groupTidy,
         places: [
-          { step: 'List Group Members', field: 'Group ID' },
-          { step: 'Remove User from Group', field: 'Group ID' },
+          { place: '2', step: 'List Group Members', field: 'Group ID', hit: GROUP_IDS.fieldSales },
+          {
+            place: '4',
+            step: 'Remove User from Group',
+            field: 'Group ID',
+            hit: GROUP_IDS.fieldSales,
+          },
         ],
       },
-      { id: FLOW_IDS.salesStarter, places: [{ step: 'Add User to Group', field: 'Group ID' }] },
-      { id: FLOW_IDS.welcomeCopy, places: [{ step: 'Add User to Group', field: 'Group ID' }] },
+      {
+        id: FLOW_IDS.salesStarter,
+        places: [
+          { place: '4', step: 'Add User to Group', field: 'Group ID', hit: GROUP_IDS.fieldSales },
+        ],
+      },
+      {
+        id: FLOW_IDS.welcomeCopy,
+        places: [
+          { place: '2', step: 'Add User to Group', field: 'Group ID', hit: GROUP_IDS.fieldSales },
+        ],
+      },
     ]);
   });
 
@@ -136,8 +184,20 @@ describe('findFlows search', () => {
       FLOW_IDS.conversion,
       FLOW_IDS.postWelcome,
     ]);
-    expect(search('people ops slack')[1].places).toEqual([
-      { step: 'Send Message to Channel', field: 'Connection' },
+    const [, conversion] = findFlows(
+      LARKSPUR_CATALOG,
+      LARKSPUR_CONTENTS,
+      'people ops slack',
+      'name',
+    );
+    expect(conversion.row.places).toEqual([
+      {
+        place: '5.F',
+        step: 'Send Message to Channel',
+        part: 'connection',
+        field: null,
+        text: null,
+      },
     ]);
   });
 
@@ -146,6 +206,7 @@ describe('findFlows search', () => {
     { kind: 'table' },
     { kind: 'unrecognised' },
     { kind: 'blank' },
+    { kind: 'withheld' },
   ])('never matches a $kind field', (value) => {
     const catalog = makeCatalog([flow(1)]);
     const contents = readContents([holding(1, value)]);
@@ -161,7 +222,7 @@ describe('findFlows search', () => {
 });
 
 describe('findFlows in lists and pairs', () => {
-  it('finds any value in one, naming only the step and field', () => {
+  it('finds any value in one, showing only that value', () => {
     const catalog = makeCatalog([flow(1), flow(2)]);
     const contents = readContents([
       holding(1, { kind: 'texts', texts: ['4417', 'Night shift'] }),
@@ -169,8 +230,10 @@ describe('findFlows in lists and pairs', () => {
     ]);
     const [match, ...rest] = findFlows(catalog, contents, 'night', 'name');
     expect(match.row.flow.id).toBe(1);
-    expect(match.row.places).toHaveLength(1);
-    expect(JSON.stringify(match.row.places)).not.toContain('Night');
+    expect(match.row.places.map(at)).toEqual([
+      { place: null, step: 'Card', field: 'Value', hit: 'Night' },
+    ]);
+    expect(JSON.stringify(match.row.places)).not.toContain('4417');
     expect(rest).toEqual([]);
   });
 });
@@ -188,21 +251,79 @@ describe('findFlows in rows with a typed name', () => {
     { key: 'row#2', label: 'Row 2', rowName: GROUP_IDS.payroll, value: { kind: 'blank' } },
   ];
   const contents = readContents([
-    { flowId: 1, steps: [{ ...step, name: 'Lookup', fields }], order: null },
+    { flowId: 1, steps: [{ ...step, name: 'Lookup', layout: 'lookup', fields }], order: null },
   ]);
 
+  const whole = (hit: string) => ({ before: '', hit, after: '' });
+  const beside = (before: string) => ({ before, hit: '', after: '' });
+
   it.each([
-    [GROUP_IDS.vpn, 'Row 1'],
-    ['finance-tag', 'Row 1'],
-    [GROUP_IDS.payroll, 'Row 2'],
-  ])('finds %s on either side, naming only the row', (query, row) => {
+    [GROUP_IDS.vpn, 'Row 1', 'name', whole(GROUP_IDS.vpn), beside('finance-tag')],
+    ['finance-tag', 'Row 1', 'value', beside(GROUP_IDS.vpn), whole('finance-tag')],
+    [GROUP_IDS.payroll, 'Row 2', 'name', whole(GROUP_IDS.payroll), 'Blank'],
+  ])('finds %s on either side, with both sides of its row', (query, row, part, when, returns) => {
     const [match] = findFlows(catalog, contents, query, 'name');
-    expect(match.row.places).toEqual([{ step: 'Lookup', field: row }]);
+    expect(match.row.places).toEqual([
+      {
+        place: null,
+        step: 'Lookup',
+        part,
+        field: row,
+        text: whole(query),
+        within: { kind: 'lookup', when, returns },
+      },
+    ]);
   });
 
   it('counts the typed name as a mention of a group', () => {
     const [match] = flowsMentioning(catalog, contents, { id: GROUP_IDS.payroll, name: '' });
-    expect(match.places).toEqual([{ step: 'Lookup', field: 'Row 2' }]);
+    expect(match.places.map(at)).toEqual([
+      { place: null, step: 'Lookup', field: 'Row 2', hit: GROUP_IDS.payroll },
+    ]);
+  });
+});
+
+describe('findFlows in values set inside others', () => {
+  const text = (value: string): FlowFieldValue => ({ kind: 'text', text: value });
+  const placesFor = (value: FlowFieldValue, query: string) => {
+    const found = findFlows(
+      makeCatalog([flow(1)]),
+      readContents([holding(1, value)]),
+      query,
+      'name',
+    );
+    return found[0]?.row.places ?? [];
+  };
+
+  it('shows both sides of a condition', () => {
+    const [match] = placesFor(
+      {
+        kind: 'condition',
+        left: { kind: 'mapped', fromStep: 'gone', name: 'Home Group ID' },
+        word: 'is equal to',
+        right: text(GROUP_IDS.vpn),
+      },
+      GROUP_IDS.vpn,
+    );
+    expect(match.within).toEqual({
+      kind: 'condition',
+      left: { kind: 'passed', place: null, name: 'Home Group ID' },
+      word: 'is equal to',
+      right: { before: '', hit: GROUP_IDS.vpn, after: '' },
+    });
+  });
+
+  it.each<[string, FlowFieldValue]>([
+    ['text with slots', { kind: 'slots', parts: [{ kind: 'item' }, text(' is in Finance')] }],
+    [
+      'a filter',
+      {
+        kind: 'filter',
+        tests: [{ left: text('team'), word: 'is equal to', right: text('Finance'), join: null }],
+      },
+    ],
+  ])('finds typed text in %s', (_what, value) => {
+    expect(placesFor(value, 'finance').map(({ text: found }) => found?.hit)).toEqual(['Finance']);
   });
 });
 
@@ -369,10 +490,33 @@ describe('flowsMentioning', () => {
     expect(found.map((row) => row.flow.id)).toEqual([1, 2, 5]);
   });
 
+  it('puts a flow that holds the id and the name under the id only', () => {
+    const catalog = makeCatalog([flow(1), flow(2), flow(3)]);
+    const [step] = holding(1, { kind: 'text', text: 'Finance' }).steps;
+    const both = [step, { ...step, key: 'b', name: 'Other' }];
+    both[1].fields = [{ key: 'f', label: 'Value', value: { kind: 'text', text: GROUP_IDS.vpn } }];
+    const contents = readContents([
+      { flowId: 1, steps: both, order: null },
+      holding(2, { kind: 'text', text: 'finance' }),
+      holding(3, { kind: 'text', text: GROUP_IDS.vpn }),
+    ]);
+    const rows = flowsMentioning(catalog, contents, { id: GROUP_IDS.vpn, name: 'Finance' });
+    const { byId: holdId, byName } = splitMentions(rows);
+    expect(holdId.map((row) => row.flow.id)).toEqual([1, 3]);
+    expect(byName.map((row) => row.flow.id)).toEqual([2]);
+    expect(holdId[0].places.map(({ step: name, by }) => [name, by])).toEqual([
+      ['Card', 'name'],
+      ['Other', 'id'],
+    ]);
+  });
+
   it('finds an id inside a branch', () => {
     const rows = flowsMentioning(LARKSPUR_CATALOG, LARKSPUR_CONTENTS, byId(GROUP_IDS.emeaStaff));
-    expect(rows.map((row) => [row.flow.id, row.places])).toEqual([
-      [FLOW_IDS.conversion, [{ step: 'Add User to Group', field: 'Group ID' }]],
+    expect(rows.map((row) => [row.flow.id, row.places.map(at)])).toEqual([
+      [
+        FLOW_IDS.conversion,
+        [{ place: '5.B', step: 'Add User to Group', field: 'Group ID', hit: GROUP_IDS.emeaStaff }],
+      ],
     ]);
   });
 

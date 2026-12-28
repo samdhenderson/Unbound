@@ -23,24 +23,24 @@ const MAX_LEVELS = 5;
 
 interface Link {
   flowId: number;
-  /** Step numbers in the calling flow, or `null` when its order is unknown. */
-  stepNumbers: number[] | null;
+  /** Places in the calling flow, or `null` when its order is unknown. */
+  stepNumbers: string[] | null;
 }
 
 const NO_LINKS: readonly Link[] = [];
 
 const callsIn = memoByIdentity((content: FlowContent): readonly Link[] => {
-  const steps = new Map<number, Set<number | null>>();
-  for (const { number, step } of flattenSteps(numberSteps(content))) {
+  const steps = new Map<number, Set<string | null>>();
+  for (const { place, step } of flattenSteps(numberSteps(content))) {
     for (const { value } of step.fields) {
       if (value.kind !== 'flow') continue;
-      const numbers = steps.get(value.flowId) ?? new Set();
-      steps.set(value.flowId, numbers.add(number));
+      const places = steps.get(value.flowId) ?? new Set();
+      steps.set(value.flowId, places.add(place));
     }
   }
-  return [...steps].map(([flowId, numbers]) => {
-    const known = [...numbers].filter((number) => number !== null);
-    return { flowId, stepNumbers: known.length === numbers.size ? known : null };
+  return [...steps].map(([flowId, places]) => {
+    const known = [...places].filter((place) => place !== null);
+    return { flowId, stepNumbers: known.length === places.size ? known : null };
   });
 });
 

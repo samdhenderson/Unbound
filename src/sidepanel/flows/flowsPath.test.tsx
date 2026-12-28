@@ -185,10 +185,10 @@ describe('the path from a press to Workflows and back', () => {
     render(<Panel start="group" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Read flows' }));
 
-    expect(await screen.findByRole('heading', { name: /in a step \(1\)/ }, slow)).toBeVisible();
-    expect(screen.getByText('In Add User to Group, Group ID')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'By ID' }, slow)).toBeVisible();
+    expect(screen.getByText(/Add User to Group$/)).toBeVisible();
 
-    await userEvent.click(screen.getByRole('button', { description: 'Add groups' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add groups' }));
     const page = await screen.findByTestId('flow-detail-view');
     expect(within(page).getByRole('heading', { name: 'Called by' })).toBeVisible();
     expect(within(page).getByRole('button', { name: 'Starter access' })).toBeVisible();
@@ -206,6 +206,6 @@ describe('the path from a press to Workflows and back', () => {
     const [navigated] = (chrome.tabs.onUpdated.addListener as Mock).mock.calls[0];
     navigated(5, { status: 'loading' });
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: /in a step \(1\)/ }, slow)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'By ID' }, slow)).toBeVisible();
   });
 });

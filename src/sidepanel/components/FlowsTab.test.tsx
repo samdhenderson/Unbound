@@ -259,12 +259,13 @@ describe('searching inside steps', () => {
     expect(screen.queryByRole('button', { name: /Read flows/ })).not.toBeInTheDocument();
   });
 
-  it('names the step and field of a match, not the text it matched', async () => {
+  it('names the step of a match and marks the text it matched', async () => {
     render(tree({ contents: CONTENTS }));
     await search(SALES_GROUP_ID);
     await waitFor(() => expect(count()).toHaveTextContent('Showing 2 of 4'));
-    expect(screen.getAllByText('In Add User to Group, Group ID')).toHaveLength(2);
-    expect(screen.queryByText(SALES_GROUP_ID)).not.toBeInTheDocument();
+    expect(screen.getAllByText('In Add User to Group')).toHaveLength(2);
+    const marked = screen.getAllByText(SALES_GROUP_ID);
+    expect(marked.map(({ tagName }) => tagName)).toEqual(['MARK', 'MARK']);
   });
 
   it('says what a search left out when it did match', async () => {
@@ -313,7 +314,7 @@ describe('searching inside steps', () => {
     expect(await screen.findByRole('heading', { name: 'No matching flows' })).toBeVisible();
     expect(
       screen.getByText(
-        'Table names and values chosen while a flow runs are not searched. Connection names did not load, so they are not searched.',
+        'Request contents and keys are not searched. Table names and values chosen while a flow runs are not searched. Connection names did not load, so they are not searched.',
       ),
     ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));

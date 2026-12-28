@@ -20,3 +20,15 @@ export function flowsMentioning(
     return places.length > 0 ? [{ ...row, places }] : [];
   });
 }
+
+/**
+ * The flows that hold the group's id, and those that hold only its name. Every flow is in one of
+ * the two.
+ */
+export function splitMentions(rows: readonly FlowListRow[]): {
+  byId: FlowListRow[];
+  byName: FlowListRow[];
+} {
+  const holdsId = ({ places }: FlowListRow) => places.some(({ by }) => by === 'id');
+  return { byId: rows.filter(holdsId), byName: rows.filter((row) => !holdsId(row)) };
+}

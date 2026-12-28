@@ -20,9 +20,16 @@ import {
 } from '../../../test/factories/FlowsStoryStore';
 import { NavigationProvider } from '../../contexts/NavigationContext';
 import type { FlowContentState } from '../../flows/flowsStore';
+import {
+  ASSIGN_APP,
+  ASSIGN_APP_ID,
+  NEW_STARTER,
+  NEW_STARTER_ID,
+} from '../../flows/newStarterFixtures';
 import { PageHeader } from '../shared';
 import FlowDetailView from './FlowDetailView';
 import { flowIdentity } from './flowIdentity';
+import { at360, NEW_STARTER_CATALOG } from './flowStepsFixtures';
 
 const FLOWS = [
   makeFlow(1, 'Onboard a new hire', { description: 'Gives new hires their first groups.' }),
@@ -43,11 +50,19 @@ const ONBOARD: FlowContentState = {
     flowId: 1,
     steps: [
       step('created', 'User Created', [], 'Okta'),
-      step('read', 'Read User', [field('User', { kind: 'mapped', fromStep: 'created' })], 'Okta'),
+      step(
+        'read',
+        'Read User',
+        [field('User', { kind: 'mapped', fromStep: 'created', name: 'ID' })],
+        'Okta',
+      ),
       step('if', 'If/Else', [
-        field('Value', { kind: 'mapped', fromStep: 'read' }),
-        { ...field('comparison', { kind: 'text', text: '==' }), key: 'operator' },
-        field('Compared with', { kind: 'text', text: 'Sales' }),
+        field('Condition', {
+          kind: 'condition',
+          left: { kind: 'mapped', fromStep: 'read', name: 'Department' },
+          word: 'is equal to',
+          right: { kind: 'text', text: 'Sales' },
+        }),
       ]),
       step(
         'add',
@@ -57,7 +72,7 @@ const ONBOARD: FlowContentState = {
       ),
       step('starter', 'For Each', [flowField(2)]),
       step('message', 'Raw Request', [
-        field('Body', { kind: 'text', text: 'Never rendered' }),
+        field('Body', { kind: 'withheld' }),
         field('Rows', { kind: 'table' }),
         field('Options', { kind: 'unrecognised' }),
       ]),
@@ -141,8 +156,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Steps with branches, a group, a table, and text that is not shown. */
+/** Steps with branches, a group, a table, and a value that is not shown. */
 export const Default: Story = {};
+
+const newStarter = {
+  flowId: NEW_STARTER_ID,
+  catalog: NEW_STARTER_CATALOG,
+  contents: new Map<number, FlowContentState>([
+    [NEW_STARTER_ID, { status: 'read', content: NEW_STARTER }],
+    [ASSIGN_APP_ID, { status: 'read', content: ASSIGN_APP }],
+  ]),
+};
+
+/** Every kind of card. No org index is mounted, so group ids stand alone. */
+export const EveryCard: Story = { args: newStarter };
+
+/** The same, in the narrowest panel. */
+export const Narrow: Story = { args: newStarter, decorators: [at360] };
+
+/** A helper: what it takes, and what happens on an error. */
+export const HelperSteps: Story = { args: { ...newStarter, flowId: ASSIGN_APP_ID } };
 
 /** A chain opened down to its loop, with a repeat further on. */
 export const ChainOpen: Story = {
@@ -198,14 +231,19 @@ export const InnerFlows: Story = {
         steps: [
           step('start', 'Helper Flow'),
           step('branch', 'If/ElseIf', [
-            { ...field('comparison', { kind: 'text', text: '==' }), key: 'operator' },
+            field('Condition', {
+              kind: 'condition',
+              left: { kind: 'mapped', fromStep: 'start', name: 'team' },
+              word: 'is equal to',
+              right: { kind: 'text', text: 'Sales' },
+            }),
           ]),
           step('sales', 'Add User to Group', [], 'Okta'),
           step('guard', 'If Error'),
           step(
             'photo',
             'Update User',
-            [field('User', { kind: 'mapped', fromStep: 'start' })],
+            [field('User', { kind: 'mapped', fromStep: 'start', name: 'user' })],
             'Okta',
           ),
           step('retry', 'Call Flow', [flowField(5)]),
@@ -218,7 +256,7 @@ export const InnerFlows: Story = {
           {
             stepKey: 'branch',
             branches: [
-              { when: 'If', steps: [leaf('sales')] },
+              { when: 'If', test: 'Condition', steps: [leaf('sales')] },
               {
                 when: 'Else if',
                 steps: [
@@ -252,7 +290,9 @@ export const OrderNotShown: Story = {
         7,
         [
           step('start', 'Helper Flow'),
-          step('update', 'Update User', [field('User', { kind: 'mapped', fromStep: 'start' })]),
+          step('update', 'Update User', [
+            field('User', { kind: 'mapped', fromStep: 'start', name: 'user' }),
+          ]),
         ],
         false,
       ),

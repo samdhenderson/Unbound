@@ -36,10 +36,20 @@ function placesInside(
   const inside =
     state?.status === 'read' ? placesMatching(state.content, catalog.connections, query) : [];
   const lower = query.toLowerCase();
-  const cards = cardNames.filter((name) => name.toLowerCase().includes(lower));
+  const read = new Set(inside.filter(({ part }) => part === 'card').map(({ step }) => step));
+  const cards = cardNames.filter((name) => name.toLowerCase().includes(lower) && !read.has(name));
   if (inside.length === 0 && cards.length === 0) return [];
   // The flow's own steps come first: they are in reading order, and the listed cards are not.
-  return distinctPlaces([...inside, ...cards.map((step) => ({ step, field: null }))]);
+  return distinctPlaces([
+    ...inside,
+    ...cards.map((step): FlowMatchPlace => ({
+      place: null,
+      step,
+      part: 'card',
+      field: null,
+      text: null,
+    })),
+  ]);
 }
 
 /** The flows a search finds, sorted. One found by name, description or folder carries no places. */

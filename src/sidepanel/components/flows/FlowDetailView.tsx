@@ -5,12 +5,14 @@
  *
  * @see docs/page-shell.md
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { getRelativeTime } from '../../../shared/utils/dateFormat';
 import { workflowsFlowUrl } from '../../../shared/utils/oktaUrl';
 import type { WorkflowsFlow } from '../../../shared/workflows/types';
 import { folderPathOf } from '../../flows/folderPath';
 import { useFlowsStore, type FlowsCatalog } from '../../flows/flowsStore';
+import type { NumberedStep } from '../../flows/flowModel';
+import { countSteps, numberSteps } from '../../flows/numberSteps';
 import { holdsUnreadCall } from '../../flows/unreadFields';
 import {
   DetailSection,
@@ -124,14 +126,31 @@ const Calls: React.FC<PartProps> = ({ flowId, catalog, chain, onOpenFlow }) => {
   );
 };
 
+/** "10 steps, plus 5 in branches". */
+function stepsTitle(steps: NumberedStep[]): string {
+  const { top, nested } = countSteps(steps);
+  if (top === 0) return 'Steps';
+  const own = `${top} ${top === 1 ? 'step' : 'steps'}`;
+  return nested > 0 ? `${own}, plus ${nested} in branches` : own;
+}
+
 const Steps: React.FC<PartProps> = ({ flowId, catalog, chain, onOpenFlow }) => {
   const { contents, readingAll } = useFlowsStore();
   const state = contents.get(flowId);
   const readThis = () => chain.readNow([flowId]);
+  const content = state?.status === 'read' ? state.content : null;
+  const steps = useMemo(() => (content ? numberSteps(content) : []), [content]);
 
   let body: React.ReactNode;
-  if (state?.status === 'read') {
-    body = <FlowSteps content={state.content} catalog={catalog} onOpenFlow={onOpenFlow} />;
+  if (content) {
+    body = (
+      <FlowSteps
+        steps={steps}
+        ordered={content.order !== null}
+        catalog={catalog}
+        onOpenFlow={onOpenFlow}
+      />
+    );
   } else if (chain.reading || readingAll !== null) {
     body = <Skeleton variant="row" count={4} label="Loading steps..." />;
   } else if (state?.status === 'failed') {
@@ -146,7 +165,7 @@ const Steps: React.FC<PartProps> = ({ flowId, catalog, chain, onOpenFlow }) => {
   } else {
     body = <FlowsReadOffer label="Read steps" requests={1} onRead={readThis} />;
   }
-  return <DetailSection title="Steps">{body}</DetailSection>;
+  return <DetailSection title={stepsTitle(steps)}>{body}</DetailSection>;
 };
 
 const FlowPage: React.FC<{

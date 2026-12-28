@@ -16,7 +16,7 @@ const meta = {
   title: 'Components/App screens/Groups/GroupFlowsSection',
   component: GroupFlowsSection,
   args: { group: GROUP },
-  // The flow rows' h3 follow the page's h1, which a lone card does not have.
+  // The card's h2 follows the page's h1, which a lone card does not have.
   parameters: { a11y: { config: { rules: [{ id: 'heading-order', enabled: false }] } } },
 } satisfies Meta<typeof GroupFlowsSection>;
 
@@ -48,7 +48,7 @@ export const NoMatch: Story = {
   ...withStore({ list: listed(), contents: NONE_HOLD }),
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('No flow step mentions this group by id or name.'),
+      within(canvasElement).getByText(/^No flow step mentions this group by id or name\./),
     ).toBeVisible();
   },
 };

@@ -190,8 +190,9 @@ Never pass the id as the `name`: it cannot be told from a group actually called 
 required. `unresolvedLabel` and `unresolvedReason` set the id-only wording, and
 `unlinkableReason` replaces the name-only tooltip. `copyId` adds a ghost copy button beside a chip, and
 its `copyIdLabel` includes the id because two entities can share a display name. `size` is `sm` (default)
-in running text and `md` as a row's primary line, and all three modes take it so a resolved and an
-unresolved reference share one slot.
+in running text and `md` as a row's primary line, in all three modes.
+
+For anything else, such as a flow, use its `LinkChip`.
 
 ## `RuleExpressionText`
 
