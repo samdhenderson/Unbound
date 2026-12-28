@@ -4,8 +4,11 @@
  * also lists its notes, spacers and joins as cards.
  */
 
-/** What a card is. Only a `step` does anything while the flow runs. */
-export type CardRole = 'step' | 'join' | 'comment' | 'noop';
+/**
+ * What a card is. Only a `step` is one an admin added. An `expand` is the hidden card Workflows
+ * adds to pass on a value from inside an object.
+ */
+export type CardRole = 'step' | 'join' | 'comment' | 'noop' | 'expand';
 
 export interface CardIdentity {
   /** `null` for a card built into Workflows. */
@@ -39,6 +42,74 @@ const CARD_LABELS: Readonly<Record<string, string>> = {
   'list:each': 'For Each',
   'list:push': 'Add to End',
   'list:shift': 'Get First Item',
+  'boolean:nand': 'Any False?',
+  'boolean:nor': 'All False?',
+  'boolean:xnor': 'XNOR',
+  'boolean:xor': 'Or (Exclusive)',
+  'control:branch': 'If/ElseIf',
+  'control:let': 'Assign',
+  'control:run': 'Call Flow Async',
+  'control:throw': 'Return Error',
+  'control:throwIf': 'Return Error If',
+  'control:times': 'Repeat',
+  'control:tryCatch': 'If Error',
+  'control:typeof2': 'Type Of',
+  'control:until': 'Wait Until',
+  'control:wait': 'Wait For',
+  'crypto:aes': 'AES',
+  'crypto:cipher': 'Encrypt',
+  'crypto:decipher': 'Decrypt',
+  'crypto:hmac': 'HMAC',
+  'crypto:sha1': 'SHA1',
+  'crypto:sha256': 'SHA256',
+  'date:diff': 'Difference',
+  'date:format': 'Date to Text',
+  'date:fromISO': 'Convert',
+  'date:iso': 'ISO',
+  'date:parse': 'Text to Date',
+  'date:unix': 'UNIX',
+  'list:asyncEach': 'For Each - Ignore Errors',
+  'list:concat': 'Combine All',
+  'list:filter': 'Filter Custom',
+  'list:filterBy': 'Filter',
+  'list:find': 'Find Custom',
+  'list:findBy': 'Find',
+  'list:join': 'List to Text',
+  'list:pop': 'Get Last Item',
+  'list:sort': 'Sort Custom',
+  'list:sortBy': 'Sort',
+  'list:stats': 'Statistics',
+  'list:union': 'Union (Combine Unique)',
+  'list:unique': 'Unique Custom',
+  'list:uniqueBy': 'Remove Duplicates',
+  'list:unshift': 'Add to Front',
+  'list:xor': 'XOR',
+  'math:abs': 'Absolute Value',
+  'math:ceil': 'Round Up',
+  'math:exp': 'Exponent',
+  'math:expression': 'Formula',
+  'math:floor': 'Round Down',
+  'math:mod': 'Remainder',
+  'math:random': 'Random Integer',
+  'math:sqrt': 'Square Root',
+  'math:toFixed': 'Round Decimal Places',
+  'object:each': 'For Each',
+  'object:map': 'Map to List',
+  'object:pick': 'Get Multiple',
+  'object:process': 'Map',
+  'string:base64': 'Base64',
+  'string:base64Decode': 'Base64 Decode',
+  'string:concat': 'Concatenate',
+  'string:email': 'Find Email',
+  'string:lastIndexOf': 'Find Last',
+  'string:match': 'Find Pattern',
+  'string:replaceAny': 'Replace Patterns',
+  'string:substr': 'Text Segment',
+  'string:uuid': 'Unique ID',
+  'url:decode': 'Decode Query',
+  'url:encode': 'Encode Query',
+  'utility:exportFlo': 'Export Flow',
+  'utility:exportGroup': 'Export Folder',
   'okta:addNewUserToGroup': 'Add User to Group',
   'okta:removeUserFromGroup': 'Remove User from Group',
 };
@@ -62,6 +133,7 @@ export function cardLabel(module: string | null | undefined, method: string): st
 
 function roleOf(method: string, channel: string): CardRole {
   const name = method.toLowerCase();
+  if (name === 'expand' && channel.toLowerCase() === 'object') return 'expand';
   if (!NON_STEPS.has(name) || VALUE_CHANNELS.has(channel.toLowerCase())) return 'step';
   return name as CardRole;
 }

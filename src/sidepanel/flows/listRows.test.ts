@@ -1,6 +1,6 @@
 /** @module sidepanel/flows/listRows.test */
 import { describe, expect, it } from 'vitest';
-import type { FlowFieldValue, WorkflowsFlow } from '../../shared/workflows/types';
+import type { FlowField, FlowFieldValue, WorkflowsFlow } from '../../shared/workflows/types';
 import {
   FLOW_IDS,
   GROUP_IDS,
@@ -171,6 +171,37 @@ describe('findFlows in lists and pairs', () => {
     expect(match.row.places).toHaveLength(1);
     expect(JSON.stringify(match.row.places)).not.toContain('Night');
     expect(rest).toEqual([]);
+  });
+});
+
+describe('findFlows in rows with a typed name', () => {
+  const catalog = makeCatalog([flow(1)]);
+  const [step] = holding(1, { kind: 'blank' }).steps;
+  const fields: FlowField[] = [
+    {
+      key: 'row',
+      label: 'Row 1',
+      rowName: GROUP_IDS.vpn,
+      value: { kind: 'text', text: 'finance-tag' },
+    },
+    { key: 'row#2', label: 'Row 2', rowName: GROUP_IDS.payroll, value: { kind: 'blank' } },
+  ];
+  const contents = readContents([
+    { flowId: 1, steps: [{ ...step, name: 'Lookup', fields }], order: null },
+  ]);
+
+  it.each([
+    [GROUP_IDS.vpn, 'Row 1'],
+    ['finance-tag', 'Row 1'],
+    [GROUP_IDS.payroll, 'Row 2'],
+  ])('finds %s on either side, naming only the row', (query, row) => {
+    const [match] = findFlows(catalog, contents, query, 'name');
+    expect(match.row.places).toEqual([{ step: 'Lookup', field: row }]);
+  });
+
+  it('counts the typed name as a mention of a group', () => {
+    const [match] = flowsMentioning(catalog, contents, { id: GROUP_IDS.payroll, name: '' });
+    expect(match.places).toEqual([{ step: 'Lookup', field: 'Row 2' }]);
   });
 });
 

@@ -166,6 +166,10 @@ describe('what a step shows', () => {
       step('c', 'Continue If', [
         { ...field('comparison', { kind: 'text', text: '==' }), key: 'operator' },
         field('Value', { kind: 'text', text: 'fake-secret-value' }),
+        // The second test of an If/ElseIf.
+        { ...field('comparison', { kind: 'text', text: '!=' }), key: 'operator#2' },
+        field('Item', { kind: 'item' }),
+        { ...field('Row 1', { kind: 'table' }), rowName: 'fake-secret-value' },
       ]),
     ];
     const { container } = show({
@@ -176,7 +180,9 @@ describe('what a step shows', () => {
     expect(screen.getAllByText('Not shown')).toHaveLength(3);
     expect(screen.getByText('From step 1')).toBeInTheDocument();
     expect(screen.getByText(GROUP)).toBeInTheDocument();
-    expect(screen.getByText('Table')).toBeInTheDocument();
+    expect(screen.getAllByText('Table')).toHaveLength(2);
+    expect(screen.getByText('not equal')).toBeInTheDocument();
+    expect(screen.getByText('From the current list item')).toBeInTheDocument();
     expect(screen.getByText('Not read')).toBeInTheDocument();
     expect(screen.getByText('equal to')).toBeInTheDocument();
   });

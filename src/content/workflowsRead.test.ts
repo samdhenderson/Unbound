@@ -216,6 +216,23 @@ describe('what comes back', () => {
   });
 
   it.each([
+    ['a helper', false, true, 'Helper Flow'],
+    ['a flow on a schedule', true, false, 'Scheduled Flow'],
+    ['a helper, when the list does not say', undefined, true, 'Helper Flow'],
+  ])('reads %s from its start card', async (_case, scheduled, helper, start) => {
+    const preview = [
+      { kernel: true, module: 'control', name: 'callable' },
+      // How the list names the hidden card behind a value from inside an object.
+      { kernel: true, module: 'control', name: '' },
+    ];
+    fetchMock.mockResolvedValue(json([{ ...flowRow, scheduled, display: { preview } }]));
+    const { data } = await handleReadWorkflows({ kind: 'flows', folderId: 12 });
+    expect(data).toEqual([
+      expect.objectContaining({ helper, cards: [{ app: null, name: start }] }),
+    ]);
+  });
+
+  it.each([
     [{ kind: 'org' }, { id: 7, name: 'Example' }, { orgId: 7, connectorProjects: null }],
     [{ kind: 'flowIds' }, { 101: { runs: 3 }, 102: {} }, [101, 102]],
     [

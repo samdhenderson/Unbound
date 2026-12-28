@@ -3,7 +3,7 @@
  * @description Finds which steps and fields of a read flow hold something. Returns names only:
  * a field's text can hold a secret, so it never leaves this file.
  */
-import type { FlowContent, FlowFieldValue } from '../../shared/workflows/types';
+import type { FlowContent, FlowField, FlowFieldValue } from '../../shared/workflows/types';
 import type { FlowMatchPlace } from './flowModel';
 import type { FlowsCatalog } from './flowsStore';
 import { memoByIdentity } from './memoByIdentity';
@@ -12,15 +12,19 @@ import { flattenSteps, numberSteps } from './numberSteps';
 const OKTA_ID = /^00[A-Za-z0-9]{18}$/;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
-const textsOf = (value: FlowFieldValue): readonly string[] =>
+const valueTexts = (value: FlowFieldValue): readonly string[] =>
   value.kind === 'text' ? [value.text] : value.kind === 'texts' ? value.texts : [];
+
+/** Everything typed into a field: its value, and its name where that was typed too. */
+const textsOf = ({ rowName, value }: FlowField): readonly string[] =>
+  rowName ? [rowName, ...valueTexts(value)] : valueTexts(value);
 
 const textStepsOf = memoByIdentity((content: FlowContent) =>
   flattenSteps(numberSteps(content)).map(({ step }) => ({
     name: step.name,
     connectionId: step.connectionId,
-    fields: step.fields.flatMap(({ label, value }) =>
-      textsOf(value).map((text) => ({ label, text, lower: text.toLowerCase() })),
+    fields: step.fields.flatMap((field) =>
+      textsOf(field).map((text) => ({ label: field.label, text, lower: text.toLowerCase() })),
     ),
   })),
 );

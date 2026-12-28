@@ -64,6 +64,8 @@ export const rawFlowListSchema = z.array(
     /** Present on every row, so a missing key is a changed shape and not "not a helper". */
     channel_key: z.string().nullable(),
     channel_method: z.string().nullable(),
+    /** Tells a scheduled flow from a helper: both start with the same card. */
+    scheduled: z.boolean().nullish().catch(undefined),
     display: z.object({
       preview: z.array(
         z.object({ module: z.string().nullish(), name: z.string(), kernel: z.boolean().nullish() }),
@@ -123,15 +125,23 @@ export const rawFlowSchema = z.object({
 });
 
 const rawFieldSchema = z.object({
-  /** The field's name, `id`. The record's own key is a random id, which pins name. */
-  key: z.string().min(1),
+  /**
+   * The field's name, `id`, blank for a row left unnamed. The record's own key is a random id,
+   * which pins name.
+   */
+  key: z.string(),
   group: z.string().nullish().catch(undefined),
   metadata: z
-    .object({ displayname: z.string().nullish(), table: z.boolean().nullish() })
+    .object({
+      displayname: z.string().nullish(),
+      table: z.boolean().nullish(),
+      /** Its place on the card. */
+      index: z.number().nullish().catch(undefined),
+    })
     .nullish()
     .catch(undefined),
   value: z
-    .object({ type: z.string().nullish().catch(undefined), data: z.unknown() })
+    .object({ type: z.string().nullish().catch(undefined), data: z.unknown(), proxy: z.unknown() })
     .nullish()
     .catch(undefined),
 });
@@ -164,6 +174,7 @@ const flowFieldValueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   z.object({ kind: z.literal('texts'), texts: z.array(z.string()) }),
   z.object({ kind: z.literal('mapped'), fromStep: z.string() }),
+  z.object({ kind: z.literal('item') }),
   z.object({ kind: z.literal('flow'), flowId: numericId }),
   z.object({ kind: z.literal('table') }),
   z.object({ kind: z.literal('blank') }),
@@ -227,7 +238,12 @@ export const workflowsResultSchemas: ResultSchemas = {
         app: z.string().nullable(),
         connectionId: numericId.nullable(),
         fields: z.array(
-          z.object({ key: z.string(), label: z.string(), value: flowFieldValueSchema }),
+          z.object({
+            key: z.string(),
+            label: z.string(),
+            rowName: z.string().optional(),
+            value: flowFieldValueSchema,
+          }),
         ),
       }),
     ),

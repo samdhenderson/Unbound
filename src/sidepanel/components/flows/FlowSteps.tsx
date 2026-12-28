@@ -46,6 +46,8 @@ const FieldValue: React.FC<{ view: StepFieldView } & FieldContext> = ({
   switch (view.kind) {
     case 'step':
       return <>From {places.get(view.fromStep) ?? 'another step'}</>;
+    case 'item':
+      return <>From the current list item</>;
     case 'group':
       return <GroupValue groupId={view.groupId} />;
     case 'comparison':

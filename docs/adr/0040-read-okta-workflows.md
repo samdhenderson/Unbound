@@ -60,7 +60,21 @@ connector flows were first listed this way, but an older project's name is not i
 the panel says the name was not read.
 
 **A list or a set of pairs is searched without its layout.** Every name and value inside is kept
-as text, because an id can be on either side of a pair. The page still shows none of it.
+as text, because an id can be on either side of a pair. The page still shows none of it. A table
+filter is the one layout read by name: its columns and typed values are kept, and the words and
+card ids around them are not.
+
+**A name an admin typed is searched apart from the panel's own labels.** A Lookup stores its left
+side as a field's name, and Assign, Return and Construct store their row names the same way. The
+panel keeps that text for search. A Lookup's can be an email or an id, so the page and a match say
+`Row 2` and never the text.
+
+**A link outranks a leftover value.** A number, a true or false, or an object that another card
+fills can still hold what was there before, so the link is believed.
+
+**A hidden `expand` card is followed and never shown.** Workflows adds one to pass on a value from
+inside an object. The field names the step behind it, and its links are left out of the running
+order, where the cards on either side have a link of their own.
 
 **A custom connector's flows are listed through its project.** No folder read returns them, but
 the org's flow ids count them, so without the two project reads an org with one connector could
@@ -89,6 +103,8 @@ read, so a helper in a project never claims that nothing calls it.
   not been tested.
 - Projects made in the older Connector Builder were not available to test. A flow that leads to
   no folder is counted as missing.
+- A scheduled flow starts with the same card as a helper, and the list's `scheduled` field tells
+  them apart. That comes from the console's code, since the test org has no scheduled flow.
 - What a signed-out Workflows session returns has not been observed. A 401 or a redirect
   counts as signed out. Anything else that is not the expected JSON counts as not read.
 - Flow reads report no rate limit, so their pace is this project's choice and not Okta's.

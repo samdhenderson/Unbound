@@ -5,6 +5,7 @@
  *
  * @remarks
  * - The card list itself is not in running order.
+ * - A hidden `expand` card's links are left out. The cards on either side have one of their own.
  * - Each branch of an If/Else starts at a hidden spacer card, whose id is the branch key. The
  *   spacer links to the branch's first card and to the join, or to the join alone when empty.
  * - Then and Else must end at the same join, or both end the flow. Any other ending gives
@@ -65,7 +66,9 @@ interface Walk {
 export function flowOrder(cards: readonly OrderCard[], orderings: unknown): FlowStepNode[] | null {
   const byKey = new Map<string, { role: CardRole; branches: BranchKeys | null }>();
   const branchKeys = new Set<string>();
+  const hidden = new Set(cards.filter(({ role }) => role === 'expand').map(({ key }) => key));
   for (const card of cards) {
+    if (hidden.has(card.key)) continue;
     const branches = readBranches(card.branches);
     if (branches === 'unknown' || byKey.has(card.key)) return null;
     byKey.set(card.key, { role: card.role, branches });
@@ -78,7 +81,7 @@ export function flowOrder(cards: readonly OrderCard[], orderings: unknown): Flow
   }
   if ([...branchKeys].some((key) => byKey.get(key)?.role !== 'noop')) return null;
 
-  const links = readLinks(orderings ?? {});
+  const links = readLinks(orderings ?? {})?.filter((ends) => !ends.some((key) => hidden.has(key)));
   if (!links) return null;
 
   const next = new Map<string, string>();

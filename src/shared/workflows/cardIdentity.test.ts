@@ -13,6 +13,12 @@ describe('cardIdentity', () => {
     ['okta', 'removeUserFromGroup', 'Remove User from Group'],
     ['okta', 'getUsersGroups', 'Get Users Groups'],
     ['stash', 'searchRows2', 'Search Rows'],
+    ['control', 'branch', 'If/ElseIf'],
+    ['control', 'tryCatch', 'If Error'],
+    ['control', 'let', 'Assign'],
+    ['crypto', 'sha1', 'SHA1'],
+    ['crypto', 'sha256', 'SHA256'],
+    ['object', 'each', 'For Each'],
   ])('labels %s %s as the console does', (module, method, label) => {
     expect(cardLabel(module, method)).toBe(label);
   });

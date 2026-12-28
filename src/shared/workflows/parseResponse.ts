@@ -57,9 +57,9 @@ function parseOrg(data: unknown): WorkflowsReadResult<'org'> {
 function parseFlows(folderId: number, data: unknown): WorkflowsFlow[] {
   return rawFlowListSchema.parse(data).map((flow) => {
     const connectorType = connectorFlowType(flow.channel_key, flow.channel_method);
-    const helper =
-      connectorType === CONNECTOR_HELPER ||
-      (flow.channel_key === 'control' && flow.channel_method === 'callable');
+    const startsAsHelper = flow.channel_key === 'control' && flow.channel_method === 'callable';
+    const scheduled = startsAsHelper && flow.scheduled === true;
+    const helper = connectorType === CONNECTOR_HELPER || (startsAsHelper && !scheduled);
     return {
       id: flow.id,
       externalId: flow.external_id,
@@ -71,9 +71,14 @@ function parseFlows(folderId: number, data: unknown): WorkflowsFlow[] {
       folderId,
       cards: flow.display.preview.flatMap(({ module, name, kernel }) => {
         // The list names a connector flow's start card as it does a helper's. The type says it.
-        if (connectorType && !helper && module === 'control' && name === 'callable') return [];
+        const isStart = module === 'control' && name === 'callable';
+        if (connectorType && !helper && isStart) return [];
+        // The hidden card behind a value from inside an object is listed with no name.
+        if (name === '') return [];
         const { app, role } = cardOfPreview(module, name, kernel);
-        return role === 'step' ? [{ app, name: cardLabel(module, name) }] : [];
+        return role === 'step'
+          ? [{ app, name: scheduled && isStart ? 'Scheduled Flow' : cardLabel(module, name) }]
+          : [];
       }),
       createdAt: flow.created,
       editedAt: flow.edited,

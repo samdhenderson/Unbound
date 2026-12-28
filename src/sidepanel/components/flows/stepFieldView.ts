@@ -11,6 +11,7 @@ import { oktaIdKind } from '../../../shared/utils/oktaId';
 /** What a field shows. `withheld` carries the page's own words, never the field's. */
 export type StepFieldView =
   | { kind: 'step'; fromStep: string }
+  | { kind: 'item' }
   | { kind: 'flow'; flowId: number }
   | { kind: 'group'; groupId: string }
   | { kind: 'comparison'; word: string }
@@ -36,6 +37,9 @@ const COMPARISON_WORDS: ReadonlyMap<string, string> = new Map([
   ['is not empty', 'is not empty'],
 ]);
 
+/** The field holding a comparison. The second in a card is `operator#2`. */
+const OPERATOR_KEY = /^operator(#\d+)?$/;
+
 /** @returns `null` for a field left blank, which the page leaves out. */
 export function stepFieldView(field: FlowField): StepFieldView | null {
   const { value } = field;
@@ -44,6 +48,8 @@ export function stepFieldView(field: FlowField): StepFieldView | null {
       return null;
     case 'mapped':
       return { kind: 'step', fromStep: value.fromStep };
+    case 'item':
+      return { kind: 'item' };
     case 'flow':
       return { kind: 'flow', flowId: value.flowId };
     case 'table':
@@ -55,7 +61,7 @@ export function stepFieldView(field: FlowField): StepFieldView | null {
     case 'text': {
       const text = value.text.trim();
       if (oktaIdKind(text) === 'group') return { kind: 'group', groupId: text };
-      const word = field.key === 'operator' ? COMPARISON_WORDS.get(text) : undefined;
+      const word = OPERATOR_KEY.test(field.key) ? COMPARISON_WORDS.get(text) : undefined;
       if (word) return { kind: 'comparison', word };
       return { kind: 'withheld', word: 'Not shown' };
     }

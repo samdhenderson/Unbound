@@ -68,6 +68,8 @@ export type FlowFieldValue =
   | { kind: 'texts'; texts: string[] }
   /** Filled from another step while the flow runs. `fromStep` is that step's {@link FlowStep.key}. */
   | { kind: 'mapped'; fromStep: string }
+  /** Filled from the item in hand while the card works through a list. */
+  | { kind: 'item' }
   | { kind: 'flow'; flowId: number }
   | { kind: 'table' }
   | { kind: 'blank' }
@@ -77,6 +79,8 @@ export type FlowFieldValue =
 export interface FlowField {
   key: string;
   label: string;
+  /** Text typed as a row's name, searched like any other. A Lookup's is never its label. */
+  rowName?: string;
   value: FlowFieldValue;
 }
 
