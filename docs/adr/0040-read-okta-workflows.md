@@ -51,8 +51,8 @@ one.
 projects appear in neither list: one production org had 106 such flows and no Integration Builder
 project. A flow's own read names its folder, and `flows` lists that folder, so no tenth read is
 needed. The panel asks up to five missing flows at a time and stops after 20 in a row that lead
-to no new folder. What is left still counts as missing. That an old project's flow states its
-folder this way is inferred from the calls its page makes, not from an answer we have seen.
+to no new folder. What is left still counts as missing. Loading that org's flows this way
+left none missing.
 
 **A list or a set of pairs is searched without its layout.** Every name and value inside is kept
 as text, because an id can be on either side of a pair. The page still shows none of it.
@@ -82,7 +82,8 @@ read, so a helper in a project never claims that nothing calls it.
   Workflows. Nothing else in the panel depends on it.
 - Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has
   not been tested.
-- Projects made in the older Connector Builder were not available to test. One whose name
+- Projects made in the older Connector Builder were checked only by that result, not by reading
+  an answer. One whose name
   Workflows does not give is shown as an unnamed connector project. A flow that leads to no
   folder is counted as missing.
 - What a signed-out Workflows session returns has not been observed. A 401 or a redirect
