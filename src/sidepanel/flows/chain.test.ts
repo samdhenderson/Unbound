@@ -1,6 +1,6 @@
 /** @module sidepanel/flows/chain.test */
 import { describe, expect, it } from 'vitest';
-import type { FlowContent, WorkflowsFlow } from '../../shared/workflows/types';
+import type { FlowContent, FlowStepNode, WorkflowsFlow } from '../../shared/workflows/types';
 import { layOutChain, reachableUnread } from './chain';
 import {
   FLOW_IDS,
@@ -291,6 +291,34 @@ describe('numberSteps', () => {
     ).toEqual([
       ['Then', [6, 7, 8, 9, 10]],
       ['Else', [11, 12]],
+    ]);
+  });
+
+  it('numbers nothing in a branch whose order is not known, and carries on after it', () => {
+    const steps = ['a', 'b', 'c', 'd'].map((key) => ({ ...conversion.steps[0], key }));
+    const leaf = (stepKey: string) => ({ stepKey, branches: [] });
+    const order: FlowStepNode[] = [
+      {
+        stepKey: 'a',
+        branches: [{ when: 'Try', steps: [leaf('b'), leaf('c')], unordered: true }],
+      },
+      leaf('d'),
+    ];
+    const numbered = flattenSteps(numberSteps({ flowId: 1, steps, order }));
+    expect(numbered.map(({ number }) => number)).toEqual([1, null, null, 2]);
+  });
+
+  it('numbers nothing when the order is not known, and keeps the nesting', () => {
+    const steps = ['a', 'b'].map((key) => ({ ...conversion.steps[0], key }));
+    const inner: FlowStepNode = { stepKey: 'b', branches: [] };
+    const unordered: FlowStepNode[] = [
+      { stepKey: 'a', branches: [{ when: 'If error', steps: [inner] }] },
+    ];
+    const [only, ...rest] = numberSteps({ flowId: 1, steps, order: null, unordered });
+    expect(rest).toEqual([]);
+    expect(only.number).toBeNull();
+    expect(only.branches[0].steps.map(({ step, number }) => [step.key, number])).toEqual([
+      ['b', null],
     ]);
   });
 

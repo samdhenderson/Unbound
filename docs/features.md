@@ -653,7 +653,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Flows tab, a flow's page
 
-- Shows its steps with Then and Else, what it calls and what calls a helper. Opening one reads up to 25 flows.
+- Shows its steps under their branches, what it calls and what calls a helper. Opening one reads up to 25 flows.
 - Text typed into a step is not shown, group ids and comparison words aside.
 
 **Code:** `src/sidepanel/components/flows/FlowDetailView.tsx`, `src/sidepanel/flows/chain.ts`

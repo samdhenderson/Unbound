@@ -93,10 +93,31 @@ export interface FlowStep {
   fields: FlowField[];
 }
 
+/** The panel's word for one of a card's branches, or for a flow kept inside it. */
+export const FLOW_BRANCH_NAMES = [
+  'Then',
+  'Else',
+  'If',
+  'Else if',
+  'Try',
+  'If error',
+  'Each item',
+  'Inside',
+] as const;
+
+export type FlowBranchName = (typeof FLOW_BRANCH_NAMES)[number];
+
+export interface FlowBranch {
+  when: FlowBranchName;
+  steps: FlowStepNode[];
+  /** Set when these steps are all of the branch's, in no known order. */
+  unordered?: true;
+}
+
 /** A step in running order, with its branches when it has any. */
 export interface FlowStepNode {
   stepKey: string;
-  branches: { when: 'Then' | 'Else'; steps: FlowStepNode[] }[];
+  branches: FlowBranch[];
 }
 
 /** One flow's current steps. Held in memory only: a field can hold a secret. */
@@ -104,13 +125,15 @@ export interface FlowContent {
   flowId: number;
   /** Where the flow is kept. Absent when Workflows did not say in a shape the panel knows. */
   folder?: { id: number; name: string | null; parentPath: number[] };
-  /** Notes, joins and spacers are left out. */
+  /** Notes, joins and spacers are left out. A step inside another card follows that card. */
   steps: FlowStep[];
   /**
-   * Running order, holding every step exactly once, or `null` when the order could not be
-   * established. A `null` order shows no numbers and says nothing about sequence.
+   * Running order, holding every step exactly once, or `null` when the order of the flow's own
+   * steps could not be established. A `null` order shows no numbers and says nothing about sequence.
    */
   order: FlowStepNode[] | null;
+  /** With no known order, the same steps as listed, each inner flow still under its card. */
+  unordered?: FlowStepNode[];
 }
 
 export interface WorkflowsReadResults {

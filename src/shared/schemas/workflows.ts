@@ -12,7 +12,12 @@
  * @see docs/adr/0040-read-okta-workflows.md
  */
 import { z } from 'zod';
-import type { FlowStepNode, WorkflowsReadKind, WorkflowsReadResults } from '../workflows/types';
+import {
+  FLOW_BRANCH_NAMES,
+  type FlowStepNode,
+  type WorkflowsReadKind,
+  type WorkflowsReadResults,
+} from '../workflows/types';
 
 const numericId = z.number().int().positive().safe();
 const textId = z.string().min(1);
@@ -124,6 +129,9 @@ export const rawFlowSchema = z.object({
   }),
 });
 
+export type RawFlow = z.infer<typeof rawFlowSchema>['flo'];
+export type RawCard = RawFlow['methods'][number];
+
 const rawFieldSchema = z.object({
   /**
    * The field's name, `id`, blank for a row left unnamed. The record's own key is a random id,
@@ -137,6 +145,8 @@ const rawFieldSchema = z.object({
       table: z.boolean().nullish(),
       /** Its place on the card. */
       index: z.number().nullish().catch(undefined),
+      /** Set on a hidden field that hands a value to a flow kept inside the card. */
+      wormholeMethodId: z.string().nullish().catch(undefined),
     })
     .nullish()
     .catch(undefined),
@@ -166,7 +176,24 @@ export const rawStepSchema = z.object({
         // Inputs without `data` are a changed shape, not a card with no fields.
         .refine((inputs) => inputs.data !== undefined || Object.keys(inputs).length === 0)
         .nullish(),
+      /** What to do on an error, which can name or hold a flow. */
+      policy: z.unknown(),
     }),
+  }),
+});
+
+const rawOutputSchema = z.object({
+  key: z.unknown(),
+  group: z.string().nullish().catch(undefined),
+  metadata: z.object({ wormholeMethodId: z.string().nullish() }).nullish().catch(undefined),
+});
+
+/** One output of a card, by the random id its pins name. */
+export type RawOutput = z.infer<typeof rawOutputSchema>;
+
+export const rawOutputsSchema = z.object({
+  node: z.object({
+    model: z.object({ outputs: z.object({ data: z.record(rawOutputSchema) }) }),
   }),
 });
 
@@ -185,7 +212,11 @@ const flowStepNodeSchema: z.ZodType<FlowStepNode> = z.lazy(() =>
   z.object({
     stepKey: z.string(),
     branches: z.array(
-      z.object({ when: z.enum(['Then', 'Else']), steps: z.array(flowStepNodeSchema) }),
+      z.object({
+        when: z.enum(FLOW_BRANCH_NAMES),
+        steps: z.array(flowStepNodeSchema),
+        unordered: z.literal(true).optional(),
+      }),
     ),
   }),
 );
@@ -248,6 +279,7 @@ export const workflowsResultSchemas: ResultSchemas = {
       }),
     ),
     order: z.array(flowStepNodeSchema).nullable(),
+    unordered: z.array(flowStepNodeSchema).optional(),
   }),
   flowIds: z.array(numericId),
   flowCounts: rawFlowCountsSchema,

@@ -47,6 +47,13 @@ order, and only straight runs and one If/Else that rejoins have been observed. T
 when one walk places every step once and uses every link. Otherwise the steps are shown without
 one.
 
+**A flow kept inside a card is opened as part of the flow that holds it.** If/ElseIf, If Error and
+For Each - Ignore Errors each store whole flows in the answer the panel already reads, so opening
+them takes no request. Their steps sit under a branch, up to eight flows deep. A branch in no known
+order says so, and the rest keep their numbers. One that cannot be read leaves a field marked not
+read. A card can also run another flow when it fails, which counts as a call. That setting's layout
+comes from Okta's public templates, since the test org has none.
+
 **Older Connector Builder projects come from the org's own record.** No folder or project read
 lists them, but `org`, already the first read, carries their ids and names, and `flows` lists each
 one. Workflows builds its own connector menu from the same list. The test org has no such project,

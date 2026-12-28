@@ -196,7 +196,7 @@ describe('what a step shows', () => {
       catalog: makeCatalog(flowsOf(1)),
       contents: new Map([[1, readState(1, steps, false)]]),
     });
-    expect(screen.getByText('The order these run in is not shown.')).toBeInTheDocument();
+    expect(screen.getByText(/do not settle the order/)).toBeInTheDocument();
     expect(screen.getByText('From Read User')).toBeInTheDocument();
     expect(screen.queryByText('1')).not.toBeInTheDocument();
   });

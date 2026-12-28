@@ -185,6 +185,63 @@ export const ReadTheRest: Story = {
   },
 };
 
+const leaf = (stepKey: string) => ({ stepKey, branches: [] });
+
+/** Steps kept inside other cards, one branch of them in no known order. */
+export const InnerFlows: Story = {
+  args: {
+    flowId: 7,
+    contents: new Map(ALL).set(7, {
+      status: 'read',
+      content: {
+        flowId: 7,
+        steps: [
+          step('start', 'Helper Flow'),
+          step('branch', 'If/ElseIf', [
+            { ...field('comparison', { kind: 'text', text: '==' }), key: 'operator' },
+          ]),
+          step('sales', 'Add User to Group', [], 'Okta'),
+          step('guard', 'If Error'),
+          step(
+            'photo',
+            'Update User',
+            [field('User', { kind: 'mapped', fromStep: 'start' })],
+            'Okta',
+          ),
+          step('retry', 'Call Flow', [flowField(5)]),
+          step('note', 'Create Row', [field('Table', { kind: 'table' })], 'Tables'),
+          step('tell', 'Send Message to Channel', [], 'Slack'),
+          step('end', 'Return'),
+        ],
+        order: [
+          leaf('start'),
+          {
+            stepKey: 'branch',
+            branches: [
+              { when: 'If', steps: [leaf('sales')] },
+              {
+                when: 'Else if',
+                steps: [
+                  {
+                    stepKey: 'guard',
+                    branches: [
+                      { when: 'Try', steps: [leaf('photo')] },
+                      { when: 'If error', steps: [leaf('retry')] },
+                    ],
+                  },
+                ],
+              },
+              { when: 'Else if', steps: [] },
+              { when: 'Else', steps: [leaf('note'), leaf('tell')], unordered: true },
+            ],
+          },
+          leaf('end'),
+        ],
+      },
+    }),
+  },
+};
+
 /** The running order could not be worked out. */
 export const OrderNotShown: Story = {
   args: {

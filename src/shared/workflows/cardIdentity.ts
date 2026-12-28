@@ -155,6 +155,12 @@ export function cardOfAddress(address: string): CardIdentity {
 export const isIfElse = (address: string): boolean =>
   /^root:kernel:control:[^:]+:if$/.test(address);
 
+/** The cards Workflows puts first and last in a flow kept inside another card. */
+export const isInnerStart = (address: string): boolean =>
+  /^root:kernel:control:[^:]+:callable$/.test(address);
+export const isInnerEnd = (address: string): boolean =>
+  /^root:kernel:control:[^:]+:return$/.test(address);
+
 /**
  * Read a card as a folder's list names it: a module, a method name, and `kernel`, which is
  * true for a card built into Workflows.

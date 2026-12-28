@@ -3,7 +3,7 @@
  * @description The shapes the Flows screens render, worked out by the pure functions beside this
  * file. No React and no reads here.
  */
-import type { FlowStep, WorkflowsFlow } from '../../shared/workflows/types';
+import type { FlowBranchName, FlowStep, WorkflowsFlow } from '../../shared/workflows/types';
 
 /** Where a search matched. Names a step and field, never the text around the match. */
 export interface FlowMatchPlace {
@@ -89,5 +89,5 @@ export interface Chain {
 export interface NumberedStep {
   number: number | null;
   step: FlowStep;
-  branches: { when: 'Then' | 'Else'; steps: NumberedStep[] }[];
+  branches: { when: FlowBranchName; steps: NumberedStep[]; unordered?: true }[];
 }
