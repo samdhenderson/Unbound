@@ -14,6 +14,8 @@ export interface InnerFlow {
   /** The field it is kept in, or `null` for the one run on an error. */
   fieldKey: string | null;
   when: FlowBranchName;
+  /** The group its field is in, which its condition shares. */
+  group: string | null;
   flo: RawFlow;
 }
 
@@ -50,7 +52,10 @@ export function flowsInFields(address: string, fields: CardFields): InnerFlow[] 
     .flatMap(([fieldKey, field]): InnerFlow[] => {
       // By its type alone: a row someone named `flo` is not a flow.
       const flo = field.value?.type === 'flo' ? innerFlowOf(field.value.data) : null;
-      return flo ? [{ fieldKey, when: branchName(address, field.group), flo }] : [];
+      if (!flo) return [];
+      return [
+        { fieldKey, when: branchName(address, field.group), group: field.group ?? null, flo },
+      ];
     })
     .sort((a, b) => (rank[a.when] ?? 0) - (rank[b.when] ?? 0));
 }
@@ -66,7 +71,7 @@ export function onError(policy: unknown): { inner?: InnerFlow; field?: FlowField
     error && (error.flo !== undefined || error.type === 'flo' || error.type === 'handler');
   if (parsed.success && !namesFlow) return {};
   const flo = innerFlowOf(error?.flo);
-  if (flo) return { inner: { fieldKey: null, when: 'If error', flo } };
+  if (flo) return { inner: { fieldKey: null, when: 'If error', group: null, flo } };
   return { field: unreadHandler(error?.flo) };
 }
 

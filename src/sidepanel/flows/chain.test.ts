@@ -37,6 +37,7 @@ const calling = (flowId: number, ...targets: number[]): FlowContent => ({
     name: 'Call Flow',
     app: null,
     connectionId: null,
+    returns: [],
     fields: [{ key: 'flo', label: 'Flow', value: { kind: 'flow', flowId: target } }],
   })),
   order: targets.map((_, at) => ({ stepKey: `s${at}`, branches: [] })),

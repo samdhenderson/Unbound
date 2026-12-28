@@ -24,12 +24,21 @@ import {
   type RawOutput,
 } from '../schemas/workflows';
 import { cardOfAddress, isIfElse, isInnerEnd, isInnerStart } from './cardIdentity';
-import { fieldNamesOf } from './fieldNames';
-import { isFlowReference, isLeftover, itemValue, ownValue, unrecognised } from './fieldValue';
+import { combineFields } from './combineFields';
+import { fieldNamesOf, isRandomId, layoutOf } from './fieldNames';
+import {
+  filterValue,
+  isFlowReference,
+  isLeftover,
+  itemValue,
+  ownValue,
+  unrecognised,
+} from './fieldValue';
 import { flowOrder } from './flowOrder';
 import { resolvePins, type CardFields, type PinSource } from './flowPins';
 import { flowsInFields, onError, unreadHandler, type InnerFlow } from './innerFlows';
-import type { FlowField, FlowFieldValue, FlowStep, FlowStepNode } from './types';
+import { isSecretField } from './secretFields';
+import type { FlowField, FlowFieldValue, FlowReturn, FlowStep, FlowStepNode } from './types';
 
 /** Inner flows are opened this many deep. The deepest seen is two. */
 const MAX_DEPTH = 8;
@@ -56,6 +65,30 @@ interface ReadSteps {
 const isHandover = (field: RawField): boolean =>
   Boolean(field.metadata?.wormholeMethodId) && ownValue(field).kind === 'blank';
 
+/** A card's outputs by the random ids its pins name. */
+const outputsOf = (card: RawFlow['methods'][number]): Record<string, RawOutput> =>
+  rawOutputsSchema.safeParse(card).data?.node.model.outputs.data ?? {};
+
+function outputName({ key, metadata }: RawOutput): string {
+  if (metadata?.displayname) return metadata.displayname;
+  return typeof key === 'string' && key && !isRandomId(key) ? key : 'Value';
+}
+
+/** What a card hands on, in the console's order. `used` waits for the whole flow to be read. */
+const returnsOf = (outputs: Record<string, RawOutput>): FlowReturn[] =>
+  Object.entries(outputs)
+    .filter(([, { metadata }]) => {
+      return !metadata?.hidden && !metadata?.forceHide && !metadata?.wormholeMethodId;
+    })
+    .sort(([, a], [, b]) => (a.metadata?.index ?? 0) - (b.metadata?.index ?? 0))
+    .map(([key, output]) => ({ key, name: outputName(output), used: false }));
+
+/** The same source, further into the value it hands on. */
+function within(source: Source, path: string): Source {
+  if (!path) return source;
+  return { ...source, path: source.path ? `${source.path}.${path}` : path };
+}
+
 export function readSteps(
   { methods: cards, orderings }: RawFlow,
   enclosing?: Enclosing,
@@ -81,28 +114,56 @@ export function readSteps(
     enclosing && isInnerEnd(cards[index].address) && fields[index].size === 0 ? 'noop' : role,
   );
   const { sources, isDoubtful } = resolvePins(cards, keys, fields);
+  const outputs = cards.map(outputsOf);
 
   /** What a card's output stands for, through any hidden cards, or `null` when not settled. */
   const sourceBehind = (pin: PinSource | null | undefined): Source | null => {
     const passed = new Set<number>();
     let at = pin;
+    let path = '';
     while (at && roles[at.card] === 'expand') {
       if (passed.has(at.card) || fields[at.card].size !== 1) return null;
       passed.add(at.card);
+      const inside = at.output === null ? null : outputs[at.card][at.output]?.metadata?.path;
+      if (inside?.length) path = path ? `${inside.join('.')}.${path}` : inside.join('.');
       const [input] = fields[at.card].keys();
       at = sources.get(`${at.card}:${input}`);
     }
     if (!at) return null;
+    const output = at.output === null ? undefined : outputs[at.card][at.output];
     if (starts[at.card]) {
-      const outputs = rawOutputsSchema.safeParse(cards[at.card]).data?.node.model.outputs.data;
-      const output = at.output === null ? undefined : outputs?.[at.output];
-      return output ? (enclosing?.sourceOf(output) ?? null) : null;
+      const source = output && enclosing?.sourceOf(output);
+      return source ? within(source, path) : null;
     }
-    return roles[at.card] === 'step' ? { kind: 'mapped', fromStep: prefix + keys[at.card] } : null;
+    if (roles[at.card] !== 'step') return null;
+    const source: Source = {
+      kind: 'mapped',
+      fromStep: prefix + keys[at.card],
+      ...(at.output !== null && { output: at.output }),
+      ...(output && { name: outputName(output) }),
+    };
+    return within(source, path);
   };
 
+  /** A table filter's link names a card's output, and a hidden field of the card holds the pin. */
+  const filterSource =
+    (index: number) =>
+    ({ methodId, outputId }: { methodId: string; outputId: string }): FlowFieldValue | null => {
+      const filled = [...fields[index]].find(
+        ([, { group, key, metadata }]) =>
+          group === '_expr' && key === outputId && (metadata?.method ?? methodId) === methodId,
+      );
+      const card = keys.indexOf(methodId);
+      return (
+        sourceBehind(filled && sources.get(`${index}:${filled[0]}`)) ??
+        (card === -1 ? null : sourceBehind({ card, output: outputId }))
+      );
+    };
+
   const valueOf = (index: number, fieldKey: string, field: RawField): FlowFieldValue => {
-    const own = ownValue(field);
+    const filter = filterValue(field, filterSource(index));
+    if (filter && filter.kind !== 'blank') return filter;
+    const own = filter ?? ownValue(field);
     // Text typed around a value from another card is still text the flow holds.
     if (own.kind !== 'blank' && own.kind !== 'unrecognised' && !isLeftover(field)) return own;
     const source = sources.get(`${index}:${fieldKey}`);
@@ -129,9 +190,12 @@ export function readSteps(
         if (matches.length !== 1) return null;
         return sourceBehind(sources.get(`${index}:${matches[0][0]}`));
       }
-      if (when === 'Each item' && output.group === 'Output') return { kind: 'item' };
+      if (when === 'Each item' && output.group === 'Output') {
+        const path = typeof output.key === 'string' ? output.key : '';
+        return { kind: 'item', ...(path && { path }) };
+      }
       const isError = when === 'If error' && output.key === 'error';
-      return isError ? { kind: 'mapped', fromStep: hostKey } : null;
+      return isError ? { kind: 'mapped', fromStep: hostKey, output: 'error', name: 'Error' } : null;
     };
     try {
       return readSteps(flo, { prefix: `${hostKey}/${at}/`, depth: depth + 1, sourceOf });
@@ -149,7 +213,7 @@ export function readSteps(
     const handler = onError(node.model.policy);
     const inside: FlowStep[] = [];
     const opened = new Set<string | null>();
-    const branches: FlowStepNode['branches'] = [];
+    const branches: { group: string | null; branch: FlowStepNode['branches'][number] }[] = [];
     const kept = flowsInFields(address, fields[index]);
     if (handler.inner) kept.push(handler.inner);
     kept.forEach((inner, at) => {
@@ -157,29 +221,56 @@ export function readSteps(
       if (!read) return;
       opened.add(inner.fieldKey);
       for (const step of read.steps) inside.push(step);
-      branches.push(
-        read.order
+      branches.push({
+        group: inner.group,
+        branch: read.order
           ? { when: inner.when, steps: read.order }
           : { when: inner.when, steps: read.unordered, unordered: true },
-      );
+      });
     });
-    branchesOf.set(keys[index], branches);
 
+    const layout = layoutOf(address);
+    const readable = fieldNamesOf(address, fields[index]).filter(
+      ({ fieldKey, field }) => !opened.has(fieldKey) && !isHandover(field),
+    );
+    // The hidden fields behind a table filter's links are read as part of that filter.
+    const inFilter = readable.some(
+      ({ field }) => filterValue(field, filterSource(index))?.kind === 'filter',
+    );
+    const tests = new Map<string, string>();
     const usedKeys = new Map<string, number>();
-    const stepFields = fieldNamesOf(address, fields[index]).flatMap(
-      ({ fieldKey, field, name, label, rowName }): FlowField[] => {
-        if (opened.has(fieldKey) || isHandover(field)) return [];
-        const count = (usedKeys.get(name) ?? 0) + 1;
-        usedKeys.set(name, count);
-        return [
-          {
-            key: count === 1 ? name : `${name}#${count}`,
-            label,
-            ...(rowName !== undefined && { rowName }),
-            value: valueOf(index, fieldKey, field),
-          },
-        ];
-      },
+    const stepFields = combineFields(
+      readable
+        .filter(({ field }) => !(inFilter && field.group === '_expr'))
+        .map((named) => {
+          const value = valueOf(index, named.fieldKey, named.field);
+          const isTyped = (value.kind === 'text' && !value.choice) || value.kind === 'texts';
+          // What a flow is given is not stored. What is there was typed to try it out.
+          if (layout === 'takes' && value.kind !== 'mapped') {
+            return { ...named, value: { kind: 'blank' as const } };
+          }
+          const isSecret =
+            isTyped &&
+            isSecretField(
+              address,
+              fields[index].get(named.fieldKey) ?? named.field,
+              layout !== 'lookup',
+            );
+          return { ...named, value: isSecret ? { kind: 'withheld' as const } : value };
+        }),
+    ).map(({ field, name, label, rowName, value }): FlowField => {
+      const count = (usedKeys.get(name) ?? 0) + 1;
+      usedKeys.set(name, count);
+      const key = count === 1 ? name : `${name}#${count}`;
+      if (value.kind === 'condition' && field.group) tests.set(field.group, key);
+      return { key, label, ...(rowName !== undefined && { rowName }), value };
+    });
+    branchesOf.set(
+      keys[index],
+      branches.map(({ group, branch }) => {
+        const test = group === null ? undefined : tests.get(group);
+        return test === undefined ? branch : { ...branch, test };
+      }),
     );
     if (handler.field) stepFields.push(handler.field);
     else if (handler.inner && !opened.has(null)) stepFields.push(unreadHandler(handler.inner.flo));
@@ -190,6 +281,8 @@ export function readSteps(
         app: cardOfAddress(address).app,
         connectionId: node.model.config,
         fields: stepFields,
+        returns: returnsOf(outputs[index]),
+        ...(layout && { layout }),
       },
       ...inside,
     ];

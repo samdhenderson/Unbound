@@ -39,6 +39,7 @@ const content = (flowId: number, groupId: string): FlowContentState => ({
         name: 'Add User to Group',
         app: 'Okta',
         connectionId: null,
+        returns: [],
         fields: [{ key: 'gid', label: 'Group ID', value: { kind: 'text', text: groupId } }],
       },
     ],

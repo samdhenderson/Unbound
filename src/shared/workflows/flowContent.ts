@@ -6,7 +6,25 @@
  */
 import { HIDDEN_FOLDER_CODE, rawFlowSchema } from '../schemas/workflows';
 import { readSteps } from './flowSteps';
-import type { FlowContent } from './types';
+import { isMapped, valuesInside } from './fieldValue';
+import type { FlowContent, FlowStep } from './types';
+
+/** Marks what each step returns that another one uses. */
+function markUsed(steps: FlowStep[]): FlowStep[] {
+  const used = new Set(
+    steps
+      .flatMap(({ fields }) => fields.flatMap(({ value }) => valuesInside(value)))
+      .filter(isMapped)
+      .map(({ fromStep, output }) => JSON.stringify([fromStep, output])),
+  );
+  return steps.map((step) => ({
+    ...step,
+    returns: step.returns.map((each) => ({
+      ...each,
+      used: used.has(JSON.stringify([step.key, each.key])),
+    })),
+  }));
+}
 
 /** Parse `GET /publisher/flo/<id>`. Throws a `ZodError` when a step is not in the tested shape. */
 export function parseFlowContent(flowId: number, data: unknown): FlowContent {
@@ -23,7 +41,7 @@ export function parseFlowContent(flowId: number, data: unknown): FlowContent {
           parentPath: group.path ? group.path.split('.').map(Number) : [],
         },
       }),
-    steps,
+    steps: markUsed(steps),
     order,
     ...(order === null && { unordered }),
   };

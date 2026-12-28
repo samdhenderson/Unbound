@@ -48,6 +48,7 @@ const holding = (flowId: number, value: FlowFieldValue) => ({
       name: 'Card',
       app: null,
       connectionId: null,
+      returns: [],
       fields: [{ key: 'f', label: 'Value', value }],
     },
   ],

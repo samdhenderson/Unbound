@@ -3,6 +3,7 @@
  * @description Finds which steps and fields of a read flow hold something. Returns names only:
  * a field's text can hold a secret, so it never leaves this file.
  */
+import { valuesInside } from '../../shared/workflows/fieldValue';
 import type { FlowContent, FlowField, FlowFieldValue } from '../../shared/workflows/types';
 import type { FlowMatchPlace } from './flowModel';
 import type { FlowsCatalog } from './flowsStore';
@@ -12,8 +13,11 @@ import { flattenSteps, numberSteps } from './numberSteps';
 const OKTA_ID = /^00[A-Za-z0-9]{18}$/;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
+/** The typed text in a value and in anything set inside it. A menu's own words are not typed. */
 const valueTexts = (value: FlowFieldValue): readonly string[] =>
-  value.kind === 'text' ? [value.text] : value.kind === 'texts' ? value.texts : [];
+  valuesInside(value).flatMap((inside) =>
+    inside.kind === 'text' ? [inside.text] : inside.kind === 'texts' ? inside.texts : [],
+  );
 
 /** Everything typed into a field: its value, and its name where that was typed too. */
 const textsOf = ({ rowName, value }: FlowField): readonly string[] =>

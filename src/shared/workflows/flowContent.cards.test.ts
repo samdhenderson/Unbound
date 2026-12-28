@@ -125,7 +125,11 @@ describe('a field filled from elsewhere', () => {
       card('a', START, {}, { out: { b: [{ input: 'in' }] } }),
       card('b', 'control:0.0.1:continueIf', { in: { key: 'right-operand', type, data } }),
     ]);
-    expect(fieldsOf(content, 'b')[0].value).toEqual({ kind: 'mapped', fromStep: 'a' });
+    expect(fieldsOf(content, 'b')[0].value).toEqual({
+      kind: 'mapped',
+      fromStep: 'a',
+      output: 'out',
+    });
   });
 
   it('says a flow to call was not read when it is chosen as the flow runs', () => {
@@ -142,13 +146,15 @@ describe('a field filled from elsewhere', () => {
   });
 
   it('keeps a typed number that nothing links to', () => {
-    const content = parse([card('b', START, { in: { key: 'limit', type: 'number', data: 0 } })]);
+    const content = parse([
+      card('b', 'list:0.0.1:at', { in: { key: 'limit', type: 'number', data: 0 } }),
+    ]);
     expect(fieldsOf(content, 'b')[0].value).toEqual({ kind: 'text', text: '0' });
   });
 
   it.each([
     ['the current item of a list', { dynamic: true, path: '' }, { kind: 'item' }],
-    ['part of the current item', { dynamic: true, path: 'a.b' }, { kind: 'item' }],
+    ['part of the current item', { dynamic: true, path: 'a.b' }, { kind: 'item', path: 'a.b' }],
     ['nothing', false, { kind: 'blank' }],
     ['nothing, held as a record', { dynamic: false, path: null }, { kind: 'blank' }],
     ['a source in another shape', { from: 'x' }, { kind: 'unrecognised' }],
@@ -184,7 +190,11 @@ describe('a value from inside an object', () => {
   it('names the step it came from, and shows no step for the hidden card', () => {
     const content = parse([start, hidden, end], links);
     expect(content.steps.map(({ key }) => key)).toEqual(['start', 'end']);
-    expect(fieldsOf(content, 'end')[0].value).toEqual({ kind: 'mapped', fromStep: 'start' });
+    expect(fieldsOf(content, 'end')[0].value).toEqual({
+      kind: 'mapped',
+      fromStep: 'start',
+      output: 'out',
+    });
   });
 
   it('leaves the running order known', () => {
@@ -211,13 +221,15 @@ describe('a value from inside an object', () => {
 });
 
 describe('a table filter', () => {
+  const text = (value: string) => ({ kind: 'text', text: value });
+  const unread = { kind: 'unrecognised' };
   const filter = (data: unknown) =>
     fieldsOf(
       parse([card('a', 'control:0.0.1:x', { f: { key: 'where', type: 'object', data } })]),
       'a',
     )[0].value;
 
-  it('keeps the columns and typed values, not the words and ids around them', () => {
+  it('keeps each test, and does not name a link it cannot follow', () => {
     expect(
       filter({
         expr: [
@@ -226,15 +238,22 @@ describe('a table filter', () => {
           { lhs: 'Team', op: '!=', join: 'OR', rhd: { methodId: 'card1', outputId: 'out1' } },
         ],
       }),
-    ).toEqual({ kind: 'texts', texts: ['Role', 'Night shift', 'Active', 'true', 'Team'] });
+    ).toEqual({
+      kind: 'filter',
+      tests: [
+        { left: text('Role'), word: 'is equal to', right: text('Night shift'), join: null },
+        { left: text('Active'), word: 'is equal to', right: text('true'), join: 'AND' },
+        { left: text('Team'), word: 'is not equal to', right: unread, join: 'OR' },
+      ],
+    });
   });
 
   it('is blank with no tests, and keeps everything from a shape it does not know', () => {
     expect(filter({ expr: [] })).toEqual({ kind: 'blank' });
     const linked = { methodId: 'card1', outputId: 'out1' };
     expect(filter({ expr: [{ lhd: linked, op: '=', rhd: linked }] })).toEqual({
-      kind: 'texts',
-      texts: [],
+      kind: 'filter',
+      tests: [{ left: unread, word: 'is equal to', right: unread, join: null }],
     });
     expect(filter({ expr: [{ lhs: 'Role', extra: 'Kept' }] })).toEqual({
       kind: 'texts',

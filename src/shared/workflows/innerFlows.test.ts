@@ -165,7 +165,9 @@ describe('If Error', () => {
     };
     const user = card('A', UPPER, { inputs: { in: { key: 'string' } } });
     const content = parse(chain(handled(inside('e', [user], start))));
-    expect(valuesOf(content, 'A')).toEqual([{ kind: 'mapped', fromStep: 'guard' }]);
+    expect(valuesOf(content, 'A')).toEqual([
+      { kind: 'mapped', fromStep: 'guard', output: 'error', name: 'Error' },
+    ]);
   });
 });
 
@@ -209,7 +211,7 @@ describe('a value used inside', () => {
       inputs: { hidden, a: flo(inside('a', [user], start), 'if', 0) },
     });
     const content = parse(chain(source, host));
-    expect(valuesOf(content, 'A')).toEqual([{ kind: 'mapped', fromStep: 'source' }]);
+    expect(valuesOf(content, 'A')).toEqual([{ kind: 'mapped', fromStep: 'source', output: 'x' }]);
     expect(valuesOf(content, 'host')).toEqual([]);
   });
 
@@ -222,7 +224,7 @@ describe('a value used inside', () => {
       inputs: { hidden, b: flo(inside('b', [middle], outerStart), 'else', 0) },
     });
     const content = parse(chain(source, host));
-    expect(valuesOf(content, 'A')).toEqual([{ kind: 'mapped', fromStep: 'source' }]);
+    expect(valuesOf(content, 'A')).toEqual([{ kind: 'mapped', fromStep: 'source', output: 'x' }]);
   });
 
   it('does not name a source the host does not hold', () => {
@@ -239,7 +241,7 @@ describe('a value used inside', () => {
     });
     const content = parse(chain(host));
     expect(outline(content)).toEqual([['host', ['Each item', ['A']]]]);
-    expect(valuesOf(content, 'A')).toEqual([{ kind: 'item' }]);
+    expect(valuesOf(content, 'A')).toEqual([{ kind: 'item', path: 'email' }]);
   });
 });
 

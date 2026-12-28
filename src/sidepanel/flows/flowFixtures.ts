@@ -320,7 +320,14 @@ function contentOf({ id, steps: specs }: FlowSpec): FlowContent {
         value,
       }));
       const connectionId = CONNECTIONS.find(({ app }) => app === spec.app)?.id ?? null;
-      steps.push({ key: stepKey, name: spec.name, app: spec.app, connectionId, fields });
+      steps.push({
+        key: stepKey,
+        name: spec.name,
+        app: spec.app,
+        connectionId,
+        returns: [],
+        fields,
+      });
       const branches: FlowStepNode['branches'] = [];
       if (spec.then) branches.push({ when: 'Then', steps: level(spec.then) });
       if (spec.else) branches.push({ when: 'Else', steps: level(spec.else) });

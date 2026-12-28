@@ -14,6 +14,8 @@
 import { z } from 'zod';
 import {
   FLOW_BRANCH_NAMES,
+  FLOW_STEP_LAYOUTS,
+  type FlowFieldValue,
   type FlowStepNode,
   type WorkflowsReadKind,
   type WorkflowsReadResults,
@@ -132,6 +134,10 @@ export const rawFlowSchema = z.object({
 export type RawFlow = z.infer<typeof rawFlowSchema>['flo'];
 export type RawCard = RawFlow['methods'][number];
 
+/** A marker that is not in the tested shape is ignored, so it costs a detail and not the flow. */
+const flag = z.boolean().nullish().catch(undefined);
+const marker = z.string().nullish().catch(undefined);
+
 const rawFieldSchema = z.object({
   /**
    * The field's name, `id`, blank for a row left unnamed. The record's own key is a random id,
@@ -146,7 +152,19 @@ const rawFieldSchema = z.object({
       /** Its place on the card. */
       index: z.number().nullish().catch(undefined),
       /** Set on a hidden field that hands a value to a flow kept inside the card. */
-      wormholeMethodId: z.string().nullish().catch(undefined),
+      wormholeMethodId: marker,
+      srcMethodId: marker,
+      /** Set on a hidden field that fills a table filter: the card its value comes from. */
+      method: marker,
+      hidden: flag,
+      forceHide: flag,
+      /** Added by hand, so its name was typed. */
+      custom: flag,
+      /** A menu's options, each a value or a value with its label. */
+      choices: z
+        .array(z.union([z.string(), z.object({ label: z.string(), value: z.unknown() })]))
+        .nullish()
+        .catch(undefined),
     })
     .nullish()
     .catch(undefined),
@@ -185,7 +203,18 @@ export const rawStepSchema = z.object({
 const rawOutputSchema = z.object({
   key: z.unknown(),
   group: z.string().nullish().catch(undefined),
-  metadata: z.object({ wormholeMethodId: z.string().nullish() }).nullish().catch(undefined),
+  metadata: z
+    .object({
+      displayname: marker,
+      index: z.number().nullish().catch(undefined),
+      hidden: flag,
+      forceHide: flag,
+      wormholeMethodId: marker,
+      /** On a hidden `expand` card: where in the object the value sits. */
+      path: z.array(z.string()).nullish().catch(undefined),
+    })
+    .nullish()
+    .catch(undefined),
 });
 
 /** One output of a card, by the random id its pins name. */
@@ -197,11 +226,37 @@ export const rawOutputsSchema = z.object({
   }),
 });
 
-const flowFieldValueSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('text'), text: z.string() }),
+const flowFieldValueSchema: z.ZodType<FlowFieldValue> = z.lazy(() => fieldValueUnion);
+const fieldValueUnion = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: z.string(), choice: z.string().optional() }),
   z.object({ kind: z.literal('texts'), texts: z.array(z.string()) }),
-  z.object({ kind: z.literal('mapped'), fromStep: z.string() }),
-  z.object({ kind: z.literal('item') }),
+  z.object({
+    kind: z.literal('mapped'),
+    fromStep: z.string(),
+    output: z.string().optional(),
+    name: z.string().optional(),
+    path: z.string().optional(),
+  }),
+  z.object({ kind: z.literal('item'), path: z.string().optional() }),
+  z.object({ kind: z.literal('slots'), parts: z.array(flowFieldValueSchema) }),
+  z.object({
+    kind: z.literal('condition'),
+    left: flowFieldValueSchema,
+    word: z.string(),
+    right: flowFieldValueSchema.nullable(),
+  }),
+  z.object({
+    kind: z.literal('filter'),
+    tests: z.array(
+      z.object({
+        left: flowFieldValueSchema,
+        word: z.string(),
+        right: flowFieldValueSchema,
+        join: z.string().nullable(),
+      }),
+    ),
+  }),
+  z.object({ kind: z.literal('withheld') }),
   z.object({ kind: z.literal('flow'), flowId: numericId }),
   z.object({ kind: z.literal('table') }),
   z.object({ kind: z.literal('blank') }),
@@ -214,6 +269,7 @@ const flowStepNodeSchema: z.ZodType<FlowStepNode> = z.lazy(() =>
     branches: z.array(
       z.object({
         when: z.enum(FLOW_BRANCH_NAMES),
+        test: z.string().optional(),
         steps: z.array(flowStepNodeSchema),
         unordered: z.literal(true).optional(),
       }),
@@ -276,6 +332,8 @@ export const workflowsResultSchemas: ResultSchemas = {
             value: flowFieldValueSchema,
           }),
         ),
+        returns: z.array(z.object({ key: z.string(), name: z.string(), used: z.boolean() })),
+        layout: z.enum(FLOW_STEP_LAYOUTS).optional(),
       }),
     ),
     order: z.array(flowStepNodeSchema).nullable(),

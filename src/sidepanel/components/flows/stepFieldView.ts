@@ -55,6 +55,10 @@ export function stepFieldView(field: FlowField): StepFieldView | null {
     case 'table':
       return { kind: 'withheld', word: 'Table' };
     case 'texts':
+    case 'slots':
+    case 'condition':
+    case 'filter':
+    case 'withheld':
       return { kind: 'withheld', word: 'Not shown' };
     case 'unrecognised':
       return { kind: 'withheld', word: 'Not read' };

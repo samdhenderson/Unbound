@@ -6,7 +6,8 @@
  */
 import { z } from 'zod';
 import type { RawField } from '../schemas/workflows';
-import type { FlowFieldValue } from './types';
+import { filterWord } from './comparisonWords';
+import type { FlowFieldValue, FlowMappedValue } from './types';
 
 const flowIdText = /^[1-9]\d{0,15}$/;
 
@@ -72,15 +73,39 @@ const filterSchema = z
   })
   .strict();
 
-/** A table filter's columns and typed values, or `null` for anything else. */
-function filterTexts(data: object): string[] | null {
-  const parsed = filterSchema.safeParse(data);
-  if (!parsed.success) return null;
-  return textsInside(parsed.data.expr.flatMap(({ lhs, rhs }) => [lhs, rhs]));
+const linkSchema = z.object({ methodId: z.string(), outputId: z.string() });
+
+/** What stands behind a filter's link to another card, or `null` when not settled. */
+export type FilterSource = (link: z.infer<typeof linkSchema>) => FlowFieldValue | null;
+
+/** One side of a test: typed, or a link whose hidden field says what fills it. */
+function filterSide(typed: unknown, link: unknown, sourceOf: FilterSource): FlowFieldValue {
+  const parsed = linkSchema.safeParse(link).data;
+  if (parsed) return sourceOf(parsed) ?? { kind: 'unrecognised' };
+  if (link !== undefined && link !== null) return { kind: 'unrecognised' };
+  if (isEmpty(typed) || typed === '') return { kind: 'blank' };
+  if (typeof typed === 'object') {
+    const texts = textsInside(typed as object);
+    return texts ? { kind: 'texts', texts } : { kind: 'unrecognised' };
+  }
+  return { kind: 'text', text: String(typed) };
 }
 
-const holdsTests = (data: object): boolean =>
-  (filterSchema.safeParse(data).data?.expr.length ?? 0) > 0;
+/** A table filter's tests, or `null` for anything else. */
+export function filterValue({ value }: RawField, sourceOf: FilterSource): FlowFieldValue | null {
+  const parsed = filterSchema.safeParse(value?.data);
+  if (!parsed.success) return null;
+  if (parsed.data.expr.length === 0) return { kind: 'blank' };
+  return {
+    kind: 'filter',
+    tests: parsed.data.expr.map(({ lhs, lhd, op, rhs, rhd, join }, at) => ({
+      left: filterSide(lhs, lhd, sourceOf),
+      word: filterWord(op),
+      right: filterSide(rhs, rhd, sourceOf),
+      join: at === 0 ? null : (join ?? null),
+    })),
+  };
+}
 
 /**
  * What a field holds, read from the field alone. One left empty holds `''`, `null`, `[]` or
@@ -92,11 +117,9 @@ export function ownValue(field: RawField): FlowFieldValue {
   if (data === '') return { kind: 'blank' };
   if (data !== undefined && isEmpty(data) && !isFlowReference(field)) return { kind: 'blank' };
   if (typeof data === 'object' && data !== null && !isFlowReference(field)) {
-    const texts = filterTexts(data) ?? textsInside(data);
+    const texts = textsInside(data);
     if (texts === null) return { kind: 'unrecognised', flowReference: true };
-    // A filter that only compares values from other cards holds a test, and no text.
-    const isBlank = texts.length === 0 && !holdsTests(data);
-    return isBlank ? { kind: 'blank' } : { kind: 'texts', texts };
+    return texts.length === 0 ? { kind: 'blank' } : { kind: 'texts', texts };
   }
   if (typeof data !== 'string' && typeof data !== 'number' && typeof data !== 'boolean') {
     return unrecognised(field);
@@ -109,7 +132,12 @@ export function ownValue(field: RawField): FlowFieldValue {
       : unrecognised(field);
   }
   if (field.key === 'stash' || field.metadata?.table) return { kind: 'table' };
-  return { kind: 'text', text };
+  const choice = field.metadata?.choices?.find(
+    (option) => String(typeof option === 'string' ? option : option.value) === text,
+  );
+  return choice === undefined
+    ? { kind: 'text', text }
+    : { kind: 'text', text, choice: typeof choice === 'string' ? choice : choice.label };
 }
 
 /**
@@ -126,8 +154,28 @@ export function itemValue(field: RawField): FlowFieldValue | null {
   const proxy = field.value?.proxy;
   if (!proxy) return null;
   if (typeof proxy === 'object' && 'dynamic' in proxy) {
-    if (proxy.dynamic === true) return { kind: 'item' };
+    if (proxy.dynamic === true) {
+      const path = 'path' in proxy && typeof proxy.path === 'string' ? proxy.path : '';
+      return { kind: 'item', ...(path && { path }) };
+    }
     if (proxy.dynamic === false) return null;
   }
   return unrecognised(field);
 }
+
+/** A value and every value inside it: a slot's, or either side of a test. */
+export function valuesInside(value: FlowFieldValue): FlowFieldValue[] {
+  switch (value.kind) {
+    case 'slots':
+      return [value, ...value.parts.flatMap(valuesInside)];
+    case 'condition':
+      return [value, value.left, ...(value.right ? [value.right] : [])];
+    case 'filter':
+      return [value, ...value.tests.flatMap(({ left, right }) => [left, right])];
+    default:
+      return [value];
+  }
+}
+
+export const isMapped = (value: FlowFieldValue): value is FlowMappedValue =>
+  value.kind === 'mapped';

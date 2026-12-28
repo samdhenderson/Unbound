@@ -3,13 +3,16 @@
  * @description Which read flows still hold a field the panel could not read. A search or a
  * list of callers is not settled while one does. @see docs/claims.md
  */
+import { valuesInside } from '../../shared/workflows/fieldValue';
 import type { FlowContent } from '../../shared/workflows/types';
 import type { FlowContentState, FlowsCatalog } from './flowsStore';
 import { memoByIdentity } from './memoByIdentity';
 
 const unreadIn = memoByIdentity((content: FlowContent) => {
   const found = { field: false, flowReference: false };
-  for (const { value } of content.steps.flatMap((step) => step.fields)) {
+  for (const value of content.steps
+    .flatMap((step) => step.fields)
+    .flatMap((field) => valuesInside(field.value))) {
     if (value.kind !== 'unrecognised') continue;
     found.field = true;
     if (value.flowReference) found.flowReference = true;

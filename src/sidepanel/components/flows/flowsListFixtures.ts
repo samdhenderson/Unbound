@@ -128,12 +128,13 @@ const readFlow = (flowId: number, groupId: string): FlowContentState => ({
   content: {
     flowId,
     steps: [
-      { key: 'a', name: 'User Created', app: 'Okta', connectionId: null, fields: [] },
+      { key: 'a', name: 'User Created', app: 'Okta', connectionId: null, returns: [], fields: [] },
       {
         key: 'b',
         name: 'Add User to Group',
         app: 'Okta',
         connectionId: null,
+        returns: [],
         fields: [{ key: 'groupId', label: 'Group ID', value: { kind: 'text', text: groupId } }],
       },
     ],

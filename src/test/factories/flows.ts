@@ -68,7 +68,7 @@ export const step = (
   name: string,
   fields: FlowField[] = [],
   app: string | null = null,
-): FlowStep => ({ key, name, app, connectionId: null, fields });
+): FlowStep => ({ key, name, app, connectionId: null, returns: [], fields });
 
 /** Steps in the order given, or in no known order. */
 export const readState = (flowId: number, steps: FlowStep[], ordered = true): FlowContentState => ({

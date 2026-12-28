@@ -73,6 +73,7 @@ describe('parseFlowContent', () => {
           app: 'Okta',
           connectionId: 55,
           fields: [{ key: 'id', label: 'Group ID', value: { kind: 'text', text: GROUP_ID } }],
+          returns: [],
         },
       ],
       order: [{ stepKey: 'c1', branches: [] }],
@@ -170,7 +171,7 @@ describe('parseFlowContent', () => {
         ]),
       );
       expect(content.steps[0].fields.map((field) => field.value)).toEqual([
-        { kind: 'mapped', fromStep: 'a' },
+        { kind: 'mapped', fromStep: 'a', output: 'out1' },
         { kind: 'blank' },
       ]);
     });

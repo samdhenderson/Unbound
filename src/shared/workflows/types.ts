@@ -61,15 +61,42 @@ export interface WorkflowsConnection {
   app: string | null;
 }
 
+/** A value one step hands to another while the flow runs. */
+export interface FlowMappedValue {
+  kind: 'mapped';
+  /** The {@link FlowStep.key} it comes from. */
+  fromStep: string;
+  /** The {@link FlowReturn.key} it is. Absent when a field takes more than one. */
+  output?: string;
+  name?: string;
+  /** Where in that value it sits, `profile.email`, when a step uses only part of it. */
+  path?: string;
+}
+
+/** One test of a table filter. `join` ties it to the test before it. */
+export interface FlowFilterTest {
+  left: FlowFieldValue;
+  word: string;
+  right: FlowFieldValue;
+  join: string | null;
+}
+
 /** What one field of a step holds. A shape we have not tested is `unrecognised`, never blank. */
 export type FlowFieldValue =
-  | { kind: 'text'; text: string }
+  /** `choice` is the console's words for a value picked from a menu. */
+  | { kind: 'text'; text: string; choice?: string }
   /** A list, or a set of pairs: every name and value in it, at any depth, in no stated layout. */
   | { kind: 'texts'; texts: string[] }
-  /** Filled from another step while the flow runs. `fromStep` is that step's {@link FlowStep.key}. */
-  | { kind: 'mapped'; fromStep: string }
-  /** Filled from the item in hand while the card works through a list. */
-  | { kind: 'item' }
+  | FlowMappedValue
+  /** Filled from the item in hand while the card works through a list, or from part of it. */
+  | { kind: 'item'; path?: string }
+  /** Typed text with values set into it. */
+  | { kind: 'slots'; parts: FlowFieldValue[] }
+  /** `right` is `null` for a comparison that takes none, such as "is empty". */
+  | { kind: 'condition'; left: FlowFieldValue; word: string; right: FlowFieldValue | null }
+  | { kind: 'filter'; tests: FlowFilterTest[] }
+  /** Typed where secrets go. The text was left in the Workflows page. */
+  | { kind: 'withheld' }
   | { kind: 'flow'; flowId: number }
   | { kind: 'table' }
   | { kind: 'blank' }
@@ -79,10 +106,25 @@ export type FlowFieldValue =
 export interface FlowField {
   key: string;
   label: string;
-  /** Text typed as a row's name, searched like any other. A Lookup's is never its label. */
+  /** Text typed as the field's name, searched like any other. A Lookup's is what a row matches. */
   rowName?: string;
   value: FlowFieldValue;
 }
+
+/** A value a step hands on. */
+export interface FlowReturn {
+  /** Unique within its step. */
+  key: string;
+  name: string;
+  /** Whether a later step uses it. */
+  used: boolean;
+}
+
+/**
+ * How a card's fields read when they are more than a list of names and values. `takes` is a card
+ * that starts a flow, whose returns are what the flow is given.
+ */
+export const FLOW_STEP_LAYOUTS = ['lookup', 'object', 'takes'] as const;
 
 export interface FlowStep {
   /** Unique within its flow. */
@@ -91,6 +133,8 @@ export interface FlowStep {
   app: string | null;
   connectionId: number | null;
   fields: FlowField[];
+  returns: FlowReturn[];
+  layout?: (typeof FLOW_STEP_LAYOUTS)[number];
 }
 
 /** The panel's word for one of a card's branches, or for a flow kept inside it. */
@@ -109,6 +153,8 @@ export type FlowBranchName = (typeof FLOW_BRANCH_NAMES)[number];
 
 export interface FlowBranch {
   when: FlowBranchName;
+  /** The {@link FlowField.key} of the card's field that decides this branch. */
+  test?: string;
   steps: FlowStepNode[];
   /** Set when these steps are all of the branch's, in no known order. */
   unordered?: true;

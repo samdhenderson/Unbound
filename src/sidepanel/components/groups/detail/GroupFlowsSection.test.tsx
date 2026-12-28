@@ -35,6 +35,7 @@ const UNREAD_FIELD = new Map(NONE_HOLD).set(13, {
         name: 'Raw Request',
         app: 'Okta',
         connectionId: null,
+        returns: [],
         fields: [{ key: 'body', label: 'Body', value: { kind: 'unrecognised' } }],
       },
     ],
@@ -114,6 +115,7 @@ describe('GroupFlowsSection', () => {
           name: 'Lookup',
           app: null,
           connectionId: null,
+          returns: [],
           fields: [
             {
               key: 'pairs',
