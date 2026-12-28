@@ -61,6 +61,9 @@ export interface WorkflowsConnection {
   app: string | null;
 }
 
+/** The {@link FlowMappedValue.output} of a card's error, which it hands to its If error branch. */
+export const ERROR_OUTPUT = 'error';
+
 /** A value one step hands to another while the flow runs. */
 export interface FlowMappedValue {
   kind: 'mapped';
@@ -122,9 +125,10 @@ export interface FlowReturn {
 
 /**
  * How a card's fields read when they are more than a list of names and values. `takes` is a card
- * that starts a flow, whose returns are what the flow is given.
+ * that starts a flow, whose returns are what the flow is given. `request` is one that sends a
+ * request, whose typed contents are `withheld`.
  */
-export const FLOW_STEP_LAYOUTS = ['lookup', 'object', 'takes'] as const;
+export const FLOW_STEP_LAYOUTS = ['lookup', 'object', 'request', 'takes'] as const;
 
 export interface FlowStep {
   /** Unique within its flow. */

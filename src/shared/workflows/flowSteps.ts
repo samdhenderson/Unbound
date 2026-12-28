@@ -24,7 +24,7 @@ import {
   type RawOutput,
 } from '../schemas/workflows';
 import { cardOfAddress, isIfElse, isInnerEnd, isInnerStart } from './cardIdentity';
-import { combineFields } from './combineFields';
+import { combineFields, withoutTyped } from './combineFields';
 import { fieldNamesOf, isRandomId, layoutOf } from './fieldNames';
 import {
   filterValue,
@@ -37,8 +37,15 @@ import {
 import { flowOrder } from './flowOrder';
 import { resolvePins, type CardFields, type PinSource } from './flowPins';
 import { flowsInFields, onError, unreadHandler, type InnerFlow } from './innerFlows';
-import { isSecretField } from './secretFields';
-import type { FlowField, FlowFieldValue, FlowReturn, FlowStep, FlowStepNode } from './types';
+import { holdsSecret, isRequest, isSecretPlace, textHoldsSecret } from './secretFields';
+import {
+  ERROR_OUTPUT,
+  type FlowField,
+  type FlowFieldValue,
+  type FlowReturn,
+  type FlowStep,
+  type FlowStepNode,
+} from './types';
 
 /** Inner flows are opened this many deep. The deepest seen is two. */
 const MAX_DEPTH = 8;
@@ -195,7 +202,9 @@ export function readSteps(
         return { kind: 'item', ...(path && { path }) };
       }
       const isError = when === 'If error' && output.key === 'error';
-      return isError ? { kind: 'mapped', fromStep: hostKey, output: 'error', name: 'Error' } : null;
+      return isError
+        ? { kind: 'mapped', fromStep: hostKey, output: ERROR_OUTPUT, name: 'Error' }
+        : null;
     };
     try {
       return readSteps(flo, { prefix: `${hostKey}/${at}/`, depth: depth + 1, sourceOf });
@@ -229,7 +238,8 @@ export function readSteps(
       });
     });
 
-    const layout = layoutOf(address);
+    const layout =
+      layoutOf(address) ?? (isRequest(address, fields[index].values()) ? 'request' : undefined);
     const readable = fieldNamesOf(address, fields[index]).filter(
       ({ fieldKey, field }) => !opened.has(fieldKey) && !isHandover(field),
     );
@@ -244,19 +254,16 @@ export function readSteps(
         .filter(({ field }) => !(inFilter && field.group === '_expr'))
         .map((named) => {
           const value = valueOf(index, named.fieldKey, named.field);
-          const isTyped = (value.kind === 'text' && !value.choice) || value.kind === 'texts';
           // What a flow is given is not stored. What is there was typed to try it out.
           if (layout === 'takes' && value.kind !== 'mapped') {
             return { ...named, value: { kind: 'blank' as const } };
           }
+          const field = fields[index].get(named.fieldKey) ?? named.field;
+          // A filter keeps what is around a secret, so each side is looked at by itself.
           const isSecret =
-            isTyped &&
-            isSecretField(
-              address,
-              fields[index].get(named.fieldKey) ?? named.field,
-              layout !== 'lookup',
-            );
-          return { ...named, value: isSecret ? { kind: 'withheld' as const } : value };
+            isSecretPlace(address, field, layout !== 'lookup') ||
+            (value.kind !== 'filter' && holdsSecret(field.value?.data));
+          return { ...named, value: withoutTyped(value, isSecret ? undefined : textHoldsSecret) };
         }),
     ).map(({ field, name, label, rowName, value }): FlowField => {
       const count = (usedKeys.get(name) ?? 0) + 1;

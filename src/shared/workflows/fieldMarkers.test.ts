@@ -284,6 +284,13 @@ describe('text with values set into it', () => {
   });
 });
 
+it('reads a long run of spaces after open braces without stalling', () => {
+  const data = `{{${' '.repeat(20_000)}`;
+  const started = performance.now();
+  expect(only(COMPOSE, { t: { key: '_text_', data } }).fields[0].value).toEqual(text(data));
+  expect(performance.now() - started).toBeLessThan(1_000);
+}, 5_000);
+
 it('follows a table filter to the card its value comes from', () => {
   const source = card('s', START, {
     outputs: { o: { key: 'team' } },
@@ -338,25 +345,92 @@ describe('text kept in the Workflows page', () => {
     ['a secret in typed JSON', COMPOSE, field('_text_', `{"access_token": "${SECRET}"}`)],
     ['an authorization header', COMPOSE, field('_text_', `SSWS ${SECRET}`)],
     ['a bearer token', COMPOSE, field('_text_', `Bearer ${SECRET}`)],
+    ['a lower-case header', COMPOSE, field('_text_', `authorization: bearer ${SECRET}`)],
+    ['a lower-case API token', COMPOSE, field('_text_', `ssws ${SECRET}`)],
+    ['a field called passwd', CALL, field('passwd', SECRET)],
+    ['a field called user_pwd', CALL, field('user_pwd', SECRET)],
+    ['a field called userPwd', CALL, field('userPwd', SECRET)],
+    ['a row named by its id', CALL, field('rows', [{ id: 'Authorization', value: SECRET }])],
+    ['a row named by its label', CALL, field('rows', [{ label: 'client_secret', value: SECRET }])],
+    ['a pair held as a list', CALL, field('rows', [['Authorization', SECRET]])],
   ])('keeps back %s', (_case, address, input) => {
     const content = parse(card('a', address, { inputs: { f: input } }));
     expect(content.steps[0].fields[0].value).toEqual({ kind: 'withheld' });
     expect(JSON.stringify(content)).not.toContain(SECRET);
   });
 
-  it('keeps back the text around a slot, and still names what is set into it', () => {
+  it.each<[string, string, RawInput]>([
+    ['a field called password', CALL, field('password', 48151623)],
+    ['an API request', REQUEST, field('Code', 48151623, 'Request')],
+    ['an API request switch', REQUEST, field('Admin', true, 'Request')],
+  ])('keeps back a number or a switch in %s', (_case, address, input) => {
+    expect(only(address, { f: input }).fields[0].value).toEqual({ kind: 'withheld' });
+  });
+
+  it('keeps back the text around a slot, and still names the step that fills it', () => {
+    const source = card('s', START, { pins: { o: { a: [{ input: 'v' }] } } });
     const compose = card('a', COMPOSE, {
       inputs: {
-        t: field('_text_', `SSWS ${SECRET} {{{2VaFAKE_q}}}`),
-        v: field('2VaFAKE_q', 'Sales'),
+        t: field('_text_', `SSWS ${SECRET} {{{2VaFAKE_q}}}{{{9ZbFAKE_w}}}`),
+        v: field('2VaFAKE_q', ''),
+        w: field('9ZbFAKE_w', 'Sales'),
       },
     });
-    const content = parse(compose);
-    expect(content.steps[0].fields[0].value).toEqual({
+    const content = parse(source, compose);
+    expect(step(content, 'a').fields[0].value).toEqual({
       kind: 'slots',
-      parts: [{ kind: 'withheld' }, text('Sales')],
+      parts: [
+        { kind: 'withheld' },
+        { kind: 'mapped', fromStep: 's', output: 'o' },
+        { kind: 'withheld' },
+      ],
+    });
+    expect(JSON.stringify(content)).not.toMatch(new RegExp(`${SECRET}|Sales`));
+  });
+
+  it.each<[string, RawInput]>([
+    ['under a secret name', field('Authorization', 'Bearer {{{t}}}')],
+    ['that only make a secret together', field('_text_', 'ssws {{{t}}}')],
+    ['under a secret name in typed JSON', field('_text_', '{"password": "{{{t}}}"}')],
+    ['of a set of pairs', field('headers', { Authorization: 'Bearer {{{t}}}' })],
+    ['beside one that names no field', field('Authorization', '{{{gone}}} {{{t}}}')],
+  ])('keeps back what was typed for the slots %s', (_case, template) => {
+    const content = parse(card('a', CALL, { inputs: { a: template, b: field('t', SECRET) } }));
+    expect(content.steps[0].fields[0].value).toEqual({ kind: 'withheld' });
+    expect(JSON.stringify(content)).not.toContain(SECRET);
+  });
+
+  it('leaves what a flow was tried out with dropped, slots or not', () => {
+    const content = parse(
+      card('a', START, {
+        inputs: { a: field('note', `Try ${SECRET} {{{t}}}`), b: field('t', '') },
+      }),
+    );
+    expect(JSON.stringify(content)).not.toContain(SECRET);
+  });
+
+  it('keeps back a token typed into a table filter, and leaves the rest of it', () => {
+    const expr = [
+      { lhs: 'Team', op: '=', rhs: 'Sales' },
+      { lhs: 'Key', op: '=', rhs: `SSWS ${SECRET}` },
+    ];
+    const table = 'root:channels:http:stash:0.7.0:searchRows2';
+    const content = parse(card('a', table, { inputs: { f: field('Where', { expr }) } }));
+    expect(content.steps[0].fields[0].value).toMatchObject({
+      tests: [
+        { left: text('Team'), right: text('Sales') },
+        { left: text('Key'), right: { kind: 'withheld' } },
+      ],
     });
     expect(JSON.stringify(content)).not.toContain(SECRET);
+  });
+
+  it('marks a card that sends a request', () => {
+    expect(only(REQUEST, {}).layout).toBe('request');
+    expect(only('root:channels:http:x:1.0.0:y', { f: field('Body', 'x', 'Request') }).layout).toBe(
+      'request',
+    );
+    expect(only(COMPOSE, {}).layout).toBeUndefined();
   });
 
   it('still names the step that fills a secret field', () => {
@@ -371,6 +445,8 @@ describe('text kept in the Workflows page', () => {
       REQUEST,
       { ...field('Verb', 'POST'), metadata: { choices: ['POST'] } },
     ],
+    ['a count of tokens', CALL, field('Max Tokens', 1024)],
+    ['a switch in a field called password', CALL, field('sendPassword', true)],
     [
       'ordinary text about signing in',
       COMPOSE,
