@@ -23,7 +23,7 @@ export type WorkflowsRead =
 
 export type WorkflowsReadKind = WorkflowsRead['kind'];
 
-/** A folder, or an Integration Builder project or part of one, which Workflows stores alike. */
+/** A folder, or a connector project or part of one, which Workflows stores alike. */
 export interface WorkflowsFolder {
   id: number;
   externalId: string;
@@ -32,7 +32,7 @@ export interface WorkflowsFolder {
   parentPath: number[];
   /** `null` when Workflows did not say, so the folder has to be asked. */
   hasSubfolders: boolean | null;
-  /** An Integration Builder project or something inside one. */
+  /** A connector project, from either builder, or something inside one. */
   inProject: boolean;
 }
 
@@ -110,7 +110,8 @@ export interface FlowContent {
 }
 
 export interface WorkflowsReadResults {
-  org: { orgId: number };
+  /** `connectorProjects` are the older Connector Builder's, or `null` when they were not readable. */
+  org: { orgId: number; connectorProjects: WorkflowsFolder[] | null };
   folders: WorkflowsFolder[];
   projects: WorkflowsFolder[];
   projectParts: WorkflowsFolder[];

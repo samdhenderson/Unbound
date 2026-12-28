@@ -154,6 +154,33 @@ describe('what comes back', () => {
     ]);
   });
 
+  it('reads older connector projects from the org, and nothing else it holds', async () => {
+    const row = { id: 70, external_id: 'projectFAKE70', name: 'Badge maker', code: 'PROJECT' };
+    const users = [{ id: 1, email: 'user@example.com' }];
+    fetchMock.mockResolvedValue(json({ id: 7, users, projects: [{ ...row, blob: SECRET }] }));
+    const result = await handleReadWorkflows({ kind: 'org' });
+    expect(result.data).toEqual({
+      orgId: 7,
+      connectorProjects: [
+        {
+          id: 70,
+          externalId: 'projectFAKE70',
+          name: 'Badge maker',
+          parentPath: [],
+          hasSubfolders: false,
+          inProject: true,
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toMatch(new RegExp(`${SECRET}|user@example`));
+  });
+
+  it('keeps the org when its projects are in another shape', async () => {
+    fetchMock.mockResolvedValue(json({ id: 7, projects: [{ id: 70 }] }));
+    const { data } = await handleReadWorkflows({ kind: 'org' });
+    expect(data).toEqual({ orgId: 7, connectorProjects: null });
+  });
+
   it('reads connector projects and their parts as folders in a project', async () => {
     const project = { ...folderRow, id: 50, code: 'INTEGRATION_PROJECT', path: null };
     fetchMock.mockResolvedValue(json([{ ...project, project: { auth_schema: SECRET } }]));
@@ -189,7 +216,7 @@ describe('what comes back', () => {
   });
 
   it.each([
-    [{ kind: 'org' }, { id: 7, name: 'Example' }, { orgId: 7 }],
+    [{ kind: 'org' }, { id: 7, name: 'Example' }, { orgId: 7, connectorProjects: null }],
     [{ kind: 'flowIds' }, { 101: { runs: 3 }, 102: {} }, [101, 102]],
     [
       { kind: 'flowCounts' },
@@ -306,7 +333,7 @@ describe('the message router on a Workflows page', () => {
     fetchMock.mockResolvedValue(json({ id: 7 }));
     expect(await send({ action: 'readWorkflows', read: { kind: 'org' } })).toMatchObject({
       success: true,
-      data: { orgId: 7 },
+      data: { orgId: 7, connectorProjects: null },
     });
   });
 });

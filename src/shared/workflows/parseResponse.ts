@@ -12,6 +12,7 @@ import {
   rawFlowIdsSchema,
   rawFlowListSchema,
   rawFolderListSchema,
+  rawOrgProjectsSchema,
   rawOrgSchema,
 } from '../schemas/workflows';
 import { appLabel, cardLabel, cardOfPreview } from './cardIdentity';
@@ -31,6 +32,26 @@ function parseFolders(data: unknown, inProject = false): WorkflowsFolder[] {
       hasSubfolders: folder.hasSubfolders ?? null,
       inProject,
     }));
+}
+
+function parseOrg(data: unknown): WorkflowsReadResult<'org'> {
+  const { id, projects } = rawOrgSchema.parse(data);
+  const listed = rawOrgProjectsSchema.safeParse(projects);
+  return {
+    orgId: id,
+    connectorProjects: listed.success
+      ? listed.data
+          .filter((project) => project.code !== HIDDEN_FOLDER_CODE)
+          .map((project) => ({
+            id: project.id,
+            externalId: project.external_id,
+            name: project.name,
+            parentPath: [],
+            hasSubfolders: false,
+            inProject: true,
+          }))
+      : null,
+  };
 }
 
 function parseFlows(folderId: number, data: unknown): WorkflowsFlow[] {
@@ -64,7 +85,7 @@ function parseFlows(folderId: number, data: unknown): WorkflowsFlow[] {
 export function parseWorkflowsResponse(read: WorkflowsRead, data: unknown): WorkflowsReadResult {
   switch (read.kind) {
     case 'org':
-      return { orgId: rawOrgSchema.parse(data).id };
+      return parseOrg(data);
     case 'folders':
       return parseFolders(data);
     case 'projects':

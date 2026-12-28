@@ -64,6 +64,8 @@ let org: {
   children: Record<string, WorkflowsFolder[]>;
   flows: Record<number, WorkflowsFlow[]>;
   flowIds: number[];
+  /** The older builder's, as the org itself lists them. */
+  connectorProjects: WorkflowsFolder[] | null;
   /** Where a flow says it is kept. */
   folderOf: Record<number, FlowContent['folder']>;
 };
@@ -86,7 +88,7 @@ const keyOf = (read: WorkflowsRead): string => {
 function answer(read: WorkflowsRead): unknown {
   switch (read.kind) {
     case 'org':
-      return { orgId: 7 };
+      return { orgId: 7, connectorProjects: org.connectorProjects };
     case 'folders':
       return read.path === undefined ? org.top : (org.children[read.path] ?? []);
     case 'projects':
@@ -237,6 +239,7 @@ beforeEach(() => {
     children: { '1': [folder(3, [1], true)], '1.3': [folder(4, [1, 3])] },
     flows: { 1: [flow(10, 1)], 2: [flow(20, 2)], 3: [], 4: [flow(40, 4)] },
     flowIds: [10, 20, 40],
+    connectorProjects: [],
     folderOf: {},
   };
   failures = new Map();
@@ -345,7 +348,19 @@ describe('listing', () => {
       connectorType: 'Action',
     });
 
+    it('lists an older connector project by name when the org names it', async () => {
+      org.connectorProjects = [{ ...folder(70, [], false), name: 'Badge maker', inProject: true }];
+      org.flowIds = [10, 20, 40, 71];
+      org.flows[70] = [connectorFlow(71, 70)];
+      const catalog = catalogOf(await mountListed());
+      expect(catalog.folders.get(70)).toMatchObject({ name: 'Badge maker', inProject: true });
+      expect(catalog).toMatchObject({ complete: true, unlistedFlowIds: [] });
+      expect(sent.filter((key) => key.startsWith('flow:'))).toEqual([]);
+      expect(sent).not.toContain('parts:70');
+    });
+
     it('finds their project from one of them, and lists it whole', async () => {
+      org.connectorProjects = null;
       org.flowIds = [10, 20, 40, 71, 72, 73];
       org.flows[70] = [71, 72, 73].map((id) => connectorFlow(id, 70));
       org.folderOf = Object.fromEntries(
@@ -354,7 +369,7 @@ describe('listing', () => {
       const catalog = catalogOf(await mountListed());
       expect(catalog).toMatchObject({ complete: true, unlistedFlowIds: [] });
       expect(catalog.folders.get(70)).toMatchObject({
-        name: 'Unnamed connector project',
+        name: 'Connector project (name not read)',
         inProject: true,
       });
       expect(sent.filter((key) => key === 'flows:70')).toHaveLength(1);

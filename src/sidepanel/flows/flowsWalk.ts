@@ -62,7 +62,7 @@ interface Unlisted {
 }
 
 /**
- * List flows no folder or project holds, such as those of older Connector Builder projects. A
+ * List flows no folder or project holds, such as those of a project the org did not name. A
  * missing flow says which folder it is in, and that folder then lists all of its flows.
  *
  * @returns The failure that ends the whole walk, or `null`. A flow that leads nowhere stays missing.
@@ -123,7 +123,7 @@ async function listUnlisted(walk: Unlisted): Promise<ReadFailure | null> {
           externalId: String(folderId),
           name:
             found.get(folderId)?.name ??
-            (inProject ? 'Unnamed connector project' : 'Unnamed folder'),
+            (inProject ? 'Connector project (name not read)' : 'Folder (name not read)'),
           // A parent no list holds says nothing. One that failed says where this folder belongs.
           parentPath: parents.some((id) => failedFolders.has(id)) ? parents : [],
           hasSubfolders: false,
@@ -140,7 +140,7 @@ async function listUnlisted(walk: Unlisted): Promise<ReadFailure | null> {
 }
 
 /**
- * Walk the org's folders and Integration Builder projects.
+ * Walk the org's folders and the connector projects of both builders.
  *
  * @param signal - Aborted once the org or tab changed; the walk then sends nothing more.
  * @returns A catalog even when some folders failed, with those folders named. A cancelled or
@@ -154,7 +154,7 @@ export async function walkFlows(
   const org = await settle(reader.read({ kind: 'org' }, { reason: LIST_REASON }));
   if (signal.aborted) return { status: 'dropped' };
   if (!org.ok) return { status: 'failed', failure: org.failure };
-  const { orgId } = org.data;
+  const { orgId, connectorProjects } = org.data;
 
   const top = await settle(reader.read({ kind: 'folders', orgId }, { reason: LIST_REASON }));
   if (signal.aborted) return { status: 'dropped' };
@@ -167,7 +167,11 @@ export async function walkFlows(
     return { status: 'failed', failure: projects.failure };
   }
 
-  const folders = byId([...top.data, ...(projects.ok ? projects.data : [])]);
+  const folders = byId([
+    ...(connectorProjects ?? []),
+    ...top.data,
+    ...(projects.ok ? projects.data : []),
+  ]);
   const flows = new Map<number, WorkflowsFlow>();
   const failedFolders = new Map<number, ReadFailure>();
   let foldersRead = 0;

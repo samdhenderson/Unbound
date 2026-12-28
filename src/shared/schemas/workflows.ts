@@ -24,7 +24,20 @@ const nullableText = z
 /** The code of a folder Workflows keeps for itself and does not show. */
 export const HIDDEN_FOLDER_CODE = 'ORG_FORGE_GROUP';
 
-export const rawOrgSchema = z.object({ id: numericId });
+export const rawOrgSchema = z.object({ id: numericId, projects: z.unknown() });
+
+/**
+ * The org's own list of older Connector Builder projects. Parsed apart from the org, so a changed
+ * shape costs their names and not the whole walk.
+ */
+export const rawOrgProjectsSchema = z.array(
+  z.object({
+    id: numericId,
+    external_id: textId,
+    name: textId,
+    code: z.string().nullish(),
+  }),
+);
 
 export const rawFolderListSchema = z.array(
   z.object({
@@ -183,7 +196,7 @@ type ResultSchemas = {
 
 /** The records the content script answers with, checked again where the panel receives them. */
 export const workflowsResultSchemas: ResultSchemas = {
-  org: z.object({ orgId: numericId }),
+  org: z.object({ orgId: numericId, connectorProjects: folderRecordsSchema.nullable() }),
   folders: folderRecordsSchema,
   projects: folderRecordsSchema,
   projectParts: folderRecordsSchema,
