@@ -26,6 +26,20 @@ export interface GroupMention {
   steps: { place: string | null; card: string }[];
 }
 
+/** Which edit of a flow something was read from. */
+export interface ReadStamp {
+  editedAt: string | null;
+  /** The `readAt` of the list it was read under, for a flow with no edit date. */
+  listReadAt: number;
+}
+
+/** The groups one flow mentioned when it was last read. */
+export interface SavedMentions extends ReadStamp {
+  flowId: number;
+  readAt: number;
+  groups: GroupMention[];
+}
+
 const WORDS = /[\p{L}\p{N}]+/gu;
 const GROUP_ID = /^00g[A-Za-z0-9]{17}$/;
 

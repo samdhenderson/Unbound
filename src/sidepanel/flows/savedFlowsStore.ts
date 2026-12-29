@@ -10,13 +10,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { createLogger } from '../../shared/utils/logger';
 import type { FlowsCatalog } from './flowsStore';
-import {
-  SAVED_VERSION,
-  packNames,
-  unpackList,
-  unpackMentions,
-  type SavedMentions,
-} from './savedFlowsSchema';
+import type { SavedMentions } from './groupMentions';
+import { SAVED_VERSION, packNames, unpackList, unpackMentions } from './savedFlowsSchema';
 
 const log = createLogger('SavedFlows');
 

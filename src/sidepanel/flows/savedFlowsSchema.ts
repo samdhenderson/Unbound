@@ -10,7 +10,7 @@ import type { ReadFailure } from '../../shared/readFailure';
 import { workflowsResultSchemas } from '../../shared/schemas/workflows';
 import type { FlowContent } from '../../shared/workflows/types';
 import type { FlowsCatalog } from './flowsStore';
-import type { GroupMention } from './groupMentions';
+import type { ReadStamp, SavedMentions } from './groupMentions';
 
 /** Raise it when a saved shape, or what the parser makes of a flow, changes. */
 export const SAVED_VERSION = 1;
@@ -95,13 +95,6 @@ export function unpackList(saved: unknown): FlowsCatalog | null {
   };
 }
 
-/** Which edit of a flow something was read from. */
-export interface ReadStamp {
-  editedAt: string | null;
-  /** The `readAt` of the list it was read under, for a flow with no edit date. */
-  listReadAt: number;
-}
-
 const stampShape = { editedAt: z.string().nullable(), listReadAt: z.number() };
 
 export const stampOf = (catalog: FlowsCatalog, id: number): ReadStamp => ({
@@ -134,13 +127,6 @@ export const packSteps = (stamp: ReadStamp, content: FlowContent) => ({
 export function unpackSteps(saved: unknown): (ReadStamp & { content: FlowContent }) | null {
   const parsed = savedStepsSchema.safeParse(saved);
   return parsed.success ? parsed.data : null;
-}
-
-/** The groups one flow mentioned when it was last read. */
-export interface SavedMentions extends ReadStamp {
-  flowId: number;
-  readAt: number;
-  groups: GroupMention[];
 }
 
 const savedMentionsSchema = z.object({

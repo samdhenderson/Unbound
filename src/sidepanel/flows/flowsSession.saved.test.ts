@@ -7,7 +7,7 @@ import { CATALOG } from '../components/flows/flowsListFixtures';
 import type { FlowsKeeper, RestoredFlows } from './flowsKeeper';
 import { FlowsSession } from './flowsSession';
 import type { WorkflowsReader } from './flowsStore';
-import type { SavedMentions } from './savedFlowsSchema';
+import type { SavedMentions } from './groupMentions';
 
 const steps = (flowId: number): FlowContent => ({ flowId, steps: [], order: [] });
 const mention = (flowId: number): SavedMentions => ({

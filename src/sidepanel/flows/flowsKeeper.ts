@@ -10,8 +10,13 @@ import { oktaOrgKeyOf } from '../../shared/utils/oktaUrl';
 import type { FlowContent } from '../../shared/workflows/types';
 import type { RawOktaGroup } from '../components/groups/groupSummary';
 import type { FlowsCatalog } from './flowsStore';
-import { groupMatcher, type GroupMention, type TypedStep } from './groupMentions';
-import { stampHolds, stampOf, type SavedMentions } from './savedFlowsSchema';
+import {
+  groupMatcher,
+  type GroupMention,
+  type SavedMentions,
+  type TypedStep,
+} from './groupMentions';
+import { stampHolds, stampOf } from './savedFlowsSchema';
 import { savedFlowsStore } from './savedFlowsStore';
 import { typedStepsOf } from './searchContent';
 import { stepsCache } from './stepsCache';

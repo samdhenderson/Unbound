@@ -10,7 +10,8 @@
 import { createLogger } from '../../shared/utils/logger';
 import type { FlowContent } from '../../shared/workflows/types';
 import type { FlowsCatalog } from './flowsStore';
-import { packList, packSteps, unpackList, unpackSteps, type ReadStamp } from './savedFlowsSchema';
+import type { ReadStamp } from './groupMentions';
+import { packList, packSteps, unpackList, unpackSteps } from './savedFlowsSchema';
 
 const log = createLogger('StepsCache');
 

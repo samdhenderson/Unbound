@@ -5,7 +5,7 @@
 import { catalogIndexOf } from './catalogIndex';
 import type { FlowListRow } from './flowModel';
 import type { FlowContentState, FlowsCatalog } from './flowsStore';
-import type { SavedMentions } from './savedFlowsSchema';
+import type { SavedMentions } from './groupMentions';
 import { placesMentioning } from './searchContent';
 
 /** Flows that mention the group, in folder order, with every place that does. */

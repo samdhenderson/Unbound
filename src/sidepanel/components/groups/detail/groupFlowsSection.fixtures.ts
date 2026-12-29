@@ -3,7 +3,7 @@
  * @description Fake Flows store states for the card's story and test. @see docs/testing.md
  */
 import type { FlowContentState, FlowsCatalog, FlowsStore } from '../../../flows/flowsStore';
-import type { SavedMentions } from '../../../flows/savedFlowsSchema';
+import type { SavedMentions } from '../../../flows/groupMentions';
 import type { WorkflowsFlow } from '../../../../shared/workflows/types';
 
 export const GROUP_ID = '00gFAKE7sales';

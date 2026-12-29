@@ -7,7 +7,7 @@
  */
 import { createContext, useContext } from 'react';
 import type { ReadFailure } from '../../shared/readFailure';
-import type { SavedMentions } from './savedFlowsSchema';
+import type { SavedMentions } from './groupMentions';
 import type {
   FlowContent,
   WorkflowsConnection,
