@@ -196,6 +196,7 @@ const comparison = (over: Partial<UserComparisonState> = {}): UserComparisonStat
   loadError: null,
   comparedGroupsFailure: null,
   retryComparedGroups: fn(),
+  refresh: fn(async () => {}),
   addingGroupId: null,
   addError: null,
   setAddError: fn(),

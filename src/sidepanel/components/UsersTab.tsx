@@ -63,6 +63,7 @@ import GroupPickerModal from './qualification/GroupPickerModal';
 import RulePickerModal from './qualification/RulePickerModal';
 import { useUsersTabState } from '../hooks/useUsersTabState';
 import { useUsersReportRung } from '../hooks/useUsersReportRung';
+import { userDisplayName } from '../../shared/utils/userDisplay';
 import type { UserDestination, UsersReport } from '../contexts/NavigationContext';
 
 interface UsersTabProps {
@@ -155,11 +156,14 @@ const UsersTab: React.FC<UsersTabProps> = ({
   const { openReport } = reportRung;
   const openSignInTrouble = useCallback(() => openReport('sign-in-trouble'), [openReport]);
 
-  // The search rung's answer to the app-level refresh control: re-run the search in
-  // the box. Only while a search is on screen; a detail rung reads its own panes.
+  // This tab's answers to the app-level refresh control: the search in the box, or the
+  // user on the detail rung. Compare registers its own, naming both people.
+  const searchSubject =
+    nav.isRoot && state.searchQuery.trim().length > 0 ? 'the user search' : null;
+  const userSubject = isDetailOpen && selectedUser ? userDisplayName(selectedUser) : null;
   useRefreshSubject(
-    nav.isRoot && state.searchQuery.trim().length > 0 ? 'the user search' : null,
-    state.retrySearch,
+    searchSubject ?? userSubject,
+    userSubject ? state.refreshSelectedUser : state.retrySearch,
     isActive,
   );
   useReloadAfterSignIn(state.searchFailure, state.retrySearch, isActive && nav.isRoot);
@@ -299,6 +303,7 @@ const UsersTab: React.FC<UsersTabProps> = ({
                   targetTabId={targetTabId}
                   onGroupsChanged={state.refreshSelectedUserMemberships}
                   onContextUserUpdated={state.applySelectedUserUpdate}
+                  rereadUser={state.rereadUser}
                   presetComparedUserId={state.comparePreset}
                 />
               </div>

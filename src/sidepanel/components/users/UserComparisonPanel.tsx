@@ -23,6 +23,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import UserComparisonView from './UserComparisonView';
 import { useUserComparison } from '../../hooks/useUserComparison';
+import { useRefreshSubject } from '../../hooks/useRefreshSubject';
 import { useScrollPreservation } from '../../hooks/useScrollPreservation';
 import type { OktaUser, GroupMembership } from '../../../shared/types';
 
@@ -79,7 +80,9 @@ export interface UserComparisonPanelProps {
    * context user is the Users tab's `selectedUser`, held in React state rather than
    * the entity cache, so **without this prop the left column is read-only**.
    */
-  onContextUserUpdated?: (user: OktaUser) => void;
+  onContextUserUpdated?: (user: OktaUser) => Promise<void> | void;
+  /** Re-reads one user's profile; see {@link useUserComparison}'s `rereadUser`. */
+  rereadUser?: (user: OktaUser) => Promise<OktaUser | null>;
   /** A second user chosen upstream; see {@link useUserComparison}'s `presetComparedUserId`. */
   presetComparedUserId?: string | null;
 }
@@ -94,6 +97,7 @@ const UserComparisonPanel: React.FC<UserComparisonPanelProps> = ({
   targetTabId,
   onGroupsChanged,
   onContextUserUpdated,
+  rereadUser,
   presetComparedUserId,
 }) => {
   const comparison = useUserComparison({
@@ -107,8 +111,16 @@ const UserComparisonPanel: React.FC<UserComparisonPanelProps> = ({
     oktaOrigin,
     onGroupsChanged,
     onContextUserUpdated,
+    rereadUser,
     presetComparedUserId,
   });
+
+  // Named by both people. The search phase claims nothing: there is no comparison yet.
+  useRefreshSubject(
+    comparison.comparedUser ? `${comparison.contextName} and ${comparison.comparedName}` : null,
+    () => void comparison.refresh(),
+    isActive && searchEnabled,
+  );
 
   // The anchor is a node this panel owns; the preserved offset is the scroller's.
   const anchorRef = useRef<HTMLDivElement>(null);

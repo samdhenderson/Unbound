@@ -1,8 +1,8 @@
 /**
  * @module sidepanel/hooks/useComparisonApps
  * @description Loads and holds the app-assignment side of the user-comparison view. It fetches
- * both users' app lists whenever the compared user changes, and exposes them plus a loading
- * flag.
+ * both users' app lists whenever the compared user changes or a reload is asked for, and exposes
+ * them plus a loading flag.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -44,14 +44,17 @@ interface UseComparisonAppsReturn {
    * percentage, or an "only X has this" conclusion drawn from them as fact.
    */
   appsIncomplete: boolean;
+  /** Re-reads both users' lists. Does nothing while no compared user is selected. */
+  reloadApps: () => void;
   /** Clears both app lists (but not the loading flag). */
   resetApps: () => void;
 }
 
 /**
  * Owns the app-assignment half of the comparison: both users' apps are refetched
- * together every time `comparedUser` changes (they are not cached or keyed by the
- * context user), guarded by a `cancelled` flag so a stale run cannot write state.
+ * together every time `comparedUser` changes or `reloadApps` is called, guarded by a
+ * `cancelled` flag so a stale run cannot write state. They are not cached or keyed by the
+ * context user, so a caller that changed that user's access asks for the reload.
  *
  * `getUserApps` never rejects: it resolves with whatever pages it collected plus
  * a `complete` flag, so there is no `.catch` here. A short walk surfaces as
@@ -74,6 +77,8 @@ export function useComparisonApps({
   // Starts false and is only ever set from a completed load: "nothing has failed"
   // is the honest reading before anything has been attempted.
   const [appsIncomplete, setAppsIncomplete] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const reloadApps = useCallback(() => setReloadTick((tick) => tick + 1), []);
 
   useEffect(() => {
     if (!comparedUser) return;
@@ -99,10 +104,10 @@ export function useComparisonApps({
     return () => {
       cancelled = true;
     };
-    // Kept keyed on [comparedUser] only — getUserApps is stable now that useOktaApi
-    // is memoized; widening the deps is a deliberate follow-up, not this split.
+    // Kept keyed on the compared user and the reload alone: getUserApps is stable now
+    // that useOktaApi is memoized, and widening the deps is a deliberate follow-up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comparedUser]);
+  }, [comparedUser, reloadTick]);
 
   // Clears the app lists but not `isLoadingApps`. The incomplete flag does clear:
   // it describes the lists being cleared.
@@ -115,5 +120,13 @@ export function useComparisonApps({
     setAppsLoaded(false);
   }, []);
 
-  return { contextApps, comparedApps, isLoadingApps, appsLoaded, appsIncomplete, resetApps };
+  return {
+    contextApps,
+    comparedApps,
+    isLoadingApps,
+    appsLoaded,
+    appsIncomplete,
+    reloadApps,
+    resetApps,
+  };
 }

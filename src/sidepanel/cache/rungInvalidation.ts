@@ -31,6 +31,16 @@ export function invalidateGroupDetail(groupId: string): void {
 }
 
 /**
+ * Drop what one user has access to: their analysed groups and their app list.
+ *
+ * Both, always. A write that moves a group membership moves the apps that group grants.
+ */
+export function invalidateUserAccess(userId: string): void {
+  invalidate(cacheKeys.userMemberships(userId));
+  invalidate(cacheKeys.userApps(userId));
+}
+
+/**
  * Drop every cache entry the app detail rung reads, and nothing else.
  *
  * - `appGroupAssignments/{id}`: the live group-assignment walk, read when the

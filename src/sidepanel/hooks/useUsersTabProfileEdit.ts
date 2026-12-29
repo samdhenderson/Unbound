@@ -163,7 +163,7 @@ export interface UseUsersTabProfileEditOptions {
   /** Lifts a refreshed user into the tab's state. Nothing else updates the pane's user. */
   onUserUpdated: (user: OktaUser) => void;
   /**
-   * Re-reads the user's group memberships, because a profile write may have moved
+   * Re-reads the user's groups and apps, because a profile write may have moved
    * them.
    *
    * `useProfileEdit` invalidates the cached analysis on a confirmed save, but that

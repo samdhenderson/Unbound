@@ -116,6 +116,7 @@ const comparison = (appBuckets: AppBucketFixture = DEFAULT_APPS): UserComparison
     loadError: null,
     comparedGroupsFailure: null,
     retryComparedGroups: vi.fn(),
+    refresh: vi.fn(),
     addingGroupId: null,
     addError: null,
     setAddError: vi.fn(),
