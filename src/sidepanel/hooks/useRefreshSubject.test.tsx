@@ -126,6 +126,28 @@ describe('the app-level refresh control', () => {
     expect(screen.getByRole('button', { name: 'Refresh the groups list' })).toBeInTheDocument();
   });
 
+  it('stays on the detail rung when its tab is hidden and shown again', () => {
+    // The page registers through a child of the list's component, so React runs its
+    // effects first when both come back on screen together.
+    const List: React.FC<{ isActive: boolean; open: boolean }> = ({ isActive, open }) => {
+      useRefreshSubject('the groups list', () => {}, isActive);
+      return open ? <Rung name="Payments Team" run={() => {}} isActive={isActive} /> : null;
+    };
+    const panel = (isActive: boolean, open: boolean) => (
+      <>
+        <List isActive={isActive} open={open} />
+        <TopBar refetch={() => {}} />
+      </>
+    );
+    const { rerender } = render(panel(true, false));
+    rerender(panel(true, true));
+    rerender(panel(false, true));
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+
+    rerender(panel(true, true));
+    expect(screen.getByRole('button', { name: 'Refresh Payments Team' })).toBeInTheDocument();
+  });
+
   describe('what a press invalidates', () => {
     it('on a list rung, re-runs the loader and drops no cache entry at all', async () => {
       const uev = userEvent.setup();
