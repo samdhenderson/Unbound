@@ -4,7 +4,9 @@
  * once the panel is connected.
  *
  * @remarks
- * - A session that has ended keeps the request, which runs again after signing in.
+ * - A request waits while the session is known to have ended, and a lookup that finds it
+ *   ended is kept, to run again after signing in.
+ * - An entity request carries its org and opens nothing in another one.
  * - Only an exact, single match opens a person. No match, a shared email and a failed lookup
  *   all land on the Users search, which states which of them it is.
  *
@@ -16,12 +18,27 @@ import {
   takeContextRequest,
   type ContextRequest,
 } from '../../shared/contextRequest';
-import { oktaAdminEntityUrl } from '../../shared/utils/oktaUrl';
+import { oktaAdminEntityUrl, oktaOrgKeyOf } from '../../shared/utils/oktaUrl';
 import { createLogger } from '../../shared/utils/logger';
 import { findOneUser, isEmailShaped, isSendable } from '../hooks/bulkTargets';
+import type { GroupDestination, UserDestination } from '../contexts/NavigationContext';
 import { useOktaApi } from '../hooks/useOktaApi';
 
 const log = createLogger('useContextRequest');
+
+/** Where on a user's page a request lands; `undefined` is the page itself. */
+function userDestinationOf(
+  request: Extract<ContextRequest, { userId: string }>,
+): UserDestination | undefined {
+  switch (request.kind) {
+    case 'open-user':
+      return undefined;
+    case 'compare-users':
+      return request.withUserId ? { compareWith: request.withUserId } : { comparePicker: true };
+    case 'check-membership':
+      return { check: { kind: 'group', id: request.groupId } };
+  }
+}
 
 interface UseContextRequestOptions {
   targetTabId: number | null;
@@ -29,20 +46,34 @@ interface UseContextRequestOptions {
   /** Whether the Okta tab answers and its session is signed in. */
   live: boolean;
   /** Open one user in the panel. Stable. */
-  onOpenUser: (userId: string) => void;
+  onOpenUser: (userId: string, destination?: UserDestination) => void;
+  /** Open one group in the panel. Stable. */
+  onOpenGroup: (groupId: string, destination?: GroupDestination) => void;
   /** Open the Users search with this text in it. Stable. */
   onSearchUsers: (text: string) => void;
 }
 
-/** The request being carried out, or `null`, and a way to drop it. */
+/** What {@link useContextRequest} reports. */
+interface ContextRequestState {
+  /** The request being carried out, or `null`. */
+  pending: ContextRequest | null;
+  /** The last request named an entity in another org, so nothing was opened. */
+  otherOrg: boolean;
+  /** Drop the request, or the report about it. */
+  cancel: () => void;
+}
+
+/** Carry out this window's right-click requests. */
 export function useContextRequest({
   targetTabId,
   oktaOrigin,
   live,
   onOpenUser,
+  onOpenGroup,
   onSearchUsers,
-}: UseContextRequestOptions): { pending: ContextRequest | null; cancel: () => void } {
+}: UseContextRequestOptions): ContextRequestState {
   const [pending, setPending] = useState<ContextRequest | null>(null);
+  const [otherOrg, setOtherOrg] = useState(false);
   const { makeApiRequest } = useOktaApi({ targetTabId });
 
   useEffect(() => {
@@ -54,7 +85,9 @@ export function useContextRequest({
         if (unmounted || id === undefined) return;
         const take = async () => {
           const request = await takeContextRequest(id);
-          if (request) setPending(request);
+          if (!request) return;
+          setOtherOrg(false);
+          setPending(request);
         };
         // Listening before the first take, so a request landing between the two is not missed.
         unsubscribe = onContextRequest(id, () => void take());
@@ -73,9 +106,17 @@ export function useContextRequest({
   // Restarted when the panel moves to another org, so an answer from the old one is dropped.
   useEffect(() => {
     if (!pending || !live || targetTabId === null || !oktaOrigin) return;
-    const { text, destination } = pending;
     let superseded = false;
     const run = async () => {
+      if (pending.kind !== 'find-user') {
+        setPending(null);
+        // The ids belong to one org: in another they name nobody.
+        if (pending.orgKey !== oktaOrgKeyOf(oktaOrigin)) setOtherOrg(true);
+        else if (pending.kind === 'open-group') onOpenGroup(pending.groupId);
+        else onOpenUser(pending.userId, userDestinationOf(pending));
+        return;
+      }
+      const { text, destination } = pending;
       const exact = isEmailShaped(text) && isSendable(text);
       const answer = exact ? await findOneUser(makeApiRequest, text) : null;
       if (superseded) return;
@@ -96,8 +137,20 @@ export function useContextRequest({
     return () => {
       superseded = true;
     };
-  }, [pending, live, targetTabId, oktaOrigin, makeApiRequest, onOpenUser, onSearchUsers]);
+  }, [
+    pending,
+    live,
+    targetTabId,
+    oktaOrigin,
+    makeApiRequest,
+    onOpenUser,
+    onOpenGroup,
+    onSearchUsers,
+  ]);
 
-  const cancel = useCallback(() => setPending(null), []);
-  return { pending, cancel };
+  const cancel = useCallback(() => {
+    setPending(null);
+    setOtherOrg(false);
+  }, []);
+  return { pending, otherOrg, cancel };
 }

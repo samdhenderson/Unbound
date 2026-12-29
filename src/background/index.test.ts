@@ -287,7 +287,7 @@ describe('onInstalled opens the user guide', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(3);
+    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(12);
   });
 });
 

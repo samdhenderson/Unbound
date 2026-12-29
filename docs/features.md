@@ -182,7 +182,7 @@ Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 **Status:** Shipped
 **Where:** Users tab, user page, Check group
 
-- Shows why a person is in a group, or not. A check opened without the group's type reads the group once first, and says if it could not.
+- Shows why a person is in a group, or not. A check opened without the group's type reads the group first.
 
 **Code:** `src/sidepanel/components/users/UserQualificationSurface.tsx`, `src/sidepanel/components/qualification/GroupUserReport.tsx`
 
@@ -239,7 +239,7 @@ Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 **Where:** Users tab; right-click highlighted text on any web page
 
 - Search by name, login or email (two characters or more).
-- **Find user in Unbound** and **Find user in Okta Admin** open the one match, else this search.
+- **Find user in Unbound** and **Find user in Okta Admin** open an email's one match, else this search.
 
 **Code:** `src/sidepanel/components/users/UserSearchBar.tsx`, `src/background/contextMenus.ts`
 
@@ -577,7 +577,7 @@ Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 **Status:** Shipped
 **Where:** Rules tab, rule page, Check user
 
-- Checks one person against a rule, clause by clause. A link can open the rule with the check already run.
+- Checks one person against a rule, clause by clause.
 
 **Code:** `src/sidepanel/components/rules/RuleUserCheckSection.tsx`, `src/sidepanel/components/qualification/UserCheckPicker.tsx`
 
@@ -863,10 +863,11 @@ Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 **Status:** Shipped
 **Where:** Toolbar icon, on any page; right-click on an Okta page
 
-- Uses the window's Okta tab, even behind another site, waking it if Chrome put it to sleep.
+- Uses the window's Okta tab, even behind another site, waking it.
 - Changes org only when another org's tab comes to the front or the tab in use closes.
+- Right-click an Okta user or group page, or a link to one, to open it, compare users, or check a membership.
 
-**Code:** `src/shared/utils/oktaTabs.ts`, `src/sidepanel/hooks/useOktaTabContext.ts`
+**Code:** `src/shared/utils/oktaTabs.ts`, `src/background/contextMenus.ts`
 
 ### Activity bar
 

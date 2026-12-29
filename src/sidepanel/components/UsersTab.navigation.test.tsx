@@ -585,6 +585,23 @@ describe('UsersTab sub-navigation', () => {
     expect(userSearchCalls()).toHaveLength(0);
   });
 
+  it('arrives at a comparison that still asks for its second user', async () => {
+    render(
+      <UsersTab
+        targetTabId={1}
+        selectedUserId="u1"
+        selectedUserDestination={{ comparePicker: true }}
+        onUserSelected={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Compare users'),
+    );
+    expect(schedulerEndpoints()).not.toContain('/api/v1/users/u2');
+  });
+
   it('opens a plain deep link on Groups, as it always has', async () => {
     render(<UsersTab targetTabId={1} selectedUserId="u1" onUserSelected={vi.fn()} />);
 

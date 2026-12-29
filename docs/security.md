@@ -298,8 +298,8 @@ name.
     tab's state, the rate-limit memo, an untaken right-click request; memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
   - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click and the context menu, on any page.
-  - `contextMenus`: "Open Unbound for Okta" on the three Okta domains, and two "Find user" items
-    on highlighted text anywhere. Chrome sends text only when clicked
+  - `contextMenus`: "Open Unbound for Okta" on the three Okta domains, "Find user" on highlighted
+    text, and Okta user and group URLs, read only on click
     ([hand-off](./architecture.md#right-click-hand-off)).
   - `alarms`: the daily audit-retention and undo-history sweep, the hourly tab-state cleanup and the periodic
     org-snapshot attempt.

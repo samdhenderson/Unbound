@@ -155,6 +155,7 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
   // it and lands on the row as before.
   const handleNavigateToGroup = useCallback(
     (groupId: string, destination?: GroupDestination) => {
+      movedRef.current = true;
       setGroupNav({ id: groupId, ...destination });
       setActiveTab('groups');
       chrome.storage.local.set({ [SELECTED_TAB_KEY]: 'groups' });

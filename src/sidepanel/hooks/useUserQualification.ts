@@ -53,12 +53,17 @@ export type UserQualificationCheck =
   /** Asked, but an input has not loaded. Never a verdict. */
   | { readonly kind: 'pending'; readonly reason: 'memberships' | 'inventory' }
   /** Asked about a group whose type is being read. Never a verdict. */
-  | { readonly kind: 'pending'; readonly reason: 'group'; readonly groupName: string }
+  | {
+      readonly kind: 'pending';
+      readonly reason: 'group'; /** `null` until the name has been read. */
+      readonly groupName: string | null;
+    }
   /** Asked about a group whose type could not be read; why, as a code. */
   | {
       readonly kind: 'unavailable';
       readonly reason: 'group-missing' | 'group-unread' | 'group-type-unreported';
-      readonly groupName: string;
+      /** `null` until the name has been read. */
+      readonly groupName: string | null;
     }
   | { readonly kind: 'rule'; readonly rule: FormattedRule; readonly verdict: RuleUserVerdict }
   | {
@@ -96,8 +101,11 @@ export interface UseUserQualificationReturn {
 /** The fields of a group a membership check reads: identity, a name to show, and its type. */
 export type QualificationGroup = Pick<GroupSearchResult, 'id' | 'name' | 'type'>;
 
-/** A group named by a link that did not carry its type: read before it is assessed. */
-export type UntypedGroup = Pick<GroupSearchResult, 'id' | 'name'> & { type?: undefined };
+/**
+ * A group a link gave without its type, and perhaps without its name: read before it is
+ * assessed.
+ */
+export type UntypedGroup = Pick<GroupSearchResult, 'id'> & { name?: string; type?: undefined };
 
 type Picked =
   | { readonly userId: string; readonly target: { kind: 'rule'; rule: FormattedRule } }
@@ -169,19 +177,24 @@ export function useUserQualification({
   // The group to assess: picked with its type, or read for it.
   const resolved = useMemo<
     | { kind: 'group'; group: QualificationGroup }
-    | Extract<UserQualificationCheck, { groupName: string }>
+    | Extract<UserQualificationCheck, { groupName: string | null }>
     | null
   >(() => {
     if (!picked || picked.target.kind === 'rule') return null;
     if (picked.target.kind === 'group') return { kind: 'group', group: picked.target.group };
     const { group } = picked.target;
-    const groupName = group.name;
+    const groupName = group.name ?? null;
     const { lookup } = groupRead;
     if (lookup?.kind === 'missing')
       return { kind: 'unavailable', reason: 'group-missing', groupName };
     if (lookup?.kind === 'found' && lookup.facts.kind === 'group') {
       const { type, name } = lookup.facts;
-      if (type === null) return { kind: 'unavailable', reason: 'group-type-unreported', groupName };
+      if (type === null)
+        return {
+          kind: 'unavailable',
+          reason: 'group-type-unreported',
+          groupName: groupName ?? name,
+        };
       return { kind: 'group', group: { id: group.id, name, type } };
     }
     if (groupRead.failed) return { kind: 'unavailable', reason: 'group-unread', groupName };

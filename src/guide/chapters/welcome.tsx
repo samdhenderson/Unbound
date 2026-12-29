@@ -347,6 +347,10 @@ const WelcomeChapter: React.FC = () => (
         Okta tab open in the same window.
       </p>
       <p className={PROSE}>
+        On an Okta user or group page, or a link to one, right-click to open it here, compare two
+        people, or check why someone is, or isn’t, in a group.
+      </p>
+      <p className={PROSE}>
         The panel uses the Okta admin tab in front, or one behind it in the same window, and stays
         open while you move between tabs. With two orgs open, it changes org when you bring the
         other org’s tab to the front or close the tab it was using. It works through the session you

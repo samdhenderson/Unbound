@@ -2,7 +2,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContextRequest } from '../../shared/contextRequest';
+import type { ContextAction, ContextRequest } from '../../shared/contextRequest';
 import { ContextRequestNotice } from './ContextRequestNotice';
 
 const makeApiRequest = vi.fn();
@@ -20,11 +20,15 @@ const ADA = user('00uFAKEADA0000000001');
 const TWIN = user('00uFAKETWIN000000001');
 const found = (...data: unknown[]) => ({ success: true, data });
 
-const nav = { handleNavigateToUser: vi.fn(), handleSearchUsers: vi.fn() };
+const nav = {
+  handleNavigateToUser: vi.fn(),
+  handleNavigateToGroup: vi.fn(),
+  handleSearchUsers: vi.fn(),
+};
 const create = vi.fn(async () => ({}));
 let waiting: ContextRequest | null;
 
-function leave(over: Partial<ContextRequest> = {}) {
+function leave(over: { text?: string; destination?: 'unbound' | 'okta-admin' } = {}) {
   waiting = {
     kind: 'find-user',
     text: 'ada@example.com',
@@ -33,6 +37,10 @@ function leave(over: Partial<ContextRequest> = {}) {
     ...over,
   };
 }
+
+const leaveAction = (action: ContextAction) => {
+  waiting = { ...action, at: Date.now() };
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -181,5 +189,47 @@ describe('ContextRequestNotice', () => {
     await waitFor(() => expect(nav.handleNavigateToUser).toHaveBeenCalledWith(TWIN.id));
     await act(async () => answerOld(found(ADA)));
     expect(nav.handleNavigateToUser).toHaveBeenCalledTimes(1);
+  });
+
+  const GROUP_ID = '00gFAKE0000000000001';
+
+  it.each<[string, ContextAction, unknown]>([
+    ['the user page', { kind: 'open-user', userId: ADA.id, orgKey: ORIGIN }, undefined],
+    [
+      'the compare picker',
+      { kind: 'compare-users', userId: ADA.id, orgKey: ORIGIN },
+      { comparePicker: true },
+    ],
+    [
+      'a comparison of two people',
+      { kind: 'compare-users', userId: ADA.id, withUserId: TWIN.id, orgKey: ORIGIN },
+      { compareWith: TWIN.id },
+    ],
+    [
+      'the membership check',
+      { kind: 'check-membership', userId: ADA.id, groupId: GROUP_ID, orgKey: ORIGIN },
+      { check: { kind: 'group', id: GROUP_ID } },
+    ],
+  ])('opens %s with no lookup', async (_where, action, destination) => {
+    leaveAction(action);
+    render(notice());
+    await waitFor(() => expect(nav.handleNavigateToUser).toHaveBeenCalledWith(ADA.id, destination));
+    expect(makeApiRequest).not.toHaveBeenCalled();
+  });
+
+  it('opens a group', async () => {
+    leaveAction({ kind: 'open-group', groupId: GROUP_ID, orgKey: ORIGIN });
+    render(notice());
+    await waitFor(() => expect(nav.handleNavigateToGroup).toHaveBeenCalledWith(GROUP_ID));
+  });
+
+  it('opens nothing for another org, and says why until dismissed', async () => {
+    leaveAction({ kind: 'open-user', userId: ADA.id, orgKey: 'https://other.okta.com' });
+    render(notice());
+    expect(await screen.findByRole('status')).toHaveTextContent('different Okta org');
+    expect(nav.handleNavigateToUser).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
