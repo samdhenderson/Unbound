@@ -33,6 +33,7 @@ import {
   markActionUndone,
 } from '../../shared/undoManager';
 import { runBatch, type RunBatchOptions } from '../../shared/scheduler/runBatch';
+import { parseUndoAction } from '../../shared/undoTypes';
 import type {
   ActionType,
   BulkProfileUserCapture,
@@ -691,6 +692,30 @@ describe('undoing a bulk profile run', () => {
       actionId: 'action_undo',
     });
     expect(mockedMark).toHaveBeenCalledWith('action_bulk', 'action_undo');
+  });
+
+  it('puts back what the run captured once the entry has been through storage', async () => {
+    // The real capture and the real parser: an attribute that was unset has to
+    // survive both, and go back as `null`, which is how Okta is told to clear it.
+    const { captureBulkProfileUsers } = await vi.importActual<
+      typeof import('../../shared/undoManager')
+    >('../../shared/undoManager');
+    const users = captureBulkProfileUsers([
+      { userId: '00uFAKE1', beforeRaw: 'Marketing', beforeDisplay: 'Marketing' },
+      { userId: '00uFAKE2', beforeRaw: undefined, beforeDisplay: '' },
+      { userId: '00uFAKE3', beforeRaw: '', beforeDisplay: '' },
+    ]);
+    const stored = parseUndoAction(JSON.parse(JSON.stringify(bulkAction(users))));
+    if (stored === null) throw new Error('the stored entry did not parse');
+
+    const outcome = await runUndo(stored);
+
+    expect(api.updateUserProfile.mock.calls).toEqual([
+      ['00uFAKE1', { department: 'Marketing' }],
+      ['00uFAKE2', { department: null }],
+      ['00uFAKE3', { department: '' }],
+    ]);
+    expect(outcome).toMatchObject({ kind: 'undone', restored: 3, skipped: 0, unit: 'user' });
   });
 
   it('records the undo entry before marking the original undone', async () => {

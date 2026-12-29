@@ -8,8 +8,11 @@
  *   update that sets the old value. The dialog says so, because the restore can fail, costs a
  *   rate-limit slot, and appears in the history as its own entry rather than erasing the one
  *   it undoes.
- * - Confirm body: every attribute that will be restored, `after → before`, plus the ones that
- *   cannot be and why. A partial restore is stated as "3 of 5", never performed quietly.
+ * - A profile edit and a bulk profile run (`BULK_UPDATE_USER_PROFILE`) each get their own
+ *   confirm body in `ProfileUndoConfirmBody`. A partial restore is stated as "3 of 5", never
+ *   performed quietly.
+ * - An entry `undoabilityOf` rules out shows that reason and offers no Restore. The executor
+ *   reads the same verdict, so the button never promises a write that would not run.
  * - Drifted body: an attribute is no longer what the original write set, so the undo is
  *   refused. Attribute names only; a drifted value is never rendered.
  * - Failed: a `danger` alert above the confirm body, so the action can be retried without
@@ -20,24 +23,13 @@
  * - Attribute names, labels and values here are tenant PII rendered through React's escaping.
  *   This component logs nothing.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertMessage, Badge, Button, Modal } from './shared';
-import type { CaptureOmission, CapturedAttribute, UndoAction } from '../../shared/undoTypes';
+import type { UndoAction } from '../../shared/undoTypes';
+import { BulkProfileConfirmBody, ProfileConfirmBody } from './ProfileUndoConfirmBody';
 import { RuleConditionConfirmBody, RuleTargetsConfirmBody } from './RuleUndoConfirmBody';
-import { pluralNoun } from '../../shared/utils/plural';
-
-/** Why a captured attribute has no prior value to put back, in the admin's words. */
-const OMISSION_REASON: Record<CaptureOmission, string> = {
-  'too-large': 'Previous value was not captured (too large)',
-  'too-many': 'Previous value was not captured (too many attributes changed at once)',
-  'new-too-large': 'Neither value was kept (the new value is too large)',
-};
-
-/**
- * Fallback for an unrestorable change with no `omitted` code. Only reachable
- * from a history entry written by an older build.
- */
-const OMISSION_FALLBACK = 'Previous value was not captured';
+import { NOT_UNDOABLE_TEXT } from '../../shared/reversibility';
+import { undoabilityOf } from '../../shared/undoability';
 
 /** Props for {@link AuditLogUndoModal}. */
 export interface AuditLogUndoModalProps {
@@ -57,80 +49,6 @@ export interface AuditLogUndoModalProps {
   /** Message from a restore that was attempted and did not succeed. */
   error?: string;
 }
-
-/** A value that may legitimately be the empty string, rendered so you can tell. */
-const Value: React.FC<{ text: string; muted?: boolean }> = ({ text, muted = false }) =>
-  text === '' ? (
-    <em className="text-neutral-500">empty</em>
-  ) : (
-    <span className={muted ? 'text-neutral-600 line-through' : 'text-neutral-900'}>{text}</span>
-  );
-
-/** One `after → before` line for an attribute that will be put back. */
-const RestoreRow: React.FC<{ change: CapturedAttribute }> = ({ change }) => (
-  <li>
-    <p className="text-xs font-medium text-neutral-700">{change.label}</p>
-    <p className="text-sm text-pretty break-words">
-      <Value text={change.afterDisplay ?? ''} muted />
-      <span aria-hidden="true"> → </span>
-      <span className="sr-only"> will be restored to </span>
-      <Value text={change.beforeDisplay ?? ''} />
-    </p>
-  </li>
-);
-
-/** One line for an attribute whose prior value was never captured. */
-const SkippedRow: React.FC<{ change: CapturedAttribute }> = ({ change }) => (
-  <li className="flex items-start justify-between gap-2">
-    <span className="text-xs font-medium text-neutral-700">{change.label}</span>
-    <span className="text-right text-xs text-neutral-600">
-      {change.omitted ? OMISSION_REASON[change.omitted] : OMISSION_FALLBACK}
-    </span>
-  </li>
-);
-
-/**
- * The confirm body: what will be restored, what cannot be, and the reminder that
- * this is a write of its own.
- */
-const ConfirmBody: React.FC<{ changes: CapturedAttribute[] }> = ({ changes }) => {
-  const restorable = changes.filter((change) => change.restorable);
-  const skipped = changes.filter((change) => !change.restorable);
-
-  return (
-    <div className="space-y-(--sp-card)">
-      <p className="text-sm text-pretty text-neutral-700">
-        {restorable.length === changes.length
-          ? `The previous value of ${restorable.length} ${pluralNoun(restorable.length, 'attribute')} will be written back to Okta.`
-          : `${restorable.length} of ${changes.length} attributes can be restored.`}
-      </p>
-
-      <ul className="space-y-2">
-        {restorable.map((change) => (
-          <RestoreRow key={change.name} change={change} />
-        ))}
-      </ul>
-
-      {skipped.length > 0 && (
-        <div className="space-y-2 border-t border-neutral-200 pt-3">
-          <p className="text-xs font-semibold text-neutral-700">
-            Left unchanged ({skipped.length})
-          </p>
-          <ul className="space-y-1">
-            {skipped.map((change) => (
-              <SkippedRow key={change.name} change={change} />
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <p className="text-xs text-pretty text-neutral-600">
-        Okta has no rollback. This is a new write, logged in this history and linked to the
-        original.
-      </p>
-    </div>
-  );
-};
 
 /** Where a refused undo sends the admin to look, per kind of entry. */
 const DRIFT_HINT = {
@@ -174,6 +92,29 @@ const DriftedBody: React.FC<{
   </div>
 );
 
+/** What the undo will write back, per kind of entry, or why it can write nothing. */
+const ConfirmBody: React.FC<{ action: UndoAction }> = ({ action }) => {
+  const verdict = undoabilityOf(action);
+  if (!verdict.undoable) {
+    return (
+      <p className="text-sm text-pretty text-neutral-700">{NOT_UNDOABLE_TEXT[verdict.code].long}</p>
+    );
+  }
+  const { metadata } = action;
+  switch (metadata.type) {
+    case 'UPDATE_USER_PROFILE':
+      return <ProfileConfirmBody metadata={metadata} />;
+    case 'BULK_UPDATE_USER_PROFILE':
+      return <BulkProfileConfirmBody metadata={metadata} />;
+    case 'UPDATE_RULE_TARGETS':
+      return <RuleTargetsConfirmBody metadata={metadata} />;
+    case 'UPDATE_RULE_CONDITION':
+      return <RuleConditionConfirmBody metadata={metadata} />;
+    default:
+      return null;
+  }
+};
+
 /** Confirms an undo of a recorded profile write or rule edit, or explains why it was refused. */
 const AuditLogUndoModal: React.FC<AuditLogUndoModalProps> = ({
   action,
@@ -184,11 +125,18 @@ const AuditLogUndoModal: React.FC<AuditLogUndoModalProps> = ({
   error,
 }) => {
   const isDrifted = drifted !== undefined && drifted.length > 0;
-  const metadata = action?.metadata;
-  const changes = metadata?.type === 'UPDATE_USER_PROFILE' ? metadata.changes : [];
-  const ruleEdit = metadata?.type === 'UPDATE_RULE_TARGETS' ? metadata : null;
-  const conditionEdit = metadata?.type === 'UPDATE_RULE_CONDITION' ? metadata : null;
-  const driftSubject = ruleEdit ? 'rule-targets' : conditionEdit ? 'rule-condition' : 'user';
+  // The shared Modal keeps its body on screen for the exit animation, after `action`
+  // is already null, so the last entry is held for it.
+  const [shown, setShown] = useState(action);
+  if (action !== null && action !== shown) setShown(action);
+  const canRestore = shown !== null && !isDrifted && undoabilityOf(shown).undoable;
+  const type = shown?.metadata.type;
+  const driftSubject =
+    type === 'UPDATE_RULE_TARGETS'
+      ? 'rule-targets'
+      : type === 'UPDATE_RULE_CONDITION'
+        ? 'rule-condition'
+        : 'user';
 
   return (
     <Modal
@@ -199,11 +147,11 @@ const AuditLogUndoModal: React.FC<AuditLogUndoModalProps> = ({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            {isDrifted ? 'Close' : 'Cancel'}
+            {canRestore ? 'Cancel' : 'Close'}
           </Button>
-          {/* A refusal has nothing to confirm — re-offering the action here would
-              invite the admin to press past a guard that just protected them. */}
-          {!isDrifted && (
+          {/* A refusal, or an entry with nothing to put back, has nothing to confirm —
+              offering the action here would invite the admin to press past the guard. */}
+          {canRestore && (
             <Button variant="primary" loading={isUndoing} onClick={onConfirm}>
               Restore
             </Button>
@@ -216,17 +164,7 @@ const AuditLogUndoModal: React.FC<AuditLogUndoModalProps> = ({
       ) : (
         <div className="space-y-(--sp-card)">
           {error !== undefined && <AlertMessage message={{ type: 'danger', text: error }} />}
-          {ruleEdit ? (
-            <RuleTargetsConfirmBody metadata={ruleEdit} />
-          ) : conditionEdit ? (
-            <RuleConditionConfirmBody metadata={conditionEdit} />
-          ) : changes.length > 0 ? (
-            <ConfirmBody changes={changes} />
-          ) : (
-            <p className="text-sm text-neutral-700">
-              This entry has no captured previous values, so there is nothing to restore.
-            </p>
-          )}
+          {shown !== null && <ConfirmBody action={shown} />}
         </div>
       )}
     </Modal>
