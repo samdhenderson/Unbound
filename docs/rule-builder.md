@@ -123,9 +123,9 @@ argued sound adds no constraint, or refuses the whole translation with a
 | `String.stringContains(user.x, "abc")`, 3+ characters    | `profile.x co "abc"`                                                                                                                     |
 | `user.getInternalProperty("status") == "ACTIVE"`         | `status eq "ACTIVE"`                                                                                                                     |
 | `isMemberOfGroup`, `isMemberOfAnyGroup` (literal ids)    | those groups' rosters, used as the candidates directly                                                                                   |
-| `user.x != null`, string                                 | `profile.x pr` (`userSearchPresentEmptyString`)                                                                          |
-| `user.x != null`, number / boolean             | `profile.x pr` (`userSearchPresentZeroFalse`)                                                                            |
-| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"` (`userSearchEqMatchesArrayElement`)                                                                 |
+| `user.x != null`, string                                 | `profile.x pr` (`userSearchPresentEmptyString`)                                                                                          |
+| `user.x != null`, number / boolean                       | `profile.x pr` (`userSearchPresentZeroFalse`)                                                                                            |
+| `Arrays.contains(user.arr, "v")`                         | `profile.arr eq "v"` (`userSearchEqMatchesArrayElement`)                                                                                 |
 | `isMemberOfGroupName…` (eq, `StartsWith`, `Contains` 3+) | the rosters of every group `GET /api/v1/groups?search=` finds, once `groupSearchCoversEveryType` is verified (`groupSearchFoldsCase` is) |
 
 Refused: negation, `<` and `<=` (a missing value met `< 3`), `>` below zero and `>=` at or below it (`null-as-zero`), `String.endsWith`, a `co` literal under three characters, an attribute under

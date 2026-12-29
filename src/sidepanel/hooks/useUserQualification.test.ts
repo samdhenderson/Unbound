@@ -204,6 +204,20 @@ describe('useUserQualification — a group forwarded without its type', () => {
     expect(makeApiRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the name from the read when the link carried only an id', async () => {
+    makeApiRequest.mockResolvedValue(groupRecord());
+    const { result } = setup();
+    act(() => result.current.checkGroup({ id: UNTYPED.id }));
+    expect(result.current.check).toEqual({ kind: 'pending', reason: 'group', groupName: null });
+    await waitFor(() =>
+      expect(result.current.check).toEqual({
+        kind: 'unavailable',
+        reason: 'group-type-unreported',
+        groupName: 'Target as Okta names it',
+      }),
+    );
+  });
+
   it('says the group is gone when Okta answers 404, and runs no check', async () => {
     makeApiRequest.mockResolvedValue({ success: false, status: 404 });
     const { result } = setup();

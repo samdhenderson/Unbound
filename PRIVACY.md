@@ -160,7 +160,8 @@ It also holds, briefly, the text you highlighted when you choose a right-click
 "Find user" entry, at most 100 characters. The side panel deletes it as it reads
 it. Text no panel read is refused after a minute, and is deleted by a background
 cleanup or when the browser closes. It is used to search your Okta org and is
-sent nowhere else.
+sent nowhere else. The entries for Okta pages and links hold the user or group
+IDs and the org's address in the same way.
 
 `chrome.storage.sync` holds only the extension version and one default setting
 (the delay between operations), written once at install. No org data is ever placed in synced storage.
@@ -384,8 +385,8 @@ The extension requests these Chrome permissions:
   read your open Okta admin page and to make API calls to your org, including
   while another tab is in front. No other host is requested, and none can be
   reached. You can open the panel from any page, but the extension cannot read
-  that page, and it does not use its address. The one exception is text you
-  highlight and send with a right-click "Find user" entry.
+  that page, and it does not use its address. The exceptions are what you
+  send with a right-click entry: text you highlight, or a link to Okta.
 - **`scripting`** — solely to re-inject the extension's own content script into
   already-open Okta tabs after the extension is installed or updated, so you do
   not have to reload each tab manually. The files and target pages are read back
@@ -398,7 +399,9 @@ The extension requests these Chrome permissions:
 - **`contextMenus`** — for the right-click "Open Unbound for Okta" entry, and the
   "Find user in Unbound" and "Find user in Okta Admin" entries on text you
   highlight on any web page. Chrome gives the extension the highlighted text only
-  when you choose one of them.
+  when you choose one of them. On Okta user and group pages, and on links to
+  them, entries open that user or group. Choosing one gives the extension the
+  address of the page and of the link, from which it reads the Okta ID.
 
 ## Changes to This Policy
 

@@ -641,12 +641,19 @@ export function useUsersTabState({
       setPendingDestination(null);
     } else if (check?.kind === 'group') {
       const { id, name, groupType } = check;
-      checkGroup(groupType === undefined ? { id, name } : { id, name, type: groupType });
+      checkGroup(
+        groupType === undefined || name === undefined
+          ? { id, name }
+          : { id, name, type: groupType },
+      );
       setPendingDestination(null);
-    } else if (pendingDestination.compareWith && !isLoadingMemberships) {
+    } else if (
+      (pendingDestination.compareWith || pendingDestination.comparePicker) &&
+      !isLoadingMemberships
+    ) {
       // Only once the anchor's memberships have landed — the same gate that holds
       // the Compare button disabled, since the comparison diffs against them.
-      setComparePreset(pendingDestination.compareWith);
+      setComparePreset(pendingDestination.compareWith ?? null);
       pushView({
         kind: 'compare',
         userId: selectedUser.id,

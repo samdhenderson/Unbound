@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { createLogger } from './utils/logger';
+import { oktaIdKind, type OktaIdKind } from './utils/oktaId';
 
 const log = createLogger('contextRequest');
 
@@ -27,14 +28,36 @@ const MAX_SELECTION_LENGTH = 2_000;
 
 const EMAIL_RE = /[^\s<>()[\]{},;:"@]+@[^\s<>()[\]{},;:"@]+\.[^\s<>()[\]{},;:"@]+/g;
 
-const contextRequestSchema = z.object({
-  kind: z.literal('find-user'),
-  text: z.string().trim().min(1).max(MAX_TEXT_LENGTH),
-  destination: z.enum(['unbound', 'okta-admin']),
-  at: z.number(),
-});
+const idOf = (kind: OktaIdKind) => z.string().refine((id) => oktaIdKind(id) === kind);
+const userId = idOf('user');
+const groupId = idOf('group');
+/** The org the ids belong to, from `oktaOrgKeyOf`. */
+const orgKey = z.string().min(1);
 
-/** A right-click's request, as the panel receives it. The text is PII: never log it. */
+const actionSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('find-user'),
+    text: z.string().trim().min(1).max(MAX_TEXT_LENGTH),
+    destination: z.enum(['unbound', 'okta-admin']),
+  }),
+  z.object({ kind: z.literal('open-user'), userId, orgKey }),
+  z.object({ kind: z.literal('open-group'), groupId, orgKey }),
+  /** Without `withUserId`, the panel asks who to compare against. */
+  z.object({
+    kind: z.literal('compare-users'),
+    userId,
+    withUserId: userId.optional(),
+    orgKey,
+  }),
+  z.object({ kind: z.literal('check-membership'), userId, groupId, orgKey }),
+]);
+
+const contextRequestSchema = actionSchema.and(z.object({ at: z.number() }));
+
+/** What a right-click asks for. Highlighted text is PII: never log it. */
+export type ContextAction = z.infer<typeof actionSchema>;
+
+/** A right-click's request, as the panel receives it. */
 export type ContextRequest = z.infer<typeof contextRequestSchema>;
 
 const keyFor = (windowId: number) => `${KEY_PREFIX}${windowId}`;
@@ -69,14 +92,11 @@ export function lookupTextOf(selection: string | undefined): string | null {
 }
 
 /** Leave a request for one window's panel, replacing any it has not taken. */
-export async function putContextRequest(
-  windowId: number,
-  request: Omit<ContextRequest, 'at'>,
-): Promise<void> {
+export async function putContextRequest(windowId: number, request: ContextAction): Promise<void> {
   try {
     await chrome.storage.session.set({ [keyFor(windowId)]: { ...request, at: Date.now() } });
   } catch {
-    // Fixed string only: the request holds highlighted text.
+    // Fixed string only: the request can hold highlighted text.
     log.error('Failed to store a right-click request');
   }
 }

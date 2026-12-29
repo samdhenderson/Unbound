@@ -67,7 +67,8 @@ export type QualificationTarget =
   | {
       kind: 'group';
       id: string;
-      name: string;
+      /** Omitted when the asker holds only the id: the rung reads it. */
+      name?: string;
       /** Omitted when the asker never read it (a group picked by name): the rung reads it. */
       groupType?: string;
     }
@@ -76,15 +77,28 @@ export type QualificationTarget =
 /**
  * Where inside a user to land. Omitted, a user link opens the user's detail
  * rung on its Groups pane, as it always has. One destination at a time: a pane,
- * a qualification check opened above the panes, or a comparison with a second
- * user already chosen.
+ * a qualification check opened above the panes, or a comparison, with its second
+ * user already chosen or still to pick.
  */
 export type UserDestination =
-  | { pane: UserDetailPane; check?: undefined; compareWith?: undefined }
-  | { check: QualificationTarget; pane?: undefined; compareWith?: undefined }
+  | { pane: UserDetailPane; check?: undefined; compareWith?: undefined; comparePicker?: undefined }
+  | {
+      check: QualificationTarget;
+      pane?: undefined;
+      compareWith?: undefined;
+      comparePicker?: undefined;
+    }
   | {
       /** The id of the user to compare against, chosen by the reader upstream. */
       compareWith: string;
+      comparePicker?: undefined;
+      pane?: undefined;
+      check?: undefined;
+    }
+  | {
+      /** The comparison with nobody chosen yet: the reader searches for the second user. */
+      comparePicker: true;
+      compareWith?: undefined;
       pane?: undefined;
       check?: undefined;
     };
@@ -234,7 +248,10 @@ export const NavigationProvider: React.FC<NavigationProviderProps> = ({ handlers
         }
         if (
           intent.type === 'user' &&
-          ('pane' in intent || 'check' in intent || 'compareWith' in intent)
+          ('pane' in intent ||
+            'check' in intent ||
+            'compareWith' in intent ||
+            'comparePicker' in intent)
         ) {
           const { type: _type, id, ...destination } = intent;
           handlers.user?.(id, destination);

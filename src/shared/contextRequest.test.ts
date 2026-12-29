@@ -88,6 +88,15 @@ describe('the hand-off', () => {
     expect(await takeContextRequest(3)).toBeNull();
   });
 
+  it('refuses an id of the wrong kind', async () => {
+    await putContextRequest(3, {
+      kind: 'open-user',
+      userId: '00gFAKE0000000000001',
+      orgKey: 'https://example.okta.com',
+    });
+    expect(await takeContextRequest(3)).toBeNull();
+  });
+
   it('sweeps only the stale requests', async () => {
     vi.useFakeTimers();
     await putContextRequest(3, REQUEST);
