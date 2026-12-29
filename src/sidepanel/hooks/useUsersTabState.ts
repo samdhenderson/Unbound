@@ -35,12 +35,14 @@ import type React from 'react';
 import type { GroupMembership, OktaUser } from '../../shared/types';
 import type { AlertAction, AlertMessageData } from '../components/shared/AlertMessage';
 import { invalidate } from '../cache/entityCache';
+import { readFailureText } from '../components/shared/readFailureText';
 import { useOktaApi } from './useOktaApi';
 import type { MemberRuleAttribution } from '../../shared/membership/memberRuleAttribution';
 import { cacheKeys } from '../cache/keys';
 import { userDisplayName } from '../../shared/utils/userDisplay';
 import { useUserContext } from './useUserContext';
 import { useUserMemberships } from './useUserMemberships';
+import { useUserAccessReload } from './useUserAccessReload';
 import { useUsersTabSearch } from './useUsersTabSearch';
 import { useDetectedUser } from './useDetectedUser';
 import { useUserLifecycleActions } from './useUserLifecycleActions';
@@ -211,11 +213,18 @@ export interface UseUsersTabStateReturn {
    */
   comparePreset: string | null;
   /**
-   * Reloads the selected user's memberships in place after the comparison view
+   * Reloads the selected user's groups and apps in place after the comparison view
    * copies a group onto them. Deliberately does NOT touch the selected user or the
    * view stack, so adding a group never closes the comparison.
    */
-  refreshSelectedUserMemberships: () => void;
+  refreshSelectedUserMemberships: () => Promise<void>;
+  /** Re-reads the selected user's profile, groups and apps: the detail rung's refresh subject. */
+  refreshSelectedUser: () => void;
+  /**
+   * Re-reads one user's profile, or `null` when Okta did not answer, which the result
+   * banner then says. Compare's refresh uses it for both of its users.
+   */
+  rereadUser: (user: OktaUser) => Promise<OktaUser | null>;
   /** Lifecycle actions (suspend / unsuspend / reset password) and their confirm modal. */
   lifecycle: ReturnType<typeof useUserLifecycleActions>;
   /** The Add-to-Group modal's state machine (type-ahead, selection, add). */
@@ -243,9 +252,11 @@ export interface UseUsersTabStateReturn {
    * Publishes a profile save made *outside* the Profile pane, today the Compare
    * rung's left column, which edits this same `selectedUser`. There is no `user`
    * cache key, so an unlifted save leaves every surface showing values Okta no
-   * longer holds; the Compare view refuses to edit that column without this.
+   * longer holds; the Compare view refuses to edit that column without this. It also
+   * re-reads that user's groups and apps, since a rule may have moved them, and resolves
+   * once the groups have landed.
    */
-  applySelectedUserUpdate: (user: OktaUser) => void;
+  applySelectedUserUpdate: (user: OktaUser) => Promise<void>;
   /**
    * The Add-to-Group modal's confirm handler. Use this in place of
    * {@link UseUsersTabStateReturn.addToGroup}'s own `confirmAddToGroup`. It snapshots
@@ -341,6 +352,8 @@ export function useUsersTabState({
     onLoadingChange: setIsLoadingMemberships,
   });
 
+  const { reloadAccess, reloadApps } = useUserAccessReload({ targetTabId, loadMemberships });
+
   // Debounced user search. A fresh search clears the selected user and its
   // memberships via `onSearchStart`, and reports failures through the tab's one
   // merged `error` channel.
@@ -414,8 +427,9 @@ export function useUsersTabState({
       invalidate(cacheKeys.userMemberships(user.id));
       await handleSelectUser(user);
       setRecentlyAddedGroupId(pendingAddGroupIdRef.current);
+      reloadApps(user.id);
     },
-    [handleSelectUser],
+    [handleSelectUser, reloadApps],
   );
 
   // `animate-affirm-flash`'s final keyframe holds `border-color: transparent`
@@ -430,27 +444,18 @@ export function useUsersTabState({
     return () => window.clearTimeout(timer);
   }, [recentlyAddedGroupId]);
 
-  /**
-   * Drop the cached analysis for one user and load it again from their *current*
-   * profile, without touching `selectedUser` or the view stack, so copying a
-   * group from the comparison never closes it.
-   *
-   * Takes the user rather than reading `selectedUser`, because a profile write's
-   * reload must classify against the attributes it just wrote and
-   * `selectedUser` is whatever this callback's render closed over.
-   */
-  const refreshMembershipsFor = useCallback(
-    (user: OktaUser) => {
-      invalidate(cacheKeys.userMemberships(user.id));
-      void loadMemberships(user, { force: true });
-    },
-    [loadMemberships],
-  );
-
-  const refreshSelectedUserMemberships = useCallback(() => {
+  const refreshSelectedUserMemberships = useCallback(async () => {
     if (!selectedUser) return;
-    refreshMembershipsFor(selectedUser);
-  }, [selectedUser, refreshMembershipsFor]);
+    await reloadAccess(selectedUser);
+  }, [selectedUser, reloadAccess]);
+
+  const applySelectedUserUpdate = useCallback(
+    async (user: OktaUser) => {
+      setSelectedUser(user);
+      await reloadAccess(user);
+    },
+    [reloadAccess],
+  );
 
   // Load the user detected on the page, only on an explicit press.
   const onResetSearch = useCallback(() => {
@@ -571,9 +576,9 @@ export function useUsersTabState({
     setResultAction(null);
   }, []);
 
-  // The one read this orchestrator owns: the membership proof, for one row or a
-  // tracked batch, which needs both a selected user and a live tab.
-  const { getMembershipRuleProof, getMembershipRuleProofs } = useOktaApi({
+  // The reads this orchestrator owns: the membership proof, for one row or a tracked
+  // batch, and the profile re-read behind Refresh.
+  const { getMembershipRuleProof, getMembershipRuleProofs, getUserRaw } = useOktaApi({
     targetTabId: targetTabId ?? null,
   });
   const proveMembershipSource = useMemo(
@@ -590,6 +595,33 @@ export function useUsersTabState({
         : undefined,
     [selectedUser, targetTabId, getMembershipRuleProofs],
   );
+
+  const rereadUser = useCallback(
+    (user: OktaUser) =>
+      getUserRaw(user.id, {
+        reason: 'Refresh the user on screen',
+        onFailure: (failure) =>
+          publishResult({
+            type: 'warning',
+            text: `${userDisplayName(user)}’s profile was not re-read. ${readFailureText(failure)}`,
+          }),
+      }),
+    [getUserRaw, publishResult],
+  );
+
+  const selectedUserRef = useRef(selectedUser);
+  useEffect(() => {
+    selectedUserRef.current = selectedUser;
+  });
+  const refreshSelectedUser = useCallback(() => {
+    if (!selectedUser) return;
+    void rereadUser(selectedUser).then((fresh) => {
+      // The reader moved on to someone else while Okta answered.
+      if (selectedUserRef.current?.id !== selectedUser.id) return;
+      // Without a fresh profile the lists are still worth re-reading.
+      return applySelectedUserUpdate(fresh ?? selectedUser);
+    });
+  }, [selectedUser, rereadUser, applySelectedUserUpdate]);
 
   // The detail rung's panes. Both loads are gated on their own pane and on
   // `isActive`, so opening a user pays for Groups only.
@@ -666,7 +698,7 @@ export function useUsersTabState({
     targetTabId,
     enabled: isActive && panes.pane === 'profile',
     onUserUpdated: setSelectedUser,
-    onMembershipsChanged: refreshMembershipsFor,
+    onMembershipsChanged: reloadAccess,
     onResult: publishResult,
   });
 
@@ -709,12 +741,14 @@ export function useUsersTabState({
     closeCompare,
     comparePreset,
     refreshSelectedUserMemberships,
+    refreshSelectedUser,
+    rereadUser,
     lifecycle,
     addToGroup,
     panes,
     qualification,
     profileEdit,
-    applySelectedUserUpdate: setSelectedUser,
+    applySelectedUserUpdate,
     confirmAddToGroup,
     recentlyAddedGroupId,
   };

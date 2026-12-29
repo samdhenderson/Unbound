@@ -893,7 +893,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Panel top, Refresh
 
-- Reloads the reads of the page on screen (Apps, Rules and Policies register a refresh).
+- Reloads the page on screen. For users, alone or in Compare: profile, groups and apps.
 
 **Code:** `src/sidepanel/hooks/useRefreshSubject.ts`
 

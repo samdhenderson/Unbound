@@ -26,6 +26,7 @@ import { useOktaApi } from './useOktaApi';
 import { useProfileDisplayConfig } from './useProfileDisplayConfig';
 import { useEntityQuery } from '../cache/useEntityQuery';
 import { cacheKeys, TTL_LONG } from '../cache/keys';
+import { invalidateUserAccess } from '../cache/rungInvalidation';
 import { userDisplayName } from '../../shared/utils/userDisplay';
 import {
   jaccard,
@@ -123,16 +124,25 @@ export interface UseUserComparisonOptions {
    * user's own profile keys plus `BASE_PROFILE_ATTRIBUTES`.
    */
   oktaOrigin?: string | null;
-  /** Called after groups are copied so the parent can refresh context data. */
-  onGroupsChanged: () => void;
+  /**
+   * Called after a group is copied onto the context user, so the host re-reads their
+   * access. Resolves when the groups have landed; the comparison then re-reads the apps.
+   */
+  onGroupsChanged: () => Promise<void> | void;
   /**
    * Publishes a context user the Attributes tab just saved, so every other surface
    * showing that person sees the new values. The context user is a prop, so only
    * the host that owns it can publish it. Absent, the context column offers no edit
    * affordance at all, because a save nobody publishes leaves the panel rendering values
-   * Okta no longer holds.
+   * Okta no longer holds. The host re-reads that user's groups too, and resolves when
+   * they have landed; the comparison then re-reads the apps.
    */
-  onContextUserUpdated?: (user: OktaUser) => void;
+  onContextUserUpdated?: (user: OktaUser) => Promise<void> | void;
+  /**
+   * Re-reads one user's profile for the comparison's refresh, `null` when Okta did not
+   * answer (the host says so).
+   */
+  rereadUser?: (user: OktaUser) => Promise<OktaUser | null>;
   /**
    * A second user already chosen upstream, such as a forwarded answer that named both
    * people. Fetched once when the surface opens and selected as if picked, so the
@@ -177,6 +187,7 @@ export function useUserComparison({
   oktaOrigin,
   onGroupsChanged,
   onContextUserUpdated,
+  rereadUser,
   presetComparedUserId = null,
 }: UseUserComparisonOptions) {
   const { searchQuery, setSearchQuery, searchResults, isSearching, resultsTruncated, clearSearch } =
@@ -203,19 +214,40 @@ export function useUserComparison({
   const [comparedUser, setComparedUser] = useState<OktaUser | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
 
-  const { contextApps, comparedApps, isLoadingApps, appsLoaded, appsIncomplete, resetApps } =
-    useComparisonApps({
-      targetTabId,
-      contextUserId: contextUser.id,
-      comparedUser,
-    });
+  const {
+    contextApps,
+    comparedApps,
+    isLoadingApps,
+    appsLoaded,
+    appsIncomplete,
+    reloadApps,
+    resetApps,
+  } = useComparisonApps({
+    targetTabId,
+    contextUserId: contextUser.id,
+    comparedUser,
+  });
 
-  // Refresh the compared user's memberships after a group is copied onto them,
-  // so the row re-buckets on the next load (mirrors the context-side refresh the
-  // parent drives via onGroupsChanged).
+  // A saved profile can move rule-driven groups and the apps they grant. The host
+  // re-reads the context user's groups; the apps are this hook's, and wait for them.
+  const publishContextUser = useMemo(
+    () =>
+      onContextUserUpdated &&
+      ((user: OktaUser) => {
+        void Promise.resolve(onContextUserUpdated(user)).then(reloadApps);
+      }),
+    [onContextUserUpdated, reloadApps],
+  );
+
+  // A copied group moves the groups and the apps it grants, on whichever side took it.
   const onComparedGroupsChanged = useCallback(() => {
-    if (comparedUser) void loadMemberships(comparedUser, { force: true });
-  }, [comparedUser, loadMemberships]);
+    if (!comparedUser) return;
+    invalidateUserAccess(comparedUser.id);
+    void loadMemberships(comparedUser, { force: true }).then(reloadApps);
+  }, [comparedUser, loadMemberships, reloadApps]);
+  const onContextGroupsChanged = useCallback(() => {
+    void Promise.resolve(onGroupsChanged()).then(reloadApps);
+  }, [onGroupsChanged, reloadApps]);
 
   const {
     addedToContextIds,
@@ -231,7 +263,7 @@ export function useUserComparison({
     targetTabId,
     contextUser,
     comparedUser,
-    onContextGroupsChanged: onGroupsChanged,
+    onContextGroupsChanged,
     onComparedGroupsChanged,
   });
 
@@ -250,8 +282,7 @@ export function useUserComparison({
   }, [isActive, resetApps, resetCopyState, clearSearch, clearMemberships]);
 
   // Load the compared user's memberships whenever the selection changes.
-  // Fire-and-forget and intentionally NOT cancellable (only the apps half is
-  // guarded) — a stale membership response is allowed to land. Keyed on
+  // Fire-and-forget: `useUserMemberships` drops an answer a later load superseded. Keyed on
   // [comparedUser] only; loadMemberships is stable (useCallback on [targetTabId]).
   useEffect(() => {
     if (comparedUser) loadMemberships(comparedUser);
@@ -424,6 +455,13 @@ export function useUserComparison({
     );
   }, [ruleInventory, contextUser, contextGroups, comparedUser, comparedGroups]);
 
+  // The new object re-runs both loads above; the drop is for the lists other surfaces
+  // hold for this person, which the save may have moved too.
+  const publishComparedUser = useCallback((user: OktaUser) => {
+    invalidateUserAccess(user.id);
+    setComparedUser(user);
+  }, []);
+
   const contextName = userDisplayName(contextUser);
   const comparedName = comparedUser ? userDisplayName(comparedUser) : '';
 
@@ -435,13 +473,13 @@ export function useUserComparison({
     contextAttributes,
     contextMastering,
     contextMemberships: contextGroups,
-    ...(onContextUserUpdated === undefined ? {} : { onContextUserUpdated }),
+    ...(publishContextUser === undefined ? {} : { onContextUserUpdated: publishContextUser }),
     comparedUser,
     comparedName,
     comparedAttributes,
     comparedMastering,
     comparedMemberships: comparedGroups,
-    onComparedUserUpdated: setComparedUser,
+    onComparedUserUpdated: publishComparedUser,
     rules: ruleInventory,
     oktaOrigin,
     targetTabId,
@@ -569,6 +607,28 @@ export function useUserComparison({
   }, [comparedUser, loadMemberships]);
   useReloadAfterSignIn(comparedGroupsFailure, retryComparedGroups, isActive);
 
+  // The comparison's answer to the app-level refresh control: both profiles, then
+  // everything derived from them.
+  const comparedUserRef = useRef(comparedUser);
+  useEffect(() => {
+    comparedUserRef.current = comparedUser;
+  });
+  const refresh = useCallback(async () => {
+    if (!comparedUser || !rereadUser) return;
+    const [freshContext, freshCompared] = await Promise.all([
+      rereadUser(contextUser),
+      rereadUser(comparedUser),
+    ]);
+    // The comparison was closed, or moved to someone else, while Okta answered.
+    if (comparedUserRef.current?.id !== comparedUser.id) return;
+    await onContextUserUpdated?.(freshContext ?? contextUser);
+    if (comparedUserRef.current?.id !== comparedUser.id) return;
+    invalidateUserAccess(comparedUser.id);
+    // A new object, even when the profile did not answer: it is what the group and
+    // app loads above are keyed on.
+    setComparedUser({ ...(freshCompared ?? comparedUser) });
+  }, [comparedUser, contextUser, rereadUser, onContextUserUpdated]);
+
   return {
     comparedUser,
     searchQuery,
@@ -596,6 +656,7 @@ export function useUserComparison({
     loadError,
     comparedGroupsFailure,
     retryComparedGroups,
+    refresh,
     addingGroupId,
     addError,
     setAddError,

@@ -39,6 +39,15 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   (`useGroupSource`'s `readCurrentRoster`). Anything that builds a record (an export, a
   comparison) waits for the walk, as `useGroupMembersCache` does.
 
+  A write that may move what a **user** has re-reads both lists it can move, in order: their
+  groups, then the apps those groups grant. `useUserAccessReload` owns that for the Users tab's
+  selected user: a profile save, an undo, _Add group_, a group copied in Compare, and Refresh. An
+  app list nobody has opened stays unread. Compare holds its own app lists outside the cache
+  (`useComparisonApps`), so it calls `reloadApps` once the groups have landed, for either user.
+  `useUserMemberships` shows one user at a time, so a load that a later one superseded fills the
+  cache and writes nothing to the screen. Okta's save response does not say when its group rules
+  have finished, so a rule slower than the re-read shows on the next Refresh.
+
   A store that must **survive a reload** follows `shared/storage/workingSetStore`: one
   `chrome.storage.local` key holding a `{ version, origins }` envelope (the wrapper object around the stored data), a `normalizeFile()` that
   treats what it reads as untrusted and degrades to empty, pure exported reducers (state-in, state-out functions), and a

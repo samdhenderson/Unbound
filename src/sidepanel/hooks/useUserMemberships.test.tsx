@@ -119,6 +119,73 @@ describe('a membership list nobody read is not an empty one', () => {
   });
 });
 
+describe('a load the reader has moved on from', () => {
+  type Answer = Awaited<ReturnType<typeof getUserGroupsRequest>>;
+  const other = { id: 'u2' } as OktaUser;
+
+  /** Start a forced load for `user` that settles only when the test says so. */
+  async function startSlowLoad(onLoadingChange = vi.fn()) {
+    let settle: (answer: Answer) => void = () => {};
+    vi.mocked(getUserGroupsRequest).mockReturnValueOnce(
+      new Promise<Answer>((resolve) => {
+        settle = resolve;
+      }),
+    );
+    const hook = renderHook(() => useUserMemberships({ targetTabId: 1, onLoadingChange }));
+    let slow: Promise<void> = Promise.resolve();
+    act(() => {
+      slow = hook.result.current.loadMemberships(user, { force: true });
+    });
+    return {
+      result: hook.result,
+      finish: (answer: unknown) =>
+        act(async () => {
+          settle(answer as Answer);
+          await slow;
+        }),
+    };
+  }
+
+  const answered = {
+    success: true,
+    data: [{ group: { id: '00gFAKE0000000000001', type: 'OKTA_GROUP', profile: { name: 'A' } } }],
+  };
+
+  it("never puts the first user's groups under the second", async () => {
+    setEntry(['userMemberships', other.id], []);
+    const { result, finish } = await startSlowLoad();
+    await act(async () => {
+      await result.current.loadMemberships(other);
+    });
+    await finish(answered);
+
+    expect(result.current.memberships).toEqual([]);
+  });
+
+  it("never blanks the second user's list when the first load fails", async () => {
+    setEntry(['userMemberships', other.id], []);
+    const { result, finish } = await startSlowLoad();
+    await act(async () => {
+      await result.current.loadMemberships(other);
+    });
+    await finish({ success: false, error: 'refused', status: 403 });
+
+    expect(result.current.memberships).toEqual([]);
+    expect(result.current.failure).toBeNull();
+  });
+
+  it('stays cleared, and not loading, when the selection was cleared', async () => {
+    const onLoadingChange = vi.fn();
+    const { result, finish } = await startSlowLoad(onLoadingChange);
+    act(() => result.current.clearMemberships());
+    await finish(answered);
+
+    expect(result.current.memberships).toBeUndefined();
+    expect(result.current.isLoading).toBe(false);
+    expect(onLoadingChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
 describe('membership rows are validated before they are analysed or cached', () => {
   it('fails the load on a row that does not parse, and caches nothing', async () => {
     vi.mocked(getUserGroupsRequest).mockResolvedValueOnce({
