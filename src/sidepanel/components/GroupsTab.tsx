@@ -37,6 +37,7 @@ import { useGroupLiveSearch } from '../hooks/useGroupLiveSearch';
 import { useGroupFilters } from '../hooks/useGroupFilters';
 import { useGroupSelection } from '../hooks/useGroupSelection';
 import { useGroupMembersCache } from '../hooks/useGroupMembersCache';
+import { useShownMemberCount } from '../hooks/useShownMemberCount';
 import { useRefreshSubject } from '../hooks/useRefreshSubject';
 import { useReloadAfterSignIn } from '../hooks/useReloadAfterSignIn';
 import GroupFilterPanel from './groups/GroupFilterPanel';
@@ -147,7 +148,9 @@ const GroupsTab: React.FC<GroupsTabProps> = ({
 
   // The group's whole description — name, type, member count and deep link — from
   // one pure builder, so the header's facts and the address bar never disagree.
-  const identity = detailGroup ? groupIdentity(detailGroup) : undefined;
+  // The count follows the roster the page last read, which the snapshot's row trails.
+  const memberCount = useShownMemberCount(detailGroup, lastFullWalkAt);
+  const identity = detailGroup ? groupIdentity({ ...detailGroup, memberCount }) : undefined;
 
   useGroupDeepLink({
     selectedGroupId,
@@ -342,6 +345,7 @@ const GroupsTab: React.FC<GroupsTabProps> = ({
           isActive={isActive}
           onCompareGroups={handleCompare}
           compareGroups={api.compareGroups}
+          lastFullWalkAt={lastFullWalkAt}
           memberCache={membersCache.groupMembersCache}
         />
       </div>

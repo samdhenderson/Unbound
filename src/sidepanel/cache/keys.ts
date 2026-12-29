@@ -43,6 +43,12 @@ export const cacheKeys = {
    */
   groupMembers: (groupId: string): EntityKey => ['groupMembers', groupId],
 
+  /** Members Okta confirmed removing moments ago (`groupRosterFacts`). */
+  confirmedRemovals: (groupId: string): EntityKey => ['confirmedRemovals', groupId],
+
+  /** A group's member count as this panel last read or wrote it (`groupRosterFacts`). */
+  groupRosterCount: (groupId: string): EntityKey => ['groupRosterCount', groupId],
+
   /**
    * A group's direct-vs-rule member breakdown, derived from
    * {@link cacheKeys.groupMembers} and far more expensive to rebuild.

@@ -47,6 +47,7 @@ import Rung from '../../shared/Rung';
 import GroupUserCheckSection from './GroupUserCheckSection';
 import { useGroupUserCheck } from '../../../hooks/useGroupUserCheck';
 import { useGroupSource } from '../../../hooks/useGroupSource';
+import { useShownMemberCount } from '../../../hooks/useShownMemberCount';
 import { useOktaApi } from '../../../hooks/useOktaApi';
 import { useOperationResultBus } from '../../../hooks/useOperationResultBus';
 import { useGroupRuleReferences } from '../../../hooks/useGroupRuleReferences';
@@ -92,13 +93,14 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   initialMemberFilter,
   sectionArrival,
   isActive = true,
+  lastFullWalkAt = null,
   onExportGroup,
   onCompareGroups,
 }) => {
   const { activeTab, setActiveTab, pendingMemberFilter, filterMembersBy, openInsights } =
     useGroupDetailPane({ group, oktaOrigin, initialPane, initialMemberFilter, isActive });
 
-  const source = useGroupSource(targetTabId ?? undefined);
+  const source = useGroupSource(targetTabId ?? undefined, isActive);
   const references = useGroupRuleReferences(group.id, targetTabId ?? undefined, isActive);
   const accessGrants = useGroupAccessGrants(group.id, targetTabId ?? undefined, isActive);
 
@@ -132,6 +134,8 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     oktaOrigin: oktaOrigin ?? null,
     onResult: results.onResult,
   });
+
+  const memberCount = useShownMemberCount(group, lastFullWalkAt);
 
   const membersSection = useGroupMembersSection(
     group,
@@ -314,6 +318,7 @@ const GroupDetailView: React.FC<GroupDetailViewProps> = ({
 
         <GroupDetailViewBody
           group={group}
+          memberCount={memberCount}
           targetTabId={targetTabId}
           oktaOrigin={oktaOrigin}
           isActive={isActive}

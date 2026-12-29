@@ -83,7 +83,8 @@ export interface GroupMembersSectionProps {
   members: OktaUser[] | null;
   /**
    * Rows to paint while `status` is `'loading'`: the walk's pages so far, or the
-   * roster as last read while a walk refreshes it. See `useGroupSource`'s
+   * roster as last read while a walk refreshes it. A `behind` list shows whatever the
+   * status. See `useGroupSource`'s
    * `provisionalRoster`. Absent or empty ⇒ the skeleton shows.
    */
   provisional?: ProvisionalRoster | null;
@@ -193,8 +194,10 @@ const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
   cohort,
 }) => {
   // Only a read `0` is an empty group; an unread count (`null`) still offers the load.
-  const isEmpty = memberCount === 0;
+  // Once the roster is in hand, it answers instead.
+  const isEmpty = memberCount === 0 && status !== 'done';
   const readOnlyReason = READ_ONLY_REASON[groupType];
+  const behind = provisional?.kind === 'behind' && status !== 'error' ? provisional : null;
   const [streamVisible, setStreamVisible] = useState(STREAM_PAGE);
   const revealMoreStreamed = useCallback(() => setStreamVisible((n) => n + STREAM_PAGE), []);
 
@@ -220,7 +223,7 @@ const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
        repeat what the header above it says. */
     <DetailSection
       actions={
-        status === 'idle' && !isEmpty ? (
+        status === 'idle' && !isEmpty && !behind ? (
           <Button
             variant="secondary"
             size="sm"
@@ -235,7 +238,19 @@ const GroupMembersSection: React.FC<GroupMembersSectionProps> = ({
     >
       {readOnlyReason && <p className="mb-3 text-xs text-neutral-500">{readOnlyReason}</p>}
 
-      {isEmpty ? (
+      {behind ? (
+        /* Okta's own list, which still holds people it confirmed removing. The rows are not
+           filtered, the page's notice says so (`RosterBehindNotice`), and a plain list
+           keeps every whole-group fact and verb away. */
+        <MemberList
+          members={behind.members}
+          mfaResults={null}
+          mfaScanned={false}
+          visibleCount={streamVisible}
+          onLoadMore={revealMoreStreamed}
+          oktaOrigin={oktaOrigin}
+        />
+      ) : isEmpty ? (
         <p className="text-sm text-neutral-500">This group has no members.</p>
       ) : status === 'idle' ? (
         <p className="text-sm text-neutral-500">

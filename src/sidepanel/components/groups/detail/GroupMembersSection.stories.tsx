@@ -180,6 +180,29 @@ export const RefreshingStale: Story = {
   },
 };
 
+/**
+ * Okta's list still holds removed people, and the reads have stopped. The rows show as a plain
+ * list with no facets, remove or load gate; `RosterBehindNotice`, above the tabs, says why.
+ */
+export const Behind: Story = {
+  args: {
+    status: 'idle',
+    provisional: {
+      kind: 'behind',
+      members,
+      stillListed: 1,
+      readAt: Date.UTC(2026, 0, 5, 15, 42),
+      rereading: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Ada Lovelace')).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Load members' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: /remove/i })).not.toBeInTheDocument();
+  },
+};
+
 /** The underlying member-source read failed; offers a retry. */
 export const ErrorState: Story = {
   args: { status: 'error', failure: { code: 'rate-limited' } },

@@ -18,7 +18,7 @@
  *
  * @see docs/selection-verbs.md
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { OktaUser } from '../../../../shared/types';
 import { groupMembersBasket } from '../../../selection/cohortBasket';
 import { countsByKind, type SelectionBasket } from '../../../selection/selectionStore';
@@ -26,7 +26,7 @@ import { useRosterTicks } from '../../../selection/useRosterTicks';
 import { useSelection } from '../../../selection/useSelection';
 import { removeUsersFromGroups } from '../../../selection/verbs/definitions/membership';
 import { setUserProfileAttribute } from '../../../selection/verbs/definitions/profile';
-import type { VerbApi, VerbContext, VerbReport } from '../../../selection/verbs/types';
+import type { VerbApi, VerbContext, VerbOutcome, VerbReport } from '../../../selection/verbs/types';
 import { useVerbRun, type VerbRun } from '../../selection/run/useVerbRun';
 
 /** Options for {@link useGroupSelectionActions}. */
@@ -109,9 +109,13 @@ export function useGroupSelectionActions(
   const setAttribute = useCallback(() => start(setUserProfileAttribute), [start]);
   const remove = useCallback(() => start(removeUsersFromGroups), [start]);
 
-  // Once per outcome: the roster is re-read, never hand-filtered.
+  // Once per outcome, held by a ref because `onDone` changes identity while the results are
+  // on screen. The roster is re-read, never hand-filtered.
+  const handledRef = useRef<VerbOutcome | null>(null);
   useEffect(() => {
-    if (stage === 'results' && outcome) onDone();
+    if (stage !== 'results' || !outcome || handledRef.current === outcome) return;
+    handledRef.current = outcome;
+    onDone();
   }, [stage, outcome, onDone]);
 
   return {

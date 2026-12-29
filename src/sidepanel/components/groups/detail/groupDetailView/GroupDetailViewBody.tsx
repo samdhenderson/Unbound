@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import GroupMembersSection from '../GroupMembersSection';
+import RosterBehindNotice from '../RosterBehindNotice';
 import GroupAccessSection from '../GroupAccessSection';
 import GroupRulesSection from '../GroupRulesSection';
 import GroupPushSection from '../GroupPushSection';
@@ -26,6 +27,8 @@ import type { GroupSummary } from '../../../../../shared/types';
 
 interface GroupDetailViewBodyProps {
   group: GroupSummary;
+  /** The count to state: the roster last read or written here, before the snapshot's. */
+  memberCount: number | null;
   targetTabId: number | null;
   oktaOrigin?: string | null;
   isActive: boolean;
@@ -47,6 +50,7 @@ interface GroupDetailViewBodyProps {
 
 const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
   group,
+  memberCount,
   targetTabId,
   oktaOrigin,
   isActive,
@@ -66,6 +70,13 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
   mfaCoverageLanding,
 }) => (
   <div>
+    {source.provisionalRoster?.kind === 'behind' && source.memberStatus !== 'error' && (
+      <RosterBehindNotice
+        roster={source.provisionalRoster}
+        onReadAgain={targetTabId !== null ? source.analyzeMembers : undefined}
+      />
+    )}
+
     <Tabs
       tabs={GROUP_DETAIL_TABS}
       activeKey={activeTab}
@@ -110,7 +121,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             oktaOrigin={oktaOrigin}
             groupType={group.type}
             groupName={group.name}
-            memberCount={group.memberCount}
+            memberCount={memberCount}
             members={membersSection.members}
             provisional={source.provisionalRoster}
             status={source.memberStatus}
@@ -179,7 +190,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
           <GroupInsightsPane
             onFilterMembers={filterMembersBy}
             groupId={group.id}
-            memberCount={group.memberCount}
+            memberCount={memberCount}
             members={membersSection.members}
             memberStatus={source.memberStatus}
             failure={source.memberFailure}
