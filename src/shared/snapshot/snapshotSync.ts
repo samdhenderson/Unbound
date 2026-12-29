@@ -953,7 +953,7 @@ async function planGroupRanges({ origin, request, write }: RangedPlanContext): P
   return {
     baseUrl: '/api/v1/groups?expand=stats',
     order: 'listed',
-    ranges: rangesFromIds(ids, rangeCount(ids.length), RANGE_PAGE_SIZE),
+    ranges: rangesFromIds(ids, rangeCount(ids.length), RANGE_PAGE_SIZE, MAX_RANGE_ROWS),
   };
 }
 
@@ -992,15 +992,15 @@ export const RULES_SPEC: CollectionSpec = {
 
 /**
  * Plan an apps walk. The apps listing is ordered by id, so the cuts may be made
- * up: from the stored inventory when there is one (exact, so each range is one
- * page) and otherwise one range from the start that splits itself across idle
+ * up: from the stored inventory when there is one (one page per range, plus more
+ * at the end when many apps are new) and otherwise one range from the start that splits itself across idle
  * seats as soon as its first page shows what the ids look like.
  */
 async function planAppRanges({ origin }: RangedPlanContext): Promise<RangedPlan> {
   const stored = [...(await orgSnapshotStore.getIds('apps', origin))].sort();
   const ranges: IdRange[] =
     stored.length > 0
-      ? rangesFromIds(stored, rangeCount(stored.length), RANGE_PAGE_SIZE)
+      ? rangesFromIds(stored, rangeCount(stored.length), RANGE_PAGE_SIZE, MAX_RANGE_ROWS)
       : [
           {
             after: null,

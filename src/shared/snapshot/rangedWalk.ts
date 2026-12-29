@@ -11,9 +11,10 @@
  *   chain is the whole wall-clock. Okta accepts any id as an `after=` cursor and works
  *   concurrent requests in parallel, so the listing is cut into ranges at known ids and each
  *   range is its own chain.
- * - Coverage never depends on where the cuts fall. A range keeps paging until it sees its own
- *   last id, the next range's first id, or the end of the listing, so a row added or removed
- *   since the cuts were chosen moves where a range stops, never whether a row is read.
+ * - Coverage never depends on where the cuts fall. An inner range keeps paging until it sees
+ *   its own last id, the next range's first id, or the end of the listing. The final range
+ *   stops only at the end of the listing. So a row added or removed since the cuts were chosen
+ *   moves where a range stops, never whether a row is read.
  * - Overlap is harmless because rows are keyed by id downstream, so every uncertainty resolves
  *   towards reading more.
  * - `listed` order: Okta's order is stable but opaque (groups). Cuts are real ids from a prior
@@ -47,7 +48,8 @@ export interface IdRange {
   after: string | null;
   /**
    * The last id known to belong to this range, when the cut came from real
-   * ids. Seeing it ends the range without a further request.
+   * ids. Seeing it ends the range without a further request. `null` on the
+   * final range: rows may have been added after the last id known.
    */
   last: string | null;
   /** The first id of the next range; `null` when this range runs to the end. */
@@ -169,12 +171,20 @@ export function cutsBetween(low: string, high: string | null, parts: number): st
 
 /**
  * Cut an ordered list of real ids into `count` contiguous ranges of near-equal
- * size, each first page sized to hold its whole range.
+ * size, each first page sized to hold its whole range. The final range asks for
+ * `continueLimit` rows more: an unchanged listing then ends on a short page, and
+ * a few added rows arrive without another request.
  *
  * @param continueLimit - Page size once a range has read past what it expected
  * (rows added since `ids` was read).
+ * @param maxLimit - The most rows that extra room may take a first page to.
  */
-export function rangesFromIds(ids: string[], count: number, continueLimit: number): IdRange[] {
+export function rangesFromIds(
+  ids: string[],
+  count: number,
+  continueLimit: number,
+  maxLimit = Infinity,
+): IdRange[] {
   if (ids.length === 0) {
     // An empty listing still has to be asked: it may have gained rows since.
     return [{ after: null, last: null, until: null, limit: continueLimit, continueLimit }];
@@ -183,11 +193,13 @@ export function rangesFromIds(ids: string[], count: number, continueLimit: numbe
   const ranges: IdRange[] = [];
   for (let start = 0; start < ids.length; start += size) {
     const end = Math.min(start + size, ids.length);
+    const rows = end - start;
+    const final = end === ids.length;
     ranges.push({
       after: start === 0 ? null : ids[start - 1],
-      last: ids[end - 1],
-      until: end < ids.length ? ids[end] : null,
-      limit: end - start,
+      last: final ? null : ids[end - 1],
+      until: final ? null : ids[end],
+      limit: final ? Math.max(rows, Math.min(rows + continueLimit, maxLimit)) : rows,
       continueLimit,
     });
   }
