@@ -52,6 +52,11 @@ vi.mock('../shared/storage/auditStore', () => ({
   },
 }));
 
+const syncSnapshot = vi.fn();
+vi.mock('./snapshotBridge', () => ({
+  syncSnapshot: (...args: unknown[]) => syncSnapshot(...args),
+}));
+
 type Listener = (
   request: { action: string; [key: string]: unknown },
   sender: chrome.runtime.MessageSender,
@@ -284,6 +289,36 @@ describe('scheduleApiRequest settling', () => {
     );
     await vi.waitFor(() => expect(failed.sendResponse).toHaveBeenCalled());
     expect(failed.sendResponse.mock.calls[0][0]).not.toHaveProperty('cancelled');
+  });
+});
+
+describe('syncSnapshot verdict', () => {
+  const request = { action: 'syncSnapshot', origin: 'https://example.okta.com', tabId: 1 };
+  const walked = { collection: 'groups', complete: true, written: 1, swept: 0 };
+
+  it('does not report a walk that a write overtook as a failure', async () => {
+    syncSnapshot.mockResolvedValue([
+      walked,
+      { collection: 'rules', complete: false, written: 1, swept: 0 },
+    ]);
+    const { sendResponse } = send(request, SIDE_PANEL);
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
+
+    expect(sendResponse.mock.calls[0][0]).toMatchObject({
+      success: true,
+      outcomes: [{ complete: true }, { collection: 'rules', complete: false }],
+    });
+  });
+
+  it('reports a walk that failed', async () => {
+    syncSnapshot.mockResolvedValue([
+      walked,
+      { collection: 'rules', complete: false, written: 0, swept: 0, error: 'refused', status: 403 },
+    ]);
+    const { sendResponse } = send(request, SIDE_PANEL);
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
+
+    expect(sendResponse.mock.calls[0][0]).toMatchObject({ success: false, error: 'refused' });
   });
 });
 

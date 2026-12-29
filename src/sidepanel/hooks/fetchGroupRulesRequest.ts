@@ -16,6 +16,7 @@ import type { OktaGroupRule, FormattedRule, RuleConflict, RuleStats } from '../.
 import type { CoreApi } from './useOktaApi/core';
 import { nextPageUrl } from './useOktaApi/utilities';
 import { orgSnapshotStore } from '../../shared/snapshot/orgSnapshotStore';
+import { WALK_OVERTAKEN } from '../../shared/snapshot/syncMeta';
 import type { SyncMeta } from '../../shared/snapshot/types';
 import type { RawOktaGroup } from '../components/groups/groupSummary';
 import { createLogger } from '../../shared/utils/logger';
@@ -364,7 +365,8 @@ export async function loadOrgRules(
  * rules under its own family; and this session refuses any
  * snapshot walk that started before now. When the org is known, the
  * snapshot's `rules` collection is also marked incomplete, which outlives a
- * panel restart, and a sync is requested through the existing `syncSnapshot`
+ * panel restart and keeps a walk already running from presenting as complete
+ * ({@link WALK_OVERTAKEN}), and a sync is requested through the existing `syncSnapshot`
  * path without waiting on it. An incomplete collection is walked in full by the
  * next sync while every other collection keeps its cheap mode, so the request
  * costs one rules listing rather than an org-wide walk.
@@ -381,7 +383,7 @@ export async function noteRuleWrite(
 
   const { origin, tabId } = target;
   if (!origin) return;
-  await orgSnapshotStore.patchMeta('rules', origin, { complete: false });
+  await orgSnapshotStore.patchMeta('rules', origin, WALK_OVERTAKEN);
   if (tabId === null) return;
   // Not awaited: the response arrives only when the whole sync settles, and the
   // write must not wait on it. The mark above already keeps every read honest.

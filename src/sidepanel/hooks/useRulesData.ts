@@ -141,8 +141,15 @@ export function useRulesData({
     if (persisted.lastFetchTime) setLastFetchTime(persisted.lastFetchTime);
   }, []);
 
-  /** Publish one read from the org-rules source. */
-  const adopt = useCallback((read: OrgRulesRead, startedAt: number) => {
+  // Reads are numbered as they start: one that answers after a newer read has been
+  // shown may predate a write the newer one reflects, so it is not shown.
+  const readsStartedRef = useRef(0);
+  const readShownRef = useRef(0);
+
+  /** Publish one read from the org-rules source, unless a newer one is on screen. */
+  const adopt = useCallback((read: OrgRulesRead, startedAt: number, readNumber: number) => {
+    if (readNumber < readShownRef.current) return;
+    readShownRef.current = readNumber;
     setRules(read.rules);
     setStats(read.stats);
     setLastFetchTime(new Date(read.obtainedAt).toISOString());
@@ -185,8 +192,9 @@ export function useRulesData({
         }
 
         const startedAt = Date.now();
+        const readNumber = ++readsStartedRef.current;
         const read = await loadOrgRules(makeApiRequest, oktaOrigin, { force });
-        adopt(read, startedAt);
+        adopt(read, startedAt, readNumber);
         updateProgress(1, 1, `Loaded ${read.rules.length} rules successfully`);
         log.debug('Loaded rules', { count: read.rules.length, source: read.source });
         // Delay completion so the success message is readable.
@@ -223,9 +231,10 @@ export function useRulesData({
     if (!isActive || !snapshotAnswers) return;
     let cancelled = false;
     const startedAt = Date.now();
+    const readNumber = ++readsStartedRef.current;
     loadOrgRules(makeApiRequest, oktaOrigin)
       .then((read) => {
-        if (!cancelled) adopt(read, startedAt);
+        if (!cancelled) adopt(read, startedAt, readNumber);
       })
       // Throws: loadOrgRules, the org-rules walk; its message can be Okta's errorSummary. Fixed string only.
       .catch(() => log.error('Rules repaint from the snapshot failed'));

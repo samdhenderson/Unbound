@@ -7,6 +7,7 @@
  * - Adapts {@link PageRequest} onto `scheduleRequest` at `low` priority, so a walk cannot starve
  *   a user-typed search.
  * - Holds one sync per origin, so a second caller joins the run rather than duplicating it.
+ *   When a write overtook the run it joined, it asks for one more.
  * - Broadcasts `snapshotUpdated` per page, so the panel paints mid-walk, and once per collection
  *   as each one settles.
  * - The background cannot fetch Okta itself. Every request exits through the content script in a
@@ -17,6 +18,7 @@
 
 import type { ApiScheduler } from '../shared/scheduler/apiScheduler';
 import { syncOrg, type PageRequest, type WalkOutcome } from '../shared/snapshot/snapshotSync';
+import { orgSnapshotStore } from '../shared/snapshot/orgSnapshotStore';
 import type { SnapshotCollection } from '../shared/snapshot/types';
 import { ensureRateLimitThreshold } from './rateLimitThreshold';
 import { createLogger } from '../shared/utils/logger';
@@ -61,6 +63,19 @@ async function tabIsOnOrigin(origin: string, tabId: number): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether a write marked a collection incomplete (`WALK_OVERTAKEN`) while a run was
+ * going. A collection the run failed on is incomplete too, and is not one: its
+ * outcome carries the error, and asking again at once would only repeat it.
+ */
+async function wasOvertaken(origin: string, outcomes: readonly WalkOutcome[]): Promise<boolean> {
+  for (const { collection, error } of outcomes) {
+    if (error !== undefined) continue;
+    if (!(await orgSnapshotStore.getMeta(collection, origin)).complete) return true;
+  }
+  return false;
 }
 
 /** Announce a snapshot change to every extension context. */
@@ -125,7 +140,13 @@ export async function syncSnapshot(
     // Only join a run at least as thorough as the one asked for: a Refresh that
     // attached to a background delta would report a full walk it never got.
     log.debug('Joining an in-flight snapshot sync');
-    return existing.run;
+    const outcomes = await existing.run;
+    if (!(await wasOvertaken(origin, outcomes))) return outcomes;
+    // The write this caller may be reporting landed after the run had listed those
+    // rows. Asked once more, stamped now: every joiner shares the one follow-up run.
+    log.debug('Syncing again: a write overtook the joined run');
+    const followUp = inFlight.get(origin);
+    return followUp ? followUp.run : syncSnapshot(scheduler, origin, tabId, Date.now(), force);
   }
   if (existing) {
     // A forced request arriving behind a cheap one: the cheap run cannot be

@@ -101,8 +101,11 @@ Okta tab settles ─► snapshotScheduler ─► snapshotSync ─► ApiSchedule
   (`useOktaApi/ruleWrites.ts`) calls `noteRuleWrite` on create, update, delete, activate and
   deactivate, so no caller can forget; a read (`getRawGroupRule`) never invalidates. It drops
   the held entry, distrusts any snapshot walk that started before the write, marks the `rules`
-  collection incomplete, and asks the background for an ordinary `syncSnapshot`. It follows the
-  write, not the returned result (a `POST` Okta accepted whose response then fails zod (the schema validator) still
+  collection incomplete (`WALK_OVERTAKEN` in `shared/snapshot/syncMeta.ts`, which also keeps a
+  walk already running from finishing as complete), and asks the background for an ordinary
+  `syncSnapshot`. A request that joined a run the write overtook gets one more run
+  (`background/snapshotBridge.ts`). It follows the write, not the returned result (a `POST` Okta
+  accepted whose response then fails zod (the schema validator) still
   invalidates), and a storage failure is logged and swallowed.
 - **`useOrgSnapshot` is not built on `entityCache`**, which is in-memory and panel-owned. The
   two coexist, and `entityCache` still serves per-entity reads.
