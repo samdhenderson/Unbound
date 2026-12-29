@@ -295,24 +295,25 @@ name.
   The five `permissions` each map to a real consumer:
   - `storage`: `chrome.storage.local` (undo history, working set, saved collections,
     saved Activity views, selected tab, the Flows list's view, two first-run flags), `chrome.storage.session` (the request log, the Rules
-    tab's state, the flows read and the rate-limit memo, all memory only) and one install-time
+    tab's state, the flows read, the rate-limit memo and an untaken right-click request, all memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
-  - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click (on any page) and the context menu.
-  - `contextMenus`: one "Open Unbound for Okta" page item, limited by `documentUrlPatterns`
-    to the three Okta domains.
+  - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click and the context menu, on any page.
+  - `contextMenus`: "Open Unbound for Okta" on the three Okta domains, and two "Find user" items
+    on highlighted text anywhere. Chrome sends text only when clicked
+    ([hand-off](./architecture.md#right-click-hand-off)).
   - `alarms`: the daily audit-retention and undo-history sweep, the hourly tab-state cleanup and the periodic
     org-snapshot attempt.
   - `scripting`: used in exactly one place,
     [`reinjectContentScripts.ts`](../src/background/reinjectContentScripts.ts), to re-inject
     the content scripts into already-open Okta tabs after an install or update. The script
-    files and the tab query's match patterns both come from
+    files and match patterns come from
     `chrome.runtime.getManifest().content_scripts`, so injection can never reach a tab the
-    manifest does not already match. No code string is injected, failures are per-tab and
-    non-fatal, and only tab ids and outcomes are logged.
+    manifest does not already match. No code string is injected, and only
+    tab ids and outcomes are logged.
 - **No secrets at rest.** No credential, cookie, session or XSRF value is written to any
   storage API. `chrome.storage.local` holds the items in the `storage` row above;
-  `chrome.storage.session` holds the request log, the Rules tab's state, the flows read and one
-  rate-limit integer per org; IndexedDB holds the audit trail, export presets, profile display
+  `chrome.storage.session` holds the request log, the Rules tab's state, the flows read, one
+  rate-limit integer per org and any untaken right-click request; IndexedDB holds the audit trail, export presets, profile display
   config, the flows list's names and the org snapshot.
 - **TTL'd and bounded caches.**
   - [`entityCache`](../src/sidepanel/cache/entityCache.ts) is in memory, with a 5-minute

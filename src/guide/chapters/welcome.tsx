@@ -342,6 +342,11 @@ const WelcomeChapter: React.FC = () => (
         <strong>Open Unbound for Okta</strong>.
       </p>
       <p className={PROSE}>
+        Working from a ticket? Highlight someone’s email on any page, right-click it, and choose{' '}
+        <strong>Find user in Unbound</strong> or <strong>Find user in Okta Admin</strong>. Keep an
+        Okta tab open in the same window.
+      </p>
+      <p className={PROSE}>
         The panel uses the Okta admin tab in front, or one behind it in the same window, and stays
         open while you move between tabs. With two orgs open, it changes org when you bring the
         other org’s tab to the front or close the tab it was using. It works through the session you

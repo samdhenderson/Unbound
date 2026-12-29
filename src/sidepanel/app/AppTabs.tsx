@@ -150,6 +150,8 @@ export const AppTabs: React.FC<AppTabsProps> = ({
           onUserSelected={nav.onUserSelected}
           report={nav.usersReport}
           onReportOpened={nav.clearUsersReport}
+          searchRequest={nav.usersSearch}
+          onSearchRequestOpened={nav.clearUsersSearch}
         />
       ))}
       {renderTabPanel('groups', (isActive) => (

@@ -49,6 +49,7 @@ describe('searchUsersRequest', () => {
       method: 'GET',
       priority: 'interactive',
       reason: 'Search users',
+      logQuery: false,
     });
   });
 
@@ -144,6 +145,7 @@ describe('searchUsersRequest', () => {
       method: 'GET',
       priority: 'interactive',
       reason: 'Search users',
+      logQuery: false,
     });
   });
 
@@ -205,6 +207,7 @@ describe('searchUsersRequest', () => {
         method: 'GET',
         priority: 'interactive',
         reason: 'Search users',
+        logQuery: false,
       },
     );
   });
@@ -221,7 +224,7 @@ describe('searchUsersRequest', () => {
     expect(makeApiRequest).toHaveBeenNthCalledWith(
       3,
       '/api/v1/users?filter=profile.email%20eq%20%22a%5C%22b%26c%40x.com%22&limit=20',
-      { method: 'GET', priority: 'interactive', reason: 'Search users' },
+      { method: 'GET', priority: 'interactive', reason: 'Search users', logQuery: false },
     );
   });
 
@@ -243,6 +246,7 @@ describe('searchUsersRequest', () => {
       method: 'GET',
       priority: 'interactive',
       reason: 'Search users',
+      logQuery: false,
     });
   });
 
