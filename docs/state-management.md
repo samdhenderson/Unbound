@@ -86,7 +86,11 @@ Decompose tests-first and incrementally, never as a big-bang rewrite:
   after 2, 4 and 8 seconds, or not at all when the roster is over the auto-load cap or the page
   is hidden. Rows are never filtered by hand. The group page's member count comes from
   `useShownMemberCount`: the roster this panel last read or wrote, before the org snapshot's
-  count, and left out while the roster is behind.
+  count, and left out while the roster is behind. A newer full walk of the org takes over only
+  when that roster is not on screen, so the count and the list beside it always agree.
+- **The one Refresh button acts on the innermost page on screen.** `useRefreshSubject` orders
+  registrations by mount, never by when `isActive` turned true: a tab shown again runs the
+  detail page's effects before its list's, and the list would take the button.
 - **A config read differently from how it is stored keeps both copies.**
   `useProfileDisplayConfig` holds the stored config beside a reconciled one; the second renders,
   the first survives a failed load.

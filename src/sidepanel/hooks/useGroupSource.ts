@@ -32,7 +32,7 @@ import {
   type EntityKey,
   type FetchFlight,
 } from '../cache/entityCache';
-import { countStillListed, recordRoster } from '../cache/groupRosterFacts';
+import { countStillListed, holdRosterCount, recordRoster } from '../cache/groupRosterFacts';
 import { cacheKeys } from '../cache/keys';
 import { AUTO_LOAD_MEMBER_CAP } from '../components/groups/detail/memberLoadBudget';
 import { createLogger } from '../../shared/utils/logger';
@@ -207,6 +207,13 @@ export function useGroupSource(targetTabId?: number, isActive = true): UseGroupS
       activeRef.current = false;
     };
   }, [isActive]);
+
+  // The roster is on screen from here until it is read again or the group is left.
+  const groupId = group?.id;
+  useEffect(() => {
+    if (groupId === undefined || memberStatus !== 'done') return;
+    return holdRosterCount(groupId);
+  }, [groupId, memberStatus]);
 
   /** Ends the current analysis's watch on the partial member entry, if one is open. */
   const stopStreamRef = useRef<(() => void) | null>(null);

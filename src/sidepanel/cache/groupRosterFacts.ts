@@ -12,7 +12,7 @@
  * @see docs/state-management.md
  */
 import type { OktaUser } from '../../shared/types';
-import { peek, setEntry } from './entityCache';
+import { peek, peekEntry, setEntry } from './entityCache';
 import { cacheKeys } from './keys';
 
 /**
@@ -30,14 +30,33 @@ export interface RosterCount {
   count: number | null;
   /** Epoch millis when it was recorded. */
   at: number;
+  /** `true` while a page shows the roster this counts, so the count beside it must match. */
+  onScreen?: boolean;
 }
 
 const heldRemovals = (groupId: string): readonly string[] =>
   peek<readonly string[]>(cacheKeys.confirmedRemovals(groupId)) ?? [];
 
+const heldCount = (groupId: string): RosterCount | null =>
+  peekEntry<RosterCount>(cacheKeys.groupRosterCount(groupId))?.data ?? null;
+
 function writeCount(groupId: string, count: number | null): void {
-  const fact: RosterCount = { count, at: Date.now() };
+  const fact: RosterCount = { count, at: Date.now(), onScreen: heldCount(groupId)?.onScreen };
   setEntry(cacheKeys.groupRosterCount(groupId), fact);
+}
+
+/**
+ * Keep a group's own count ahead of the snapshot's while a page shows the roster it counts.
+ *
+ * @returns Lets go of it, when the roster leaves the screen.
+ */
+export function holdRosterCount(groupId: string): () => void {
+  const mark = (onScreen: boolean): void => {
+    const own = heldCount(groupId);
+    if (own) setEntry(cacheKeys.groupRosterCount(groupId), { ...own, onScreen });
+  };
+  mark(true);
+  return () => mark(false);
 }
 
 /** Record a removal. The group's count is unknown until its roster is read or rewritten. */
@@ -78,7 +97,8 @@ export function recordRoster(groupId: string, members: readonly OktaUser[]): voi
 
 /**
  * The member count to show for a group: the panel's own when it has one, else the org
- * snapshot's. A full walk of the org's groups well after the panel's own read wins.
+ * snapshot's. A full walk of the org's groups well after the panel's own read wins, unless the
+ * roster it counts is on screen: the count then waits, like the list, for Refresh.
  *
  * @param snapshotCount - The count on the snapshot's group row, or `null` when unread.
  * @param own - What this panel last recorded, or `null`.
@@ -90,6 +110,7 @@ export function shownMemberCount(
   lastFullWalkAt: number | null,
 ): number | null {
   if (own === null) return snapshotCount;
+  if (own.onScreen) return own.count;
   if (lastFullWalkAt !== null && lastFullWalkAt > own.at + COUNT_PRECEDENCE_MS)
     return snapshotCount;
   return own.count;
