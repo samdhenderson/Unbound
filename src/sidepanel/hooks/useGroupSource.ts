@@ -8,6 +8,7 @@
  * - Both halves read through a cache (`RulesCache` for the rules, `['groupMembers', groupId]` for the members), so re-opening a group is free.
  * - `open` is a lifecycle event, not a refresh: it resets the member analysis along with the rules. `refreshRules` reloads the rules alone.
  * - The roster paints before the analysis can answer, as `provisionalRoster`. Nothing that states a whole-group fact may read it. The classification runs once, on the fresh complete set.
+ * - Okta's member list can trail a removal it confirmed. A roster that still lists someone removed moments ago is never classified: its rows show as `behind`, and it is read again a few times.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,12 +26,15 @@ import { writeMemberSource } from '../cache/memberSourceCache';
 import {
   getOrFetch,
   peekEntry,
+  setEntry,
   subscribe,
   type EntityFetcher,
   type EntityKey,
   type FetchFlight,
 } from '../cache/entityCache';
+import { countStillListed, recordRoster } from '../cache/groupRosterFacts';
 import { cacheKeys } from '../cache/keys';
+import { AUTO_LOAD_MEMBER_CAP } from '../components/groups/detail/memberLoadBudget';
 import { createLogger } from '../../shared/utils/logger';
 import { readFailureOf, type ReadFailure } from '../../shared/readFailure';
 import type { FormattedRule } from '../../shared/types';
@@ -39,6 +43,11 @@ const log = createLogger('useGroupSource');
 
 /** Walks attempted before giving up on a roster that keeps changing under the read. */
 const MAX_ROSTER_READS = 3;
+
+/** Waits before each further read of a member list that still holds confirmed removals. */
+export const BEHIND_REREAD_DELAYS_MS: readonly number[] = [2_000, 4_000, 8_000];
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Read the roster the cache now holds as current. A stale entry is a miss here,
@@ -80,10 +89,20 @@ export type FeedingRule = FormattedRule;
  * that states a fact about the whole group (a count, the source split, a verb's
  * scope) may read either. A revisited group whose cached roster is past its TTL
  * shows `stale` at once; a cold walk shows each page as it lands as `streaming`.
+ * A `behind` set is Okta's whole list, still holding `stillListed` people whose removal
+ * Okta confirmed. It outlives `'loading'`: with `rereading` false the status is `'idle'`
+ * and the rows stay until the next read.
  */
 export type ProvisionalRoster =
   | { kind: 'streaming'; members: OktaUser[] }
-  | { kind: 'stale'; members: OktaUser[]; readAt: number };
+  | { kind: 'stale'; members: OktaUser[]; readAt: number }
+  | {
+      kind: 'behind';
+      members: OktaUser[];
+      stillListed: number;
+      readAt: number;
+      rereading: boolean;
+    };
 
 /** Return shape of {@link useGroupSource}. */
 export interface UseGroupSourceReturn {
@@ -108,8 +127,8 @@ export interface UseGroupSourceReturn {
   memberSourceIndex: MemberSourceIndex | null;
   /**
    * Rows to paint while `memberStatus` is `'loading'`; see
-   * {@link ProvisionalRoster}. `null` when there is nothing yet, and always once
-   * the analysis settles.
+   * {@link ProvisionalRoster}. `null` when there is nothing yet, and once the
+   * analysis settles on a current roster.
    */
   provisionalRoster: ProvisionalRoster | null;
   /**
@@ -159,9 +178,10 @@ export interface UseGroupSourceReturn {
  * Manage the group-source insight lifecycle for a single group.
  *
  * @param targetTabId - Connected Okta tab id (operations no-op when absent).
+ * @param isActive - Whether the page is on screen. Off it, a list that is behind is not read again.
  * @returns State plus `open`/`refreshRules`/`analyzeMembers`/`close` controls.
  */
-export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
+export function useGroupSource(targetTabId?: number, isActive = true): UseGroupSourceReturn {
   const api = useOktaApi({ targetTabId: targetTabId ?? null });
   const { getGroupRulesForGroup, getAllGroupMembers } = api;
 
@@ -177,6 +197,16 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
 
   // Guards a stale async load (reopened for a different group) from writing state.
   const runIdRef = useRef(0);
+  // The latest analysis: a new one takes over from one still waiting to read again.
+  const analysisRef = useRef(0);
+  // False once hidden or unmounted, which ends the waits below.
+  const activeRef = useRef(isActive);
+  useEffect(() => {
+    activeRef.current = isActive;
+    return () => {
+      activeRef.current = false;
+    };
+  }, [isActive]);
 
   /** Ends the current analysis's watch on the partial member entry, if one is open. */
   const stopStreamRef = useRef<(() => void) | null>(null);
@@ -258,6 +288,9 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
   const analyzeMembers = useCallback(() => {
     if (!group) return;
     const runId = runIdRef.current;
+    const analysisId = ++analysisRef.current;
+    const isCurrent = (): boolean =>
+      runId === runIdRef.current && analysisId === analysisRef.current;
     const membersKey = cacheKeys.groupMembers(group.id);
     setMemberStatus('loading');
     setMemberFailure(null);
@@ -282,7 +315,13 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
     // any promise settles.
     const cached = peekEntry<OktaUser[]>(membersKey);
     if (cached?.complete && !cached.isFresh) {
-      setProvisionalRoster({ kind: 'stale', members: cached.data, readAt: cached.fetchedAt });
+      const { data, fetchedAt: readAt } = cached;
+      const stillListed = countStillListed(group.id, data);
+      setProvisionalRoster(
+        stillListed > 0
+          ? { kind: 'behind', members: data, stillListed, readAt, rereading: true }
+          : { kind: 'stale', members: data, readAt },
+      );
     } else {
       showPages();
     }
@@ -306,9 +345,40 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
         onPage: setPartial,
       });
 
-    Promise.all([readCurrentRoster(membersKey, walk), getGroupRulesForGroup(group.id)])
+    // `null` when Okta's list still holds confirmed removals after the last read.
+    const readSettledRoster = async (): Promise<OktaUser[] | null> => {
+      for (let attempt = 0; ; attempt++) {
+        const members = await readCurrentRoster(membersKey, walk);
+        const stillListed = countStillListed(group.id, members);
+        if (stillListed === 0) return members;
+        // Stored already expired: the rows can be shown, but no reader takes them as current.
+        setEntry(membersKey, members, { ttl: -1 });
+        if (!isCurrent()) return null;
+        setBreakdown(null);
+        setMemberSourceIndex(null);
+        const delay =
+          members.length <= AUTO_LOAD_MEMBER_CAP ? BEHIND_REREAD_DELAYS_MS[attempt] : undefined;
+        const rereading = delay !== undefined && activeRef.current;
+        const behind = { kind: 'behind', members, stillListed, readAt: Date.now() } as const;
+        setProvisionalRoster({ ...behind, rereading });
+        if (!rereading) return null;
+        await wait(delay);
+        if (!isCurrent()) return null;
+        if (!activeRef.current) {
+          setProvisionalRoster({ ...behind, rereading: false });
+          return null;
+        }
+      }
+    };
+
+    Promise.all([readSettledRoster(), getGroupRulesForGroup(group.id)])
       .then(([members, rules]) => {
-        if (runId !== runIdRef.current) return;
+        if (!isCurrent()) return;
+        if (members === null) {
+          setMemberStatus('idle');
+          return;
+        }
+        recordRoster(group.id, members);
         lastRulesRef.current = rules;
         const summary = summarizeMemberSources(
           { id: group.id, name: group.name, type: group.type },
@@ -333,7 +403,9 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
         setMemberStatus('done');
       })
       .catch((err) => {
-        if (runId !== runIdRef.current) return;
+        if (!isCurrent()) return;
+        // Ends a wait to read again, which a failed rules read would otherwise leave running.
+        analysisRef.current++;
         log.error('Failed to analyze members', { code: readFailureOf(err).code });
         stopStream();
         setMemberFailure(readFailureOf(err));
@@ -353,6 +425,7 @@ export function useGroupSource(targetTabId?: number): UseGroupSourceReturn {
     (members: OktaUser[]) => {
       const rules = lastRulesRef.current;
       if (!group || !rules) return;
+      recordRoster(group.id, members);
       const summary = summarizeMemberSources(
         { id: group.id, name: group.name, type: group.type },
         members,

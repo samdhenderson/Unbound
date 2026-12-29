@@ -36,9 +36,9 @@ export function useGroupRungRefresh({
     The member walk is re-run conditionally. It is the only expensive read here,
     and re-walking it unasked would spend exactly the budget
     `AUTO_LOAD_MEMBER_CAP`'s gate exists to withhold. `memberStatus === 'idle'`
-    is precisely "never paid for".
+    with no rows held is precisely "never paid for".
   */
-  const membersLoaded = source.memberStatus !== 'idle';
+  const membersLoaded = source.memberStatus !== 'idle' || source.provisionalRoster !== null;
   const refreshRung = useCallback(() => {
     invalidateGroupDetail(group.id);
     source.refreshRules();

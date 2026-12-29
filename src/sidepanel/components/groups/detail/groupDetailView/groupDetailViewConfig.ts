@@ -67,6 +67,8 @@ export interface GroupDetailViewProps {
    * than issued from a hidden tab. Defaults to `true`.
    */
   isActive?: boolean;
+  /** When the org snapshot last walked every group; see `shownMemberCount`. */
+  lastFullWalkAt?: number | null;
   /**
    * Opens the Export tab pre-scoped to this group's members. Omitting it omits
    * the action from {@link GroupActionBar} entirely rather than shipping it

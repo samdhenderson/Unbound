@@ -39,6 +39,16 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
   (`useGroupSource`'s `readCurrentRoster`). Anything that builds a record (an export, a
   comparison) waits for the walk, as `useGroupMembersCache` does.
 
+  **Okta's member list can trail a removal it has confirmed**, so a re-read straight after the
+  write may return the old roster. Every removal
+  Okta confirms is recorded in `cache/groupRosterFacts` where the request is made, and `useGroupSource` checks each roster against them for two
+  minutes. A list that still holds one is never classified, counted or served to another
+  reader as current. Its rows show under a notice, and the page reads again after 2, 4 and 8
+  seconds, or not at all when the roster is over the auto-load cap or the page is hidden. Rows
+  are never filtered by hand. The group page's member count comes from
+  `useShownMemberCount`: the roster this panel last read or wrote, before the org snapshot's
+  count, and left out while the roster is behind.
+
   A store that must **survive a reload** follows `shared/storage/workingSetStore`: one
   `chrome.storage.local` key holding a `{ version, origins }` envelope (the wrapper object around the stored data), a `normalizeFile()` that
   treats what it reads as untrusted and degrades to empty, pure exported reducers (state-in, state-out functions), and a

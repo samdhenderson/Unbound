@@ -170,6 +170,25 @@ describe('membership-change reporting', () => {
     expect(onMembershipChanged).toHaveBeenCalledWith('00gFAKE1');
   });
 
+  it('names who moved on every write path, and nobody when Okta refused', async () => {
+    const moved = vi.fn();
+    const makeApiRequest = vi.fn().mockResolvedValue({ success: true });
+    const core = makeCore({ makeApiRequest });
+    const ops = createGroupMemberOperations(core, undefined, moved);
+
+    await ops.addUserToGroup('00gFAKE1', 'Sales', user, true);
+    await ops.removeUserFromGroup('00gFAKE1', 'Sales', user, true);
+    expect(moved.mock.calls).toEqual([
+      ['00gFAKE1', '00uFAKE1', 'added'],
+      ['00gFAKE1', '00uFAKE1', 'removed'],
+    ]);
+
+    makeApiRequest.mockResolvedValue({ success: false, status: 403, error: 'Forbidden' });
+    await ops.addUserToGroup('00gFAKE1', 'Sales', user, true);
+    await ops.removeUserFromGroup('00gFAKE1', 'Sales', user, true);
+    expect(moved).toHaveBeenCalledTimes(2);
+  });
+
   it('reports the group after a successful removal', async () => {
     const onMembershipChanged = vi.fn();
     const core = makeCore({ makeApiRequest: vi.fn().mockResolvedValue({ success: true }) });

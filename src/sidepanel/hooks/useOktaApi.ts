@@ -23,6 +23,7 @@ import { createCoreApi } from './useOktaApi/core';
 import { createGroupMemberOperations } from './useOktaApi/groupMembers';
 import { invalidate } from '../cache/entityCache';
 import { cacheKeys } from '../cache/keys';
+import { recordMemberMove } from '../cache/groupRosterFacts';
 import { createGroupCleanupOperations } from './useOktaApi/groupCleanup';
 import { createGroupBulkOperations } from './useOktaApi/groupBulkOps';
 import { createGroupDiscoveryOperations } from './useOktaApi/groupDiscovery';
@@ -166,8 +167,10 @@ export function useOktaApi({ targetTabId, oktaOrigin, onResult, onProgress }: Us
   // handles it and no second key is named here.
   const groupMemberOps = useMemo(
     () =>
-      createGroupMemberOperations(coreApi, (groupId) =>
-        invalidate(cacheKeys.groupMembers(groupId)),
+      createGroupMemberOperations(
+        coreApi,
+        (groupId) => invalidate(cacheKeys.groupMembers(groupId)),
+        recordMemberMove,
       ),
     [coreApi],
   );
