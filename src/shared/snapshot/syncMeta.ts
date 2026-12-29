@@ -40,6 +40,18 @@ export function emptySyncMeta(origin: string, collection: SnapshotCollection): S
 }
 
 /**
+ * What a write to a collection's rows records in its meta. The walk's mark goes
+ * with `complete`, so a walk still running finds its mark gone when it finishes
+ * and does not present as complete, and an interrupted one starts over rather
+ * than resuming past pages read before the write.
+ */
+export const WALK_OVERTAKEN = {
+  complete: false,
+  cursor: null,
+  walkStartedAt: null,
+} as const satisfies Partial<SyncMeta>;
+
+/**
  * Advance a watermark past every candidate `lastUpdated` seen on a page.
  *
  * Okta returns `lastUpdated` as a fixed-precision ISO 8601 UTC string, so

@@ -250,7 +250,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Users tab, user page, Groups pane
 
-- Shows what put a person in each group: a rule, a direct add, or an app.
+- Shows what put a person in each group: a rule, a direct add, an app, or Okta.
 
 **Code:** `src/sidepanel/components/users/GroupMembershipsList.tsx`, `src/sidepanel/components/users/membershipVerdict.ts`
 
@@ -748,7 +748,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Selection tab, Actions
 
-- Add to groups, remove from groups, or set a profile attribute.
+- Add to groups, remove from groups, or set a profile attribute. Removal skips built-in groups.
 - Remove inactive members from ticked groups; turn ticked rules on or off.
 
 **Code:** `src/sidepanel/selection/verbs/definitions/membership.ts`, `src/sidepanel/selection/verbs/definitions/profile.ts`

@@ -92,14 +92,13 @@ beforeEach(() => {
       ...store.get(slot(origin, collection))?.meta,
     }),
   );
-  vi.mocked(orgSnapshotStore.patchMeta).mockImplementation(
-    async (collection: SnapshotCollection, origin: string, patch: Partial<SyncMeta>) => {
-      const held = store.get(slot(origin, collection)) ?? { rows: [], meta: {} };
-      held.meta = { ...held.meta, ...patch };
-      store.set(slot(origin, collection), held);
-      return { ...emptySyncMeta(origin, collection), ...held.meta };
-    },
-  );
+  vi.mocked(orgSnapshotStore.patchMeta).mockImplementation(async (collection, origin, patch) => {
+    const held = store.get(slot(origin, collection)) ?? { rows: [], meta: {} };
+    const current = { ...emptySyncMeta(origin, collection), ...held.meta };
+    held.meta = { ...held.meta, ...(typeof patch === 'function' ? patch(current) : patch) };
+    store.set(slot(origin, collection), held);
+    return { ...emptySyncMeta(origin, collection), ...held.meta };
+  });
 });
 
 afterEach(() => {
@@ -272,7 +271,11 @@ describe('noteRuleWrite', () => {
 
     await noteRuleWrite({ origin: ORG_A, tabId: 7 });
 
-    expect(orgSnapshotStore.patchMeta).toHaveBeenCalledWith('rules', ORG_A, { complete: false });
+    expect(orgSnapshotStore.patchMeta).toHaveBeenCalledWith('rules', ORG_A, {
+      complete: false,
+      cursor: null,
+      walkStartedAt: null,
+    });
     await vi.waitFor(() =>
       expect(sendMessage).toHaveBeenCalledWith({
         action: 'syncSnapshot',

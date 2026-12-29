@@ -44,6 +44,13 @@ const manual: AccessCause = {
   failingClauses: [],
 };
 
+const builtIn: AccessCause = {
+  groupId: '00gFAKE005',
+  groupName: 'Okta Administrators',
+  remedy: 'built-in-managed',
+  failingClauses: [],
+};
+
 const undetermined: AccessCause = {
   groupId: '00gFAKE004',
   groupName: 'Regional Leads',
@@ -73,7 +80,7 @@ const meta = {
   args: {
     contextName: 'Jane Doe',
     comparedName: 'John Smith',
-    causes: [blocked, excluded, manual, undetermined],
+    causes: [blocked, excluded, manual, builtIn, undetermined],
     onViewClauses: fn(),
   },
   argTypes: {
@@ -92,7 +99,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** All four remedies present, each in its own group. */
+/** Five remedies present, each in its own group. */
 export const AllRemedies: Story = {};
 
 /** Every difference was undeterminable — the neutral group stands alone. */

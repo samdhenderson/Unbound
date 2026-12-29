@@ -36,7 +36,7 @@ import RuleCard from '../../RuleCard';
 import { useRungSelection } from '../../../selection/useRungSelection';
 import type { FeedingRule, SourceStatus } from '../../../hooks/useGroupSource';
 import type { ReferencingRule } from '../../../hooks/useGroupRuleReferences';
-import type { FormattedRule } from '../../../../shared/types';
+import type { FormattedRule, GroupType } from '../../../../shared/types';
 
 /** How a rule's row is labelled once it is in the selection basket. */
 const ruleName = (rule: FormattedRule) => rule.name;
@@ -152,6 +152,8 @@ const RuleRelationList: React.FC<{
 
 /** Props for {@link GroupRulesSection}. */
 interface GroupRulesSectionProps {
+  /** The group's type: what fills a group no rule assigns to depends on it. */
+  groupType: GroupType;
   /** Rules whose `assignUserToGroups` targets this group. */
   assigningRules: FeedingRule[];
   /** Status of the assigning-rules load. */
@@ -182,6 +184,7 @@ interface GroupRulesSectionProps {
  * the group, and rules that merely reference it in a condition.
  */
 const GroupRulesSection: React.FC<GroupRulesSectionProps> = ({
+  groupType,
   assigningRules,
   assigningStatus,
   assigningFailure,
@@ -227,7 +230,11 @@ const GroupRulesSection: React.FC<GroupRulesSectionProps> = ({
             failure={assigningFailure}
             failedSubject="The rules that assign members did not load."
             onRetry={onRetryAssigning}
-            emptyMessage="No rule assigns users to this group. Members are added manually or by app push."
+            emptyMessage={
+              groupType === 'BUILT_IN'
+                ? 'No rule assigns users to this group. Okta manages who is in it.'
+                : 'No rule assigns users to this group. Members are added manually or by app push.'
+            }
             rules={assigningRules}
             onNavigateToRule={onNavigateToRule}
             resolveGroupName={resolveGroupName}

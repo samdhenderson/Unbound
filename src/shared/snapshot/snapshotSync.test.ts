@@ -108,6 +108,7 @@ const { fakeDB, tables, control } = vi.hoisted(() => {
 vi.mock('idb', () => ({ openDB: vi.fn(async () => fakeDB) }));
 
 import { orgSnapshotStore } from './orgSnapshotStore';
+import { WALK_OVERTAKEN } from './syncMeta';
 import { z } from 'zod';
 import {
   APPS_SPEC,
@@ -292,12 +293,12 @@ describe('a completed full walk', () => {
     await runFullWalk(CHAIN_GROUPS, { origin: ORIGIN, request, now: NOW });
 
     // Two pages: one transaction each, carrying the rows and the cursor together,
-    // plus one cursor pass that sweeps and counts. The only standalone meta
-    // round-trips left are the walk's opening read, its start mark and its
-    // completion stamp.
-    expect(fakeDB.transaction).toHaveBeenCalledTimes(3);
-    expect(fakeDB.get).toHaveBeenCalledTimes(3);
-    expect(fakeDB.put).toHaveBeenCalledTimes(2);
+    // plus one cursor pass that sweeps and counts. The walk's start mark and its
+    // completion stamp each read and write the meta in one transaction, so no
+    // standalone meta round-trip is left.
+    expect(fakeDB.transaction).toHaveBeenCalledTimes(5);
+    expect(fakeDB.get).not.toHaveBeenCalled();
+    expect(fakeDB.put).not.toHaveBeenCalled();
     expect(fakeDB.getAllFromIndex).not.toHaveBeenCalled();
     expect(fakeDB.getAllKeysFromIndex).not.toHaveBeenCalled();
     const meta = await orgSnapshotStore.getMeta('groups', ORIGIN);
@@ -522,6 +523,69 @@ describe('a walk that did not finish', () => {
     // from the older walk does not.
     expect(outcome.swept).toBe(1);
     await expect(storedGroupNames()).resolves.toEqual(['Eng', 'Sales']);
+  });
+});
+
+describe('a rules walk that a rule write overtakes', () => {
+  const rule = (id: string, status: string) => ({
+    id,
+    name: id,
+    status,
+    conditions: { expression: { value: 'user.department=="Eng"' } },
+    actions: { assignUserToGroups: { groupIds: ['00gFAKE1'] } },
+  });
+  /** What the panel records when a rule write lands. */
+  const noteWrite = () => orgSnapshotStore.patchMeta('rules', ORIGIN, WALK_OVERTAKEN);
+
+  it('does not present as complete, so the next sync lists the rules again', async () => {
+    // The listing sees the rule paused; the write that turns it back on lands
+    // before the walk finishes.
+    const request: PageRequest = async () => {
+      await noteWrite();
+      return { success: true, data: [rule('0pr1', 'INACTIVE')], headers: {} };
+    };
+
+    const outcome = await runFullWalk(RULES_SPEC, { origin: ORIGIN, request, now: NOW });
+
+    expect(outcome.complete).toBe(false);
+    expect(await orgSnapshotStore.getMeta('rules', ORIGIN)).toMatchObject({
+      complete: false,
+      cursor: null,
+      lastFullWalkAt: null,
+    });
+
+    const again = scriptedRequest({
+      [RULES_SPEC.firstUrl]: { success: true, data: [rule('0pr1', 'ACTIVE')], headers: {} },
+    });
+    const next = await syncCollection(RULES_SPEC, {
+      origin: ORIGIN,
+      request: again.request,
+      now: NOW + 1_000,
+    });
+    expect(next).toMatchObject({ mode: 'full', complete: true });
+    const [stored] = await orgSnapshotStore.getCollection<{ status: string }>('rules', ORIGIN);
+    expect(stored.status).toBe('ACTIVE');
+  });
+
+  it('starts over after an interruption rather than keeping pages from before the write', async () => {
+    const page2 = '/api/v1/groups/rules?limit=200&after=cur1';
+    const failing = scriptedRequest({
+      [RULES_SPEC.firstUrl]: {
+        success: true,
+        data: [rule('0pr1', 'INACTIVE')],
+        headers: linkTo(page2),
+      },
+      [page2]: { success: false, error: 'worker suspended' },
+    });
+    await runFullWalk(RULES_SPEC, { origin: ORIGIN, request: failing.request, now: NOW });
+    await noteWrite();
+
+    const again = scriptedRequest({
+      [RULES_SPEC.firstUrl]: { success: true, data: [rule('0pr1', 'ACTIVE')], headers: {} },
+    });
+    await runFullWalk(RULES_SPEC, { origin: ORIGIN, request: again.request, now: NOW + 1_000 });
+
+    expect(again.urls).toEqual([RULES_SPEC.firstUrl]);
   });
 });
 
@@ -1654,6 +1718,25 @@ describe('a ranged apps walk', () => {
     expect(
       cursors.filter((after) => after !== null).every((after) => apps.some((a) => a.id === after)),
     ).toBe(true);
+  });
+
+  it('finds apps created after the last stored one, on a refresh', async () => {
+    await runRangedWalk(APPS_SPEC, {
+      origin: ORIGIN,
+      request: fakeOrg({ apps: apps.slice(0, 17) }).request,
+      now: NOW,
+    });
+    const { request, urls } = fakeOrg({ apps: apps.slice(0, 27) });
+    const outcome = await syncCollection(APPS_SPEC, {
+      origin: ORIGIN,
+      request,
+      now: NOW + 1000,
+      force: true,
+    });
+    expect(outcome).toMatchObject({ complete: true, written: 27, swept: 0 });
+    expect(await orgSnapshotStore.countCollection('apps', ORIGIN)).toBe(27);
+    expect((await orgSnapshotStore.getMeta('apps', ORIGIN)).itemCount).toBe(27);
+    expect(urls).toHaveLength(4);
   });
 
   it('walks as one chain when the org does not order apps by id', async () => {

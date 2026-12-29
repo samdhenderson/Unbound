@@ -72,9 +72,10 @@ Okta tab settles ─► snapshotScheduler ─► snapshotSync ─► ApiSchedule
   its place in `completedShards` commit together.
 - **A listing whose cost is per row is walked as id-ranges**
   (`shared/snapshot/rangedWalk.ts`, `CollectionSpec.ranged`), four at a time, because a
-  `Link`-header chain (each page names the next in a response header) cannot overlap itself. Coverage never depends on the cuts: a range pages
-  until it sees its own last id, the next range's first, or the end, and overlap is harmless
-  because rows are keyed by id. Every page is checked against the id ordering, and a breach
+  `Link`-header chain (each page names the next in a response header) cannot overlap itself. Coverage never depends on the cuts: an inner range
+  pages until it sees its own last id, the next range's first, or the end. The final range stops
+  only when Okta says the listing has ended, because rows may have been added after the last id
+  known. Overlap is harmless because rows are keyed by id. Every page is checked against the id ordering, and a breach
   re-walks the listing as one chain. Only the full walk is ranged.
 - **Sync modes** (`shared/snapshot/syncMeta.ts`, `nextSyncMode`): a full walk, a delta (only rows changed since the last sync) via
   `search=lastUpdated gt`, a one-request drift check comparing `x-total-count` with the stored
@@ -101,8 +102,11 @@ Okta tab settles ─► snapshotScheduler ─► snapshotSync ─► ApiSchedule
   (`useOktaApi/ruleWrites.ts`) calls `noteRuleWrite` on create, update, delete, activate and
   deactivate, so no caller can forget; a read (`getRawGroupRule`) never invalidates. It drops
   the held entry, distrusts any snapshot walk that started before the write, marks the `rules`
-  collection incomplete, and asks the background for an ordinary `syncSnapshot`. It follows the
-  write, not the returned result (a `POST` Okta accepted whose response then fails zod (the schema validator) still
+  collection incomplete (`WALK_OVERTAKEN` in `shared/snapshot/syncMeta.ts`, which also keeps a
+  walk already running from finishing as complete), and asks the background for an ordinary
+  `syncSnapshot`. A request that joined a run the write overtook gets one more run
+  (`background/snapshotBridge.ts`). It follows the write, not the returned result (a `POST` Okta
+  accepted whose response then fails zod (the schema validator) still
   invalidates), and a storage failure is logged and swallowed.
 - **`useOrgSnapshot` is not built on `entityCache`**, which is in-memory and panel-owned. The
   two coexist, and `entityCache` still serves per-entity reads.

@@ -41,6 +41,20 @@ const profileUpdate = entry('action_profile', 'Updated department, title on Ada 
   ],
 });
 
+/** A bulk profile run with every prior value captured. */
+const bulkProfileUpdate = entry('action_bulk_profile', 'Set Department on 3 users', {
+  type: 'BULK_UPDATE_USER_PROFILE',
+  attributeName: 'department',
+  attributeLabel: 'Department',
+  afterDisplay: 'Engineering',
+  users: ['Platform', 'Platform', 'Sales'].map((before, index) => ({
+    userId: `00uFAKEprofile${index}`,
+    beforeRaw: before,
+    restorable: true,
+  })),
+  unconfirmedUserIds: [],
+});
+
 /** Already undone — it wears the mark and is never offered a second restore. */
 const undoneEntry: UndoAction = {
   ...profileUpdate,
@@ -400,6 +414,20 @@ export const UndoConfirmation: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(within(dialog).getByText('Restore previous values')).toBeVisible();
+  },
+};
+
+/** Undo on a bulk profile run states what goes back, through the stored entry. */
+export const BulkProfileUndoConfirmation: Story = {
+  beforeEach: seedHistory([bulkProfileUpdate]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(
+      dialog.getByText('Department will be set back to its previous value on 3 users.'),
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Restore' })).toBeEnabled();
   },
 };
 

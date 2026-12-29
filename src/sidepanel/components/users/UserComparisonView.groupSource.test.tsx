@@ -181,6 +181,28 @@ describe('UserComparisonView — the groups tab says how a membership was grante
     expect(rowFor('VPN Access').querySelector('span[title]')?.textContent).toBe('VPN Access');
   });
 
+  it('says Okta manages a built-in group, and offers no Add on either side', () => {
+    const builtIn = (id: string, name: string): GroupMembership => ({
+      group: { id, type: 'BUILT_IN', profile: { name } },
+      membershipType: 'BUILT_IN',
+      rules: [],
+      attribution: 'exact',
+    });
+    renderView({
+      groupBuckets: {
+        onlyCompared: [builtIn('00gFAKEgroup0005', 'Okta Administrators')],
+        shared: [],
+        onlyContext: [builtIn('00gFAKEgroup0006', 'Everyone')],
+      },
+    });
+
+    for (const name of ['Okta Administrators', 'Everyone']) {
+      const row = rowFor(name);
+      expect(within(row).getByText('Managed by Okta')).toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /^Add / })).not.toBeInTheDocument();
+    }
+  });
+
   it('keeps the per-row Add affordance beside the new source line', () => {
     renderView();
 

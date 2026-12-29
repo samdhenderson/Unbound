@@ -22,6 +22,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStaggerReveal } from '../../hooks/useStaggerReveal';
+import { formatReadAt } from './formatReadAt';
 import type { OktaUser, MemberMfaResult } from '../../../shared/types';
 import type { MemberSourceIndex } from '../../../shared/membership/memberSourceIndex';
 import type { MembershipProofs } from '../users/GroupMembershipsListProof';
@@ -94,11 +95,6 @@ interface MemberListProps {
 
 /** Number of additional rows revealed per "Load more". */
 const PAGE = 50;
-
-/** Clock time a roster was read at, e.g. `3:42 PM`, in the reader's locale. */
-function formatReadAt(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
 
 /**
  * Scrollable member list that mounts only the first `visibleCount` rows, with a

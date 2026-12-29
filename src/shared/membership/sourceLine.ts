@@ -12,8 +12,10 @@
  *   (`attribution: 'ambiguous'`); collapse several attributed rules into one; turn a missing
  *   classification (`UNKNOWN`) into "added by hand"; and let a deduction wear the weight of a
  *   fact. {@link MembershipSourceLine.proven} comes from `isDeducedAttribution`.
+ * - A built-in group's membership is answered by the group's type, before `provenance`: Okta
+ *   naming no rule for it does not mean it was added by hand.
  * - A membership carrying `provenance` is Okta's own record rather than the classifier's
- *   conclusion. That branch is checked first and is the only place `proven` is true without the
+ *   conclusion. That branch is checked next and is the only place `proven` is true without the
  *   classifier having proved anything.
  * - Rule and group names are end-user-controllable Okta data. Nothing here is logged, and both
  *   consumers render the result as escaped React text.
@@ -38,7 +40,7 @@ export interface MembershipSourceLine {
   /**
    * The phrase that introduces the source. For a rule-attributed membership this
    * is a label expecting a value ("Added by Rule:"); for every other case it is
-   * the whole statement ("Added directly", "Managed by app").
+   * the whole statement ("Added directly", "Managed by app", "Managed by Okta").
    */
   caption: string;
   /**
@@ -110,12 +112,23 @@ function oktaSourceLine(provenance: MembershipProvenance): MembershipSourceLine 
 /**
  * Explain one membership.
  *
- * Branch order matters twice: `provenance` first, because Okta's own answer
- * outranks anything the classifier concluded; then `UNKNOWN`, so a membership that
+ * Branch order matters three times: `BUILT_IN` first, because an empty Okta
+ * answer would otherwise read as a manual add; then `provenance`, because Okta's
+ * own answer outranks anything the classifier concluded; then `UNKNOWN`, so a membership that
  * was never classified cannot fall through into a confident-sounding branch.
  */
 export function membershipSourceLine(membership: GroupMembership): MembershipSourceLine {
   const { membershipType, rules, attribution, group, provenance } = membership;
+
+  if (membershipType === 'BUILT_IN') {
+    return {
+      caption: 'Managed by Okta',
+      detail: '',
+      description:
+        "This is one of Okta's built-in groups. Okta manages who is in it, so nobody is added by hand or by a group rule.",
+      proven: true,
+    };
+  }
 
   // Okta was asked about this exact membership and answered; nothing the
   // classifier deduced can outrank that.

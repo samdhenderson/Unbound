@@ -363,9 +363,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         request.force === true,
       )
         .then((outcomes) => {
-          // A walk that failed mid-way resolves rather than throwing, so
-          // "did every collection finish" is the success verdict.
-          const failed = outcomes.find((outcome) => !outcome.complete);
+          // A walk that failed mid-way resolves rather than throwing, with its
+          // message on the outcome. One a write overtook is incomplete with none.
+          const failed = outcomes.find(
+            (outcome) => !outcome.complete && outcome.error !== undefined,
+          );
           sendResponse({
             success: !failed,
             // Okta's own error summary: shown, never logged.

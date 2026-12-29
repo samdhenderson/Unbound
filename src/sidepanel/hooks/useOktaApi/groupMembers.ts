@@ -57,12 +57,14 @@ function groupRulesPayload(data: unknown): unknown {
  * assembly point (`useOktaApi`) decide what that invalidates. Firing from the
  * primitive covers the call sites inside this layer (`groupBulkOps`,
  * `groupCleanup`) too.
+ * @param onMemberMoved - Called with who was added or removed, once Okta confirmed it.
  * @returns `{ removeUserFromGroup, removeUserFromGroups, getAllGroupMembers,
  * getMembershipRuleProof, getMembershipRuleProofs, addUserToGroup }`.
  */
 export function createGroupMemberOperations(
   coreApi: CoreApi,
   onMembershipChanged?: (groupId: string) => void,
+  onMemberMoved?: (groupId: string, userId: string, move: 'added' | 'removed') => void,
 ) {
   /**
    * Remove a single user from a group (DELETE membership).
@@ -96,7 +98,10 @@ export function createGroupMemberOperations(
 
     // Fires regardless of `skipUndoLog`: that flag controls the *audit* entry a
     // bulk caller aggregates, not whether this group's membership actually moved.
-    if (result.success) onMembershipChanged?.(groupId);
+    if (result.success) {
+      onMembershipChanged?.(groupId);
+      onMemberMoved?.(groupId, user.id, 'removed');
+    }
 
     if (result.success && !skipUndoLog) {
       await logAction(
@@ -146,7 +151,7 @@ export function createGroupMemberOperations(
       'Remove user from groups',
       groupIds,
       async (groupId, _index, planId) => {
-        await coreApi.makeApiRequest(
+        const result = await coreApi.makeApiRequest(
           `/api/v1/groups/${encodeURIComponent(groupId)}/users/${encodeURIComponent(userId)}`,
           {
             method: 'DELETE',
@@ -155,6 +160,7 @@ export function createGroupMemberOperations(
           },
         );
         onMembershipChanged?.(groupId);
+        if (result?.success) onMemberMoved?.(groupId, userId, 'removed');
         completedCount += 1;
         onProgress?.(completedCount, groupIds.length);
       },
@@ -391,6 +397,7 @@ export function createGroupMemberOperations(
 
     if (result.success) {
       onMembershipChanged?.(groupId);
+      onMemberMoved?.(groupId, user.id, 'added');
       if (!skipUndoLog) {
         await logAction(
           `Added ${user.profile.firstName} ${user.profile.lastName} to ${groupName}`,

@@ -114,4 +114,60 @@ describe('ApiScheduler GET coalescing', () => {
     expect(apiCallCount()).toBe(2);
     expect(scheduler.getMetrics().coalescedRequests).toBe(0);
   });
+
+  it('does not answer a GET issued after a write from one sent before it', async () => {
+    let status = 'INACTIVE';
+    let releaseFirst: () => void = () => {};
+    const firstHeld = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let reads = 0;
+    sendMessage.mockImplementation(async (_tabId: number, message: { method?: string }) => {
+      if (message.method !== 'GET') {
+        status = 'ACTIVE';
+        return { success: true };
+      }
+      const seen = status;
+      reads += 1;
+      if (reads === 1) await firstHeld;
+      return { success: true, data: seen };
+    });
+    scheduler = new ApiScheduler();
+    const read = () =>
+      scheduler.scheduleRequest('/api/v1/groups/rules?limit=200', 'GET', undefined, 1);
+
+    const before = read();
+    await vi.waitFor(() => expect(apiCallCount()).toBe(1));
+    await scheduler.scheduleRequest('/api/v1/groups/rules/r/lifecycle/activate', 'POST', {}, 1);
+    const after = read();
+    releaseFirst();
+
+    expect((await before).data).toBe('INACTIVE');
+    expect((await after).data).toBe('ACTIVE');
+    expect(scheduler.getMetrics().coalescedRequests).toBe(0);
+  });
+
+  it('keeps merging onto the newer GET after the one a write overtook settles', async () => {
+    const release: Array<() => void> = [];
+    sendMessage.mockImplementation(async (_tabId: number, message: { method?: string }) => {
+      if (message.method !== 'GET') return { success: true };
+      await new Promise<void>((resolve) => release.push(resolve));
+      return { success: true, data: 'ok' };
+    });
+    scheduler = new ApiScheduler();
+    const read = () => scheduler.scheduleRequest('/api/v1/users/me', 'GET', undefined, 1);
+
+    const overtaken = read();
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    await scheduler.scheduleRequest('/api/v1/users/u1', 'POST', {}, 1);
+    const newer = read();
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    release[0]();
+    await overtaken;
+    const joined = read();
+    release[1]();
+    await Promise.all([newer, joined]);
+
+    expect(scheduler.getMetrics().coalescedRequests).toBe(1);
+  });
 });

@@ -38,7 +38,7 @@ import AppScopeIndicator from './comparison/AppScopeIndicator';
 import GroupSourceIndicator from './comparison/GroupSourceIndicator';
 import { groupParityRows, appParityRows } from './comparison/comparisonAnalytics';
 import type { UserComparisonState } from '../../hooks/useUserComparison';
-import type { OktaUser } from '../../../shared/types';
+import type { OktaGroup, OktaUser } from '../../../shared/types';
 
 /** Props for {@link UserComparisonView}. */
 export interface UserComparisonViewProps {
@@ -53,6 +53,10 @@ export interface UserComparisonViewProps {
    */
   oktaOrigin?: string | null;
 }
+
+/** Whether an app or Okta itself manages the group's members, so nobody can be added here. */
+const isRosterReadOnly = (group: OktaGroup): boolean =>
+  group.type === 'APP_GROUP' || group.type === 'BUILT_IN';
 
 /**
  * Renders the comparison of the context user against a second, searched-for user:
@@ -255,9 +259,9 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // after a successful add the group moves to `shared` and the
                     // cell flips to a check in place.
                     const m = groupBuckets.onlyCompared.find((b) => b.group.id === row.id);
-                    // An app masters its own roster, so a group-API add is
-                    // rejected; the row states "Managed by app" instead.
-                    if (!m || m.group.type === 'APP_GROUP') return null;
+                    // An app masters its own roster and Okta its built-in groups, so
+                    // a group-API add is rejected; the row says who manages it.
+                    if (!m || isRosterReadOnly(m.group)) return null;
                     return (
                       <Button
                         size="sm"
@@ -281,7 +285,7 @@ const UserComparisonView: React.FC<UserComparisonViewProps> = ({
                     // Mirror image, on the other side. Same lock, same in-place
                     // success, and the same "the button names who receives" rule.
                     const m = groupBuckets.onlyContext.find((b) => b.group.id === row.id);
-                    if (!m || m.group.type === 'APP_GROUP') return null;
+                    if (!m || isRosterReadOnly(m.group)) return null;
                     return (
                       <Button
                         size="sm"

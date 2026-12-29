@@ -21,6 +21,8 @@ interface GroupsTabRungsProps extends Pick<
   detailViewRef: React.RefObject<HTMLDivElement | null>;
   transition: ViewStackTransition;
   isActive: boolean;
+  /** When the org snapshot last walked every group. */
+  lastFullWalkAt: number | null;
   onCompareGroups: (groups: GroupSummary[]) => void;
   compareGroups: React.ComponentProps<typeof GroupComparisonView>['compareGroups'];
   memberCache: React.ComponentProps<typeof GroupComparisonView>['memberCache'];
@@ -37,6 +39,7 @@ const GroupsTabRungs: React.FC<GroupsTabRungsProps> = ({
   detailViewRef,
   transition,
   isActive,
+  lastFullWalkAt,
   onCompareGroups,
   compareGroups,
   memberCache,
@@ -64,6 +67,7 @@ const GroupsTabRungs: React.FC<GroupsTabRungsProps> = ({
             panePush?.groupId === detailGroup.id ? panePush.sectionArrival : undefined
           }
           isActive={isActive}
+          lastFullWalkAt={lastFullWalkAt}
           onExportGroup={onExportGroup}
           onCompareGroups={onCompareGroups}
         />

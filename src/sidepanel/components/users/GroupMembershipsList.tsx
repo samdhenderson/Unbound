@@ -60,7 +60,13 @@ import type { GroupMembership, OktaUser } from '../../../shared/types';
 const NONE: GroupMembership[] = [];
 
 /** The pills, in the order the summary line reads its terms. */
-const BUCKET_ORDER: readonly MembershipBucket[] = ['rule', 'direct', 'app', 'unresolved'];
+const BUCKET_ORDER: readonly MembershipBucket[] = [
+  'rule',
+  'direct',
+  'app',
+  'built-in',
+  'unresolved',
+];
 
 /** Props for {@link GroupMembershipsList}. */
 interface GroupMembershipsListProps {
