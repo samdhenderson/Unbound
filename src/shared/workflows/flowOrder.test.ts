@@ -109,6 +109,48 @@ describe('flowOrder', () => {
     expect(outline(order)).toBe('outer(inner(p | q) r | s)');
   });
 
+  /** Saved this way by Workflows: each card in a branch also links to where the branches meet. */
+  const LINKED_TO_THE_JOIN: [string, string][] = [
+    ['a', 'outer'],
+    ['outer-t', 'p'],
+    ['outer-t', 'jo'],
+    ['p', 'q'],
+    ['p', 'jo'],
+    ['q', 'inner'],
+    ['q', 'jo'],
+    ['inner-t', 'r'],
+    ['inner-t', 'ji'],
+    ['r', 's'],
+    ['r', 'ji'],
+    ['s', 'ji'],
+    ['inner-f', 'ji'],
+    ['ji', 'jo'],
+    ['outer-f', 'x'],
+    ['outer-f', 'jo'],
+    ['x', 'jo'],
+    ['jo', 'z'],
+  ];
+  const NESTED = [
+    ...ifElse('outer'),
+    ...ifElse('inner'),
+    card('ji', 'join'),
+    card('jo', 'join'),
+    ...['a', 'p', 'q', 'r', 's', 'x', 'z'].map((key) => card(key)),
+  ];
+
+  it('nests branches whose every card also links to the join', () => {
+    expect(outline(flowOrder(NESTED, links(...LINKED_TO_THE_JOIN)))).toBe(
+      'a outer(p q inner(r s | ) | x) z',
+    );
+  });
+
+  it('gives no order when such a link names a join the branch does not end at', () => {
+    const wrong = LINKED_TO_THE_JOIN.map(([from, to]): [string, string] =>
+      from === 'r' && to === 'ji' ? ['r', 'jo'] : [from, to],
+    );
+    expect(flowOrder(NESTED, links(...wrong))).toBeNull();
+  });
+
   it('orders a flow of one step, and a flow of none', () => {
     expect(outline(flowOrder([card('only')], {}))).toBe('only');
     expect(flowOrder([], {})).toEqual([]);

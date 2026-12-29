@@ -8,6 +8,7 @@
  * - A hidden `expand` card's links are left out. The cards on either side have one of their own.
  * - Each branch of an If/Else starts at a hidden spacer card, whose id is the branch key. The
  *   spacer links to the branch's first card and to the join, or to the join alone when empty.
+ * - Any card in a branch may link to that branch's join too, beside its link to the next card.
  * - Then and Else must end at the same join, or both end the flow. Any other ending gives
  *   `null`.
  *
@@ -85,7 +86,7 @@ export function flowOrder(cards: readonly OrderCard[], orderings: unknown): Flow
   if (!links) return null;
 
   const next = new Map<string, string>();
-  /** The join a branch says it ends at, beside its link to its first card. */
+  /** The join a card says its branch ends at, beside its link to the next card. */
   const branchJoin = new Map<string, string>();
   const entered = new Set<string>();
   const isJoin = (key: string) => byKey.get(key)?.role === 'join';
@@ -97,8 +98,7 @@ export function flowOrder(cards: readonly OrderCard[], orderings: unknown): Flow
       next.set(from, to);
       continue;
     }
-    if (!branchKeys.has(from) || branchJoin.has(from) || isJoin(already) === isJoin(to))
-      return null;
+    if (branchJoin.has(from) || isJoin(already) === isJoin(to)) return null;
     next.set(from, isJoin(to) ? already : to);
     branchJoin.set(from, isJoin(to) ? to : already);
   }
@@ -122,17 +122,29 @@ export function flowOrder(cards: readonly OrderCard[], orderings: unknown): Flow
 
   const walk = (start: string | null): Walk | null => {
     const nodes: FlowStepNode[] = [];
+    /** Where the cards passed say this run ends. */
+    const promised = new Set<string>();
+    const pass = (from: string): string | null => {
+      const join = branchJoin.get(from);
+      if (join !== undefined) {
+        promised.add(join);
+        linksUsed += 1;
+      }
+      return follow(from);
+    };
+    const end = (join: string | null): Walk | null =>
+      [...promised].every((key) => key === join) ? { nodes, join } : null;
     let key = start;
     while (key !== null) {
       const card = byKey.get(key);
       if (!card) return null;
-      if (card.role === 'join') return { nodes, join: key };
+      if (card.role === 'join') return end(key);
       if (seen.has(key)) return null;
       seen.add(key);
 
       if (!card.branches) {
         if (card.role === 'step') nodes.push({ stepKey: key, branches: [] });
-        key = follow(key);
+        key = pass(key);
         continue;
       }
 
@@ -152,9 +164,9 @@ export function flowOrder(cards: readonly OrderCard[], orderings: unknown): Flow
       if (join === null) break;
       if (seen.has(join)) return null;
       seen.add(join);
-      key = follow(join);
+      key = pass(join);
     }
-    return { nodes, join: null };
+    return end(null);
   };
 
   const walkBranch = (key: string): Walk | null => {

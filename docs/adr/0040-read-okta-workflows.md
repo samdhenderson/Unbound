@@ -79,9 +79,10 @@ A Workflows tab answers these reads and nothing else. The general request path, 
 action and the page readers are refused there, because they are written for the Okta org.
 
 **A flow's order is stated only when its links settle it.** Cards are not listed in running
-order, and only straight runs and one If/Else that rejoins have been observed. The order is given
-when one walk places every step once and uses every link. Otherwise the steps are shown without
-one.
+order. In Okta's public templates, every card in an If/Else branch can also link to the card where
+the branches meet, so that link is read as the end of the branch. The order is given when one walk
+places every step once and uses every link. Otherwise the steps are shown without numbers, and a step
+that only one answer of an If/Else leads to still sits under it.
 
 **A flow kept inside a card is opened as part of the flow that holds it.** If/ElseIf, If Error and
 For Each - Ignore Errors each store whole flows in the answer the panel already reads, so opening

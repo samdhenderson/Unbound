@@ -34,6 +34,7 @@ import {
   ownValue,
   unrecognised,
 } from './fieldValue';
+import { stepsUnderBranches } from './flowBranches';
 import { flowOrder } from './flowOrder';
 import { resolvePins, type CardFields, type PinSource } from './flowPins';
 import { flowsInFields, onError, unreadHandler, type InnerFlow } from './innerFlows';
@@ -64,7 +65,7 @@ interface Enclosing {
 interface ReadSteps {
   steps: FlowStep[];
   order: FlowStepNode[] | null;
-  /** The flow's own steps as the card list has them, for a branch whose order is not known. */
+  /** With no known order, the flow's own steps as listed, those in an If/Else under it. */
   unordered: FlowStepNode[];
 }
 
@@ -295,15 +296,13 @@ export function readSteps(
     ];
   });
 
-  const order = flowOrder(
-    cards.map((card, index) => ({
-      key: keys[index],
-      role: roles[index],
-      branches: card.branches,
-      isIfElse: isIfElse(card.address),
-    })),
-    orderings,
-  );
+  const orderCards = cards.map((card, index) => ({
+    key: keys[index],
+    role: roles[index],
+    branches: card.branches,
+    isIfElse: isIfElse(card.address),
+  }));
+  const order = flowOrder(orderCards, orderings);
   const withInner = (nodes: FlowStepNode[]): FlowStepNode[] =>
     nodes.map(({ stepKey, branches }) => ({
       stepKey: prefix + stepKey,
@@ -312,10 +311,9 @@ export function readSteps(
         ...(branchesOf.get(stepKey) ?? []),
       ],
     }));
-  const ownSteps = keys.filter((_, index) => roles[index] === 'step');
   return {
     steps,
     order: order && withInner(order),
-    unordered: withInner(ownSteps.map((stepKey) => ({ stepKey, branches: [] }))),
+    unordered: order ? [] : withInner(stepsUnderBranches(orderCards, orderings)),
   };
 }
