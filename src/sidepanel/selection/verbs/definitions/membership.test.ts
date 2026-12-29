@@ -99,6 +99,7 @@ function contextOf(
   const api = {
     runOperation: fakeRunOperation(),
     getAllGroupMembers: vi.fn(async () => [] as OktaUser[]),
+    getGroupById: vi.fn(async (id: string) => ({ id, name: id, type: 'OKTA_GROUP' })),
     batchGetUserDetails: vi.fn(async () => new Map<string, OktaUser>()),
     addUserToGroup: vi.fn(async () => ({ success: true })),
     removeUserFromGroup: vi.fn(async () => ({ success: true })),
@@ -235,12 +236,78 @@ describe('add-users-to-groups', () => {
 });
 
 describe('remove-users-from-groups', () => {
-  it('prices the preflight — one membership walk per ticked group', () => {
+  it('prices the preflight — one group read and one membership walk per ticked group', () => {
     expect(removeUsersFromGroups.cost(basketOf(['00u1'], ['00g1', '00g2']))).toEqual({
-      requests: 0,
+      requests: 2,
       walks: [{ count: 2, kind: 'membership' }],
       writes: 0,
     });
+  });
+
+  it('leaves a built-in group out, without walking it or calling anyone added directly', async () => {
+    const basket = basketOf(['00u1'], ['00gEveryone', '00g1']);
+    const context = contextOf(basket, {
+      ...holding({ '00gEveryone': [member('00u1', [])], '00g1': [member('00u1', [])] }),
+      getGroupById: vi.fn(async (id: string) => ({
+        id,
+        name: id,
+        type: id === '00gEveryone' ? 'BUILT_IN' : 'OKTA_GROUP',
+      })),
+    });
+
+    const preflight = await measureRemove(context);
+
+    expect(preflight.items).toBe(1);
+    expect(preflight.lines).toEqual([
+      'From Group 1: 1 member (1 added directly).',
+      "Group 0 is one of Okta's built-in groups. Okta manages who is in it, so it is left out.",
+    ]);
+    expect(context.api.getAllGroupMembers).toHaveBeenCalledTimes(1);
+
+    await removeUsersFromGroups.run(context, preflight);
+    expect(context.api.removeUserFromGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses, saying why, when only built-in groups are ticked', async () => {
+    const context = contextOf(basketOf(['00u1'], ['00gEveryone']), {
+      ...holding({ '00gEveryone': [member('00u1', [])] }),
+      getGroupById: vi.fn(async (id: string) => ({ id, name: id, type: 'BUILT_IN' })),
+    });
+
+    const preflight = await measureRemove(context);
+
+    expect(preflight.cost.writes).toBe(0);
+    expect(preflight.refusal).toEqual({
+      code: 'nothing-to-do',
+      message:
+        "Group 0 is one of Okta's built-in groups. Okta manages who is in it, so there is nothing to remove here.",
+    });
+  });
+
+  it('leaves out a group whose type could not be read rather than guess its source', async () => {
+    const context = contextOf(basketOf(['00u1'], ['00g1', '00gUNREAD']), {
+      ...holding({ '00g1': [member('00u1', [])], '00gUNREAD': [member('00u1', [])] }),
+      getGroupById: vi.fn(async (id: string) =>
+        id === '00gUNREAD' ? null : { id, name: id, type: 'OKTA_GROUP' },
+      ),
+    });
+
+    const preflight = await measureRemove(context);
+
+    expect(preflight.items).toBe(1);
+    expect(preflight.lines).toContain('Group 1 could not be read, so it is left out.');
+  });
+
+  it('says a group whose member walk failed could not be read, not that nobody is in it', async () => {
+    const context = contextOf(basketOf(['00u1'], ['00g1']), {
+      getAllGroupMembers: vi.fn(async () => {
+        throw new Error('walk failed');
+      }),
+    });
+
+    const preflight = await measureRemove(context);
+
+    expect(preflight.refusal?.message).toBe('Group 0 could not be read, so it is left out.');
   });
 
   it('counts only the ticked users that are actually members', async () => {
