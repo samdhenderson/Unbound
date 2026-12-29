@@ -865,7 +865,7 @@ Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 **Status:** Shipped
 **Where:** Toolbar icon, on any page; right-click on an Okta page
 
-- Uses the window's Okta tab, even behind another site, waking it.
+- Uses the window's Okta tab, even behind another site, waking it if asleep.
 - Changes org only when another org's tab comes to the front or the tab in use closes.
 - Right-click an Okta user or group page, or a link to one, to open it, compare users, or check a membership.
 

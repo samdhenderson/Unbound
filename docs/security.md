@@ -295,7 +295,7 @@ name.
   The five `permissions` each map to a real consumer:
   - `storage`: `chrome.storage.local` (undo history, working set, saved collections,
     saved Activity views, selected tab, the Flows list's view, two first-run flags), `chrome.storage.session` (the request log, the Rules
-    tab's state, the flows read, the rate-limit memo and an untaken right-click request, all memory only) and one install-time
+    tab's state, the flows read, the rate-limit memo and an untaken right-click request; memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
   - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click and the context menu, on any page.
   - `contextMenus`: "Open Unbound for Okta" on the three Okta domains, "Find user" on highlighted
@@ -312,8 +312,7 @@ name.
     tab ids and outcomes are logged.
 - **No secrets at rest.** No credential, cookie, session or XSRF value is written to any
   storage API. `chrome.storage.local` holds the items in the `storage` row above;
-  `chrome.storage.session` holds the request log, the Rules tab's state, the flows read, one
-  rate-limit integer per org and any untaken right-click request; IndexedDB holds the audit trail, export presets, profile display
+  `chrome.storage.session` holds the session items listed there; IndexedDB holds the audit trail, export presets, profile display
   config, the flows list's names and the org snapshot.
 - **TTL'd and bounded caches.**
   - [`entityCache`](../src/sidepanel/cache/entityCache.ts) is in memory, with a 5-minute
