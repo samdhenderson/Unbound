@@ -239,6 +239,8 @@ export interface ApiResponse<T = any> {
    * Okta named no cause.
    */
   errorCauses?: string[];
+  /** On a Workflows failure: an answer arrived and was not in the tested shape. */
+  unreadable?: true;
 }
 
 /** Minimal group identity extracted from the current Okta page. */
@@ -417,10 +419,14 @@ export interface MessageRequest {
      * Separate from `makeApiRequest` because the answer is HTML, which that path
      * deliberately refuses to parse (`content/samlRequest`).
      */
-    | 'extractSamlResponse';
+    | 'extractSamlResponse'
+    /** One read from an Okta Workflows tab, named by {@link MessageRequest.read}. */
+    | 'readWorkflows';
   endpoint?: string;
   method?: string;
   body?: unknown;
+  /** The `WorkflowsRead` to run. `unknown` because the receiver checks it. */
+  read?: unknown;
 }
 
 /** Response envelope extending {@link ApiResponse} with rule/list extras. */

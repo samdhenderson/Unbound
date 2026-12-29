@@ -1416,8 +1416,8 @@ describe('filter pipeline (cached mode)', () => {
     await uev.click(section('Group Size').getByRole('button', { name: 'Empty' }));
     expect(renderedGroupNames()).toEqual(['AppEmpty']);
 
-    const chip = screen.getByText('Size: Empty').closest('span') as HTMLElement;
-    await uev.click(within(chip).getByRole('button'));
+    expect(screen.getByText('Size: Empty')).toBeInTheDocument();
+    await uev.click(screen.getByRole('button', { name: 'Remove Size: Empty' }));
 
     expect(renderedGroupNames().sort()).toEqual(['AppBig', 'AppEmpty']);
     expect(screen.getByText('Type: App')).toBeInTheDocument();

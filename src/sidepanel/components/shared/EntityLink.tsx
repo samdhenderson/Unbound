@@ -22,8 +22,7 @@
  *   `md` as a list row's primary line, which the row contract sets at
  *   `text-sm font-semibold text-neutral-900`. Entity names are end-user-controllable Okta data,
  *   rendered as escaped React text and truncating rather than overflowing their row.
- * - A linked chip draws 22px tall but takes the pointer over 24px: a pseudo-element extends its
- *   hit area a pixel above and below, so the target meets WCAG 2.5.8 without changing its look.
+ * - The linked chip is `LinkChip`, which draws the same chip for what is not an Okta entity.
  *
  * @see docs/component-primitives.md
  */
@@ -31,6 +30,7 @@ import React from 'react';
 import Icon from '../shared/Icon';
 import CopyIconButton from './CopyIconButton';
 import CopyableId from './CopyableId';
+import LinkChip from './LinkChip';
 import { useEntityNavigation, type EntityType } from '../../contexts/NavigationContext';
 import { typeIcon, typeNoun, capitalisedNoun } from './entityKind';
 
@@ -98,19 +98,13 @@ export interface EntityLinkProps extends EntityLinkBaseProps {
   id?: string;
 }
 
-/** Chip and fallback share these, so a linked and an unlinked name sit on the same baseline. */
-const sharedClasses = 'inline-flex max-w-full items-center gap-1';
+/** The unlinked name's, on the same baseline as the linked chip. */
+const plainClasses = 'inline-flex max-w-full items-center gap-1';
 
-/** Type per size: a meta line's chip, or a row's primary line. */
+/** The unlinked name's type per size: a meta line's, or a row's primary line. */
 const sizeClasses: Record<EntityLinkSize, string> = {
   sm: 'text-xs font-medium',
   md: 'text-sm font-semibold',
-};
-
-/** A linked chip's text colour per size: the link colour, or the primary line's. */
-const chipTextClasses: Record<EntityLinkSize, string> = {
-  sm: 'text-primary-text',
-  md: 'text-neutral-900',
 };
 
 /** The non-answer register's type per size. */
@@ -193,36 +187,24 @@ const EntityLink: React.FC<EntityLinkProps> = ({
   }
 
   const chip = linkable ? (
-    <button
-      type="button"
+    <LinkChip
+      icon={typeIcon[type]}
+      name={name}
+      size={size}
       onClick={() => navigateTo({ type, id: id as string })}
       // The visible name is contained in the accessible name (WCAG "Label in
       // Name"). Deliberately NOT `${name} (${id})`: a screen reader would read
       // ~20 opaque characters per row to disambiguate a rare collision. The copy
       // control below keeps its id because the id is what it copies. Two
       // same-named entities still sound alike when opened.
-      aria-label={`Open ${typeNoun[type]} ${name}`}
+      ariaLabel={`Open ${typeNoun[type]} ${name}`}
       title={`Open ${typeNoun[type]} ${name}`}
-      data-testid={testId}
-      className={`
-        ${sharedClasses} ${sizeClasses[size]}
-        relative before:absolute before:inset-x-0 before:-inset-y-px
-        rounded-md border border-primary-highlight bg-primary-light px-2 py-0.5
-        ${chipTextClasses[size]} hover:bg-primary-highlight
-        transition-colors duration-(--dur-instant)
-        focus:outline-2 focus:outline-offset-2 focus:outline-primary
-        ${className}
-      `
-        .trim()
-        .replace(/\s+/g, ' ')}
-    >
-      <Icon type={typeIcon[type]} size="xs" className="shrink-0" />
-      <span className="line-clamp-2 min-w-0 break-words text-left">{name}</span>
-      <Icon type="chevron-right" size="xs" className="shrink-0 opacity-60" />
-    </button>
+      className={className}
+      testId={testId}
+    />
   ) : (
     <span
-      className={`${sharedClasses} ${sizeClasses[size]} ${size === 'md' ? 'text-neutral-900' : 'text-neutral-700'} border-b border-dotted border-neutral-400 ${className}`}
+      className={`${plainClasses} ${sizeClasses[size]} ${size === 'md' ? 'text-neutral-900' : 'text-neutral-700'} border-b border-dotted border-neutral-400 ${className}`}
       title={
         unlinkableReason ??
         `${name} — no ${typeNoun[type]} id is available for this reference, so it cannot be opened.`

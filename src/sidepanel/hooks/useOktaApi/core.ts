@@ -17,7 +17,9 @@ import { runBatch, type BatchProgress, type BatchOutcome } from '@/shared/schedu
 import type { PlanEstimate, PlanLegInput } from '@/shared/scheduler/plan';
 import { fanOutEstimate } from '@/shared/scheduler/planEstimate';
 import type { OperationPlanUpdate } from '@/shared/types';
+import type { WorkflowsRead } from '@/shared/workflows/types';
 import { createLogger } from '@/shared/utils/logger';
+import { OperationCancelledError } from '@/shared/scheduler/cancellation';
 import { NotConnectedError } from '@/shared/scheduler/requestResult';
 import { currentUserSchema } from '@/shared/schemas/okta';
 import { recordRequestId } from '../../activity/recordedRequestIds';
@@ -101,6 +103,11 @@ export interface RunOperationOptions<T> {
   concurrency?: number;
   /** Return `true` from a settled error to stop launching further work (e.g. a 403 wall). */
   stopOnError?: (error: unknown, item: T, index: number) => boolean;
+  /**
+   * Stops this run alone when its caller goes away. Nothing more starts, and a declared
+   * plan is cancelled, so its queued requests are dropped. The outcome reads `cancelled`.
+   */
+  signal?: AbortController['signal'];
   /** Derive the status message shown in the activity bar from the live counts. */
   message?: (progress: BatchProgress) => string;
   /**
@@ -139,6 +146,14 @@ export interface CoreApi {
    * see {@link MakeApiRequestOptions}.
    */
   makeApiRequest: (endpoint: string, options: MakeApiRequestOptions) => Promise<RequestResult>;
+  /**
+   * Enqueue one Okta Workflows read via the background scheduler, against the Workflows tab
+   * this surface was built for. The answer is unvalidated; `useWorkflowsReader` checks it.
+   */
+  readWorkflows: (
+    read: WorkflowsRead,
+    options: Pick<MakeApiRequestOptions, 'reason' | 'planId'>,
+  ) => Promise<RequestResult>;
   /**
    * Resolve the signed-in admin (for audit attribution) as a discriminated
    * {@link Actor}. There is no placeholder identity, so branch on `kind`.
@@ -249,13 +264,53 @@ export function createCoreApi(
   };
 
   /**
-   * Enqueue an Okta API request through the background scheduler, which enforces
-   * rate limits and honors `priority`. Only the path (query stripped) is logged.
+   * Post one request to the background and await its result.
    *
    * A send that races the MV3 worker's suspension rejects with a dropped message
    * port; those are retried up to {@link TRANSIENT_PORT_MAX_RETRIES} times, but
-   * **only for GET**, because a port error does not say whether the request already
+   * **only for a read**, because a port error does not say whether the request already
    * executed, so a write is never re-enqueued. Every other rejection propagates.
+   *
+   * @param label - What the debug log names: a path without its query, or an action.
+   */
+  const sendScheduled = async (
+    message: Record<string, unknown>,
+    label: string,
+    retryable: boolean,
+  ): Promise<RequestResult> => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await chrome.runtime.sendMessage(message);
+      } catch (error) {
+        const text = error instanceof Error ? error.message : String(error);
+        if (!retryable || attempt >= TRANSIENT_PORT_MAX_RETRIES || !isTransientPortError(text)) {
+          throw error;
+        }
+        // Identifiers and outcomes only — never the body or the error payload.
+        log.debug('Retrying scheduled API request after transient port error', {
+          endpoint: label,
+          attempt: attempt + 1,
+        });
+        const delay = TRANSIENT_PORT_RETRY_DELAYS_MS[attempt];
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+  };
+
+  const readWorkflows: CoreApi['readWorkflows'] = async (read, { reason, planId }) => {
+    if (!targetTabId) {
+      throw new NotConnectedError();
+    }
+    return sendScheduled(
+      { action: 'scheduleWorkflowsRead', read, tabId: targetTabId, reason, planId },
+      `workflows ${read.kind}`,
+      true,
+    );
+  };
+
+  /**
+   * Enqueue an Okta API request through the background scheduler, which enforces
+   * rate limits and honors `priority`. Only the path (query stripped) is logged.
    */
   const makeApiRequest = async (
     endpoint: string,
@@ -275,38 +330,21 @@ export function createCoreApi(
 
     // Reads are safely repeatable; writes are not.
     const retryable = method.toUpperCase() === 'GET';
-    let response: RequestResult;
-    let attempt = 0;
-
-    for (;;) {
-      try {
-        response = await chrome.runtime.sendMessage({
-          action: 'scheduleApiRequest',
-          endpoint,
-          method,
-          body,
-          tabId: targetTabId,
-          priority,
-          reason,
-          planId,
-          logQuery,
-        });
-        break;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!retryable || attempt >= TRANSIENT_PORT_MAX_RETRIES || !isTransientPortError(message)) {
-          throw error;
-        }
-        // Identifiers and outcomes only — never the body or the error payload.
-        log.debug('Retrying scheduled API request after transient port error', {
-          endpoint: endpoint.split('?')[0],
-          attempt: attempt + 1,
-        });
-        const delay = TRANSIENT_PORT_RETRY_DELAYS_MS[attempt];
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        attempt += 1;
-      }
-    }
+    const response = await sendScheduled(
+      {
+        action: 'scheduleApiRequest',
+        endpoint,
+        method,
+        body,
+        tabId: targetTabId,
+        priority,
+        reason,
+        planId,
+        logQuery,
+      },
+      endpoint.split('?')[0],
+      retryable,
+    );
 
     log.debug('Received scheduled response', {
       endpoint: endpoint.split('?')[0],
@@ -405,11 +443,17 @@ export function createCoreApi(
     resetCancellation();
     progress.start(name, items.length);
 
+    const { signal } = options;
+    const throwIfStopped = () => {
+      if (signal?.aborted) throw new OperationCancelledError();
+      checkCancelled();
+    };
+
     const drive = (planId?: string) =>
       runBatch(items, (item, index) => task(item, index, planId), {
         concurrency: options.concurrency,
         stopOnError: options.stopOnError,
-        throwIfCancelled: checkCancelled,
+        throwIfCancelled: throwIfStopped,
         onProgress: (p) => progress.reportBatch(p, options.message?.(p)),
       });
 
@@ -429,7 +473,15 @@ export function createCoreApi(
             maxPerMinute: plan.maxPerMinute,
           },
         ],
-        (handle) => drive(handle.planId),
+        async ({ planId }) => {
+          const cancelPlan = () => postPlanUpdate({ op: 'cancel', planId });
+          signal?.addEventListener('abort', cancelPlan, { once: true });
+          try {
+            return await drive(planId);
+          } finally {
+            signal?.removeEventListener('abort', cancelPlan);
+          }
+        },
       );
     } finally {
       progress.complete();
@@ -438,6 +490,7 @@ export function createCoreApi(
 
   return {
     withPlan,
+    readWorkflows,
     targetTabId,
     sendMessage,
     makeApiRequest,

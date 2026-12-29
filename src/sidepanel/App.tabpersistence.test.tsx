@@ -162,6 +162,8 @@ beforeEach(() => {
       sendMessage: tabsSendMessage,
       onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
       onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
+      onReplaced: { addListener: vi.fn(), removeListener: vi.fn() },
     },
     windows: { getCurrent: vi.fn(async () => ({ id: 1 })) },
     storage: {

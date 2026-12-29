@@ -21,6 +21,7 @@ const MODULES = [
   'src/content/apiRequest.ts',
   'src/content/groupHandlers.ts',
   'src/content/userHandlers.ts',
+  'src/content/workflowsRead.ts',
   'src/shared/scheduler/apiScheduler.ts',
   'src/shared/storage/auditStore.ts',
   'src/shared/storage/greetingStore.ts',

@@ -26,6 +26,7 @@ export type ChapterId =
   | 'groups'
   | 'apps'
   | 'rules'
+  | 'flows'
   | 'policies'
   | 'export'
   | 'history'
@@ -112,6 +113,15 @@ export const CHAPTERS: ReadonlyArray<ChapterDef> = [
     headline: 'Read the rule the way Okta does.',
     subline:
       'Check any rule against any person, clause by clause, and measure what changes before you touch it.',
+  },
+  {
+    id: 'flows',
+    icon: 'link',
+    title: 'Flows',
+    question: 'Which flow does this, and where is it?',
+    headline: 'Every folder, one search.',
+    subline:
+      'Find an Okta Workflows flow by its name, its folder, or what is typed into its steps.',
   },
   {
     id: 'policies',

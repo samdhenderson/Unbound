@@ -7,6 +7,7 @@ import React from 'react';
 import GroupMembersSection from '../GroupMembersSection';
 import GroupAccessSection from '../GroupAccessSection';
 import GroupRulesSection from '../GroupRulesSection';
+import GroupFlowsSection from '../GroupFlowsSection';
 import GroupPushSection from '../GroupPushSection';
 import GroupInsightsPane from '../GroupInsightsPane';
 import EntityActivitySection from '../../../entityActivity/EntityActivitySection';
@@ -164,7 +165,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
       )}
 
       {activeTab === 'rules' && (
-        <div role="tabpanel" aria-label="Rules">
+        <div className="space-y-(--sp-rung)" role="tabpanel" aria-label="Rules">
           <GroupRulesSection
             assigningRules={source.feedingRules}
             assigningStatus={source.rulesStatus}
@@ -178,6 +179,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
             resolveGroupName={resolveRuleGroupName}
             resolveGroupSource={resolveGroupSource}
           />
+          <GroupFlowsSection group={group} />
         </div>
       )}
 

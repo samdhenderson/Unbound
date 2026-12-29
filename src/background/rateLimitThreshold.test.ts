@@ -184,6 +184,16 @@ describe('ensureRateLimitThreshold', () => {
     expect(scheduleRequest).not.toHaveBeenCalled();
   });
 
+  it('issues nothing for a Workflows tab', async () => {
+    (globalThis as unknown as { chrome: { tabs: { get: unknown } } }).chrome.tabs.get = vi.fn(
+      async () => ({ url: 'https://example.workflows.okta.com/app/folders' }),
+    );
+
+    await ensureRateLimitThreshold(scheduler(), TAB_ID);
+
+    expect(scheduleRequest).not.toHaveBeenCalled();
+  });
+
   it('issues nothing when the tab is gone', async () => {
     (globalThis as unknown as { chrome: { tabs: { get: unknown } } }).chrome.tabs.get = vi.fn(
       async () => {

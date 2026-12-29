@@ -54,7 +54,9 @@ section. Say which.
   Needs refinement. It may lead to a Half-finished feature only where the row's
   promise is fully true of what is built. Withheld and Disabled never appear.
 - **One tap does something true today.** A row with no working destination is
-  omitted, never shown disabled.
+  omitted, never shown disabled. "Find flows that mention a group" is omitted on an
+  org with no known Workflows address; its press also tells the Flows store, so
+  the group's card shows before any Workflows tab is open.
 - **All the way to the feature.** A row lands where the feature is used, not one
   press short of it. A task between two entities asks for both in the row's
   chooser (the picker it opens), one after the other in place; a page's verb (an action such as Add or Deactivate) opens already under way.

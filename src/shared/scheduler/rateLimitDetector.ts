@@ -7,8 +7,10 @@
  * - Okta returns `X-Rate-Limit-Limit` (requests allowed per window), `X-Rate-Limit-Remaining`
  *   (requests left in the window) and `X-Rate-Limit-Reset` (Unix seconds when the window
  *   resets) on each response.
- * - Limits are tracked per Okta rate-limit bucket, plus a most-restrictive global view.
- *   Entries expire once their reset time passes.
+ * - Limits are tracked per Okta rate-limit bucket, plus a most-restrictive global view of
+ *   the Okta org's buckets. Entries expire once their reset time passes.
+ * - Okta Workflows spells the headers `X-RateLimit-*`. Its one bucket stays out of the
+ *   global view, because its budget is separate.
  * - A header set that is absent or unreadable is recorded as nothing at all, so an unknown
  *   budget is an absent entry and never a stored number. See
  *   {@link RateLimitDetector.parseHeaders}.
@@ -21,6 +23,9 @@ import { createLogger } from '../utils/logger';
 import type { RateLimitInfo } from './types';
 
 const log = createLogger('RateLimitDetector');
+
+/** The one bucket every Okta Workflows read shares. A separate budget from the Okta org's. */
+export const WORKFLOWS_BUCKET = '/app/api';
 
 /** Matches the first resource segment of an `/api/v1/{resource}` path. */
 const API_V1_RESOURCE = /^\/api\/v1\/([^/]+)/;
@@ -76,14 +81,16 @@ export function percentRemaining(info: RateLimitInfo, inFlightCount: number = 0)
  * and `/api/v1/apps?limit=200` both bucket to `/api/v1/apps`. The key must be
  * **at least as coarse as Okta's real buckets** — merging two observations that
  * share a bucket costs precision, while splitting two that do not would let one
- * family's budget be spent twice. A path that is not `/api/v1/{resource}` keys
- * under itself, isolating an unrecognised surface rather than pooling it.
+ * family's budget be spent twice. Every Workflows path is {@link WORKFLOWS_BUCKET}.
+ * Any other path that is not `/api/v1/{resource}` keys under itself, isolating an
+ * unrecognised surface rather than pooling it.
  *
  * @param endpoint - Okta path, with or without a query string.
  * @returns The bucket key.
  */
 export function bucketOf(endpoint: string): string {
   const path = endpoint.split('?')[0];
+  if (path === WORKFLOWS_BUCKET || path.startsWith(`${WORKFLOWS_BUCKET}/`)) return WORKFLOWS_BUCKET;
   const match = API_V1_RESOURCE.exec(path);
   return match ? `/api/v1/${match[1]}` : path;
 }
@@ -95,6 +102,7 @@ export function bucketOf(endpoint: string): string {
 export class RateLimitDetector {
   /** Latest observation per bucket (see {@link bucketOf}), not per URL. */
   private limits: Map<string, RateLimitInfo> = new Map();
+  /** The most restrictive observation of the Okta org. Never Workflows, which has its own budget. */
   private globalLimit: RateLimitInfo | null = null;
 
   /**
@@ -120,9 +128,12 @@ export class RateLimitDetector {
     // false` is logged by path alone, and the observation is kept in memory and
     // relayed to the panel in scheduler state, so it must hold no more.
     const path = endpoint.split('?')[0];
-    const limit = headers['x-rate-limit-limit'];
-    const remaining = headers['x-rate-limit-remaining'];
-    const reset = headers['x-rate-limit-reset'];
+    // Workflows spells the same three headers `x-ratelimit-*`.
+    const read = (name: string): string | undefined =>
+      headers[`x-rate-limit-${name}`] ?? headers[`x-ratelimit-${name}`];
+    const limit = read('limit');
+    const remaining = read('remaining');
+    const reset = read('reset');
 
     if (!limit || !remaining || !reset) {
       log.debug('Missing rate limit headers for', path);
@@ -162,7 +173,10 @@ export class RateLimitDetector {
     // describe that bucket's budget as of that response.
     this.limits.set(bucket, info);
 
-    if (!this.globalLimit || info.remaining < this.globalLimit.remaining) {
+    if (
+      bucket !== WORKFLOWS_BUCKET &&
+      (!this.globalLimit || info.remaining < this.globalLimit.remaining)
+    ) {
       this.globalLimit = info;
     }
 
@@ -176,7 +190,7 @@ export class RateLimitDetector {
     return info;
   }
 
-  /** The live observation with the lowest `remaining` anywhere. */
+  /** The live observation with the lowest `remaining` anywhere in the Okta org. */
   getMostRestrictive(): RateLimitInfo | null {
     this.cleanExpiredLimits();
     return this.globalLimit;
@@ -268,12 +282,13 @@ export class RateLimitDetector {
    * {@link getForBucket}, which also reaps them.
    *
    * @param exceptBucket - The bucket being asked about, whose own answer is the
-   * unusable one.
+   * unusable one. Workflows and the Okta org never answer for each other.
    */
   private mostRestrictiveUsable(exceptBucket: string): RateLimitInfo | null {
+    if (exceptBucket === WORKFLOWS_BUCKET) return null;
     let best: RateLimitInfo | null = null;
     for (const bucket of [...this.limits.keys()]) {
-      if (bucket === exceptBucket) continue;
+      if (bucket === exceptBucket || bucket === WORKFLOWS_BUCKET) continue;
       const info = this.getForBucket(bucket);
       if (!info || percentRemaining(info) === null) continue;
       if (!best || info.remaining < best.remaining) best = info;
@@ -355,6 +370,7 @@ export class RateLimitDetector {
     if (this.limits.size > 0) {
       let mostRestrictive: RateLimitInfo | null = null;
       for (const info of this.limits.values()) {
+        if (info.bucket === WORKFLOWS_BUCKET) continue;
         if (!mostRestrictive || info.remaining < mostRestrictive.remaining) {
           mostRestrictive = info;
         }

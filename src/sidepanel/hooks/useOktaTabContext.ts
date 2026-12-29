@@ -1,8 +1,8 @@
 /**
  * @module sidepanel/hooks/useOktaTabContext
  * @description Generic engine behind the side panel's per-entity page-context hooks. It finds
- * the active Okta tab, resolves its origin, delegates entity detection to a caller-supplied
- * `loadEntity`, and refetches (debounced) as the user navigates or switches tabs.
+ * the window's Okta tab (`pickOktaTab`), resolves its origin, delegates entity detection to a
+ * caller-supplied `loadEntity`, and refetches (debounced) as the user navigates or switches tabs.
  *
  * @remarks
  * - Transient content-script failures retry with exponential backoff (at most `MAX_RETRIES`
@@ -16,6 +16,10 @@
  * - A tab event for the same tab and entity arriving while an attempt chain is in flight
  *   continues that chain's count instead of restarting it at zero, so the retry budget always
  *   runs out. A navigation to a different entity, or a different tab, starts a fresh chain.
+ * - A background Okta tab that is not the one in use never triggers a probe. A sleeping tab is
+ *   reloaded once, in the background, before it is probed, whether it was asleep when picked or
+ *   fell asleep in use.
+ * - A target on another org drops the old origin at once, so no read is filed under it.
  * - While `enabled` is `false`, or the panel is hidden, navigation events only record that a
  *   resync is owed. It runs once the hook is enabled again and the panel is visible.
  *
@@ -25,7 +29,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { MessageResponse } from '../../shared/types';
 import { createLogger } from '../../shared/utils/logger';
-import { isOktaUrl, oktaOriginOf } from '../../shared/utils/oktaUrl';
+import { isSleepingTab, pickOktaTab } from '../../shared/utils/oktaTabs';
+import { isOktaUrl, oktaOrgKeyOf, oktaOriginOf } from '../../shared/utils/oktaUrl';
+import {
+  claimWake,
+  getOktaTabInUse,
+  releaseWake,
+  replaceTabId,
+  setOktaTabInUse,
+} from './oktaTabInUse';
 
 /** Liveness of the side panel's link to the target Okta tab. */
 export type ConnectionStatus = 'connecting' | 'connected' | 'error';
@@ -135,8 +147,25 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
   const [targetTabId, setTargetTabId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [oktaOrigin, setOktaOrigin] = useState<string | null>(null);
+  const [oktaOrigin, setOriginState] = useState<string | null>(null);
   const [landedProbes, setLandedProbes] = useState(0);
+
+  // The tab this instance last targeted, for the listeners.
+  const targetRef = useRef<number | null>(null);
+  const moveTarget = useCallback((tabId: number | null) => {
+    targetRef.current = tabId;
+    setTargetTabId(tabId);
+  }, []);
+
+  // The origin last resolved, for a fetch that started before this render.
+  const originRef = useRef<string | null>(null);
+  const setOktaOrigin = useCallback((origin: string | null) => {
+    originRef.current = origin;
+    setOriginState(origin);
+  }, []);
+
+  // True while the window's tabs are being looked up, before a chain names its tab.
+  const lookingUpRef = useRef(false);
 
   // Track in-flight requests so a stale fetch can't clobber a newer one.
   const fetchIdRef = useRef(0);
@@ -166,6 +195,9 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
       }
       const currentFetchId = ++fetchIdRef.current;
       const isStale = () => currentFetchId !== fetchIdRef.current;
+      // The tab in use is still open but off Okta: nothing to target, and still the same org.
+      let sameOrg = false;
+      lookingUpRef.current = true;
 
       try {
         log.debug('Fetching context', { attempt: retryCount + 1 });
@@ -174,27 +206,44 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
 
         const currentWindow = await chrome.windows.getCurrent();
         const allTabsInWindow = await chrome.tabs.query({ windowId: currentWindow.id });
-        const oktaTabs = allTabsInWindow.filter((tab) => isOktaUrl(tab.url));
 
-        if (oktaTabs.length === 0) {
-          throw new Error('Please open an Okta admin page in this window');
-        }
-
-        // Prefer the active Okta tab, otherwise the first one.
-        const tab = oktaTabs.find((t) => t.active) || oktaTabs[0];
-
+        // Before anything is acted on: a slow lookup must not undo a newer tab change.
         if (isStale()) {
           log.debug('Skipping stale request');
           return;
         }
+        lookingUpRef.current = false;
 
-        setTargetTabId(tab.id!);
+        const inUse = getOktaTabInUse();
+        const tab = pickOktaTab(allTabsInWindow, inUse);
+        const orgKey = oktaOrgKeyOf(tab?.url);
+        if (tab?.id === undefined || orgKey === null) {
+          sameOrg = inUse !== null && allTabsInWindow.some((t) => t.id === inUse.tabId);
+          if (!sameOrg) setOktaTabInUse(null);
+          throw new Error('Please open an Okta admin page in this window');
+        }
+        const tabId = tab.id;
+
+        setOktaTabInUse({ tabId, orgKey });
+        if (originRef.current !== null && oktaOrgKeyOf(originRef.current) !== orgKey) {
+          setOktaOrigin(null);
+          setConnectionStatus('connecting');
+        }
+        moveTarget(tabId);
+
+        if (isSleepingTab(tab) && claimWake(tabId)) {
+          log.debug('Reloading a sleeping Okta tab', { tabId });
+          // Not awaited: the retries below, and the load event, find the new content script.
+          chrome.tabs.reload(tabId).catch(() => {
+            log.debug('A sleeping Okta tab could not be reloaded', { tabId });
+          });
+        }
 
         const sendToTab = <R>(action: string): Promise<MessageResponse<R>> =>
-          withProbeDeadline(chrome.tabs.sendMessage(tab.id!, { action }), action);
+          withProbeDeadline(chrome.tabs.sendMessage(tabId, { action }), action);
 
         chainRef.current = {
-          tabId: tab.id ?? -1,
+          tabId,
           entityUrl: normalizeEntityUrl(tab.url),
           nextAttempt: retryCount + 1,
         };
@@ -205,14 +254,14 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
           if (retryCount > MAX_RETRIES) throw new Error('Probe retry budget spent');
 
           const originResponse = await sendToTab<string>('getOktaOrigin');
+          if (isStale()) return;
+
           // The reply is a string from the content script; only an origin that parses
           // as an Okta org is kept.
           const origin = originResponse.success ? oktaOriginOf(originResponse.data) : null;
           if (origin) setOktaOrigin(origin);
 
-          if (isStale()) return;
-
-          const entity = await loadEntity({ tabId: tab.id!, sendToTab, isStale, log });
+          const entity = await loadEntity({ tabId, sendToTab, isStale, log });
 
           if (isStale()) return;
 
@@ -221,6 +270,7 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
           // a failed attempt.
           lastEntityUrlRef.current = normalizeEntityUrl(tab.url);
           chainRef.current = null;
+          releaseWake(tabId);
           setConnectionStatus('connected');
           setError(null);
           setData(entity);
@@ -254,6 +304,8 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
           setError('Can’t reach the Okta tab — reload it to reconnect.');
         }
       } catch (err) {
+        if (isStale()) return;
+        lookingUpRef.current = false;
         // Fixed string and the error's class: its message can echo Okta field values.
         log.error('Context fetch failed', { name: err instanceof Error ? err.name : 'unknown' });
         // Terminal failure — see above; never leave a latch behind on a failure.
@@ -262,11 +314,11 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
         setError(err instanceof Error ? err.message : 'Unknown error');
         setConnectionStatus('error');
         setData(initialData);
-        setOktaOrigin(null);
+        if (!sameOrg) setOktaOrigin(null);
         // No reachable Okta tab — clear the target so a reconnect affordance
         // knows there is nothing to reload (vs. the comms-failure path above,
         // which keeps targetTabId set for exactly that reason).
-        setTargetTabId(null);
+        moveTarget(null);
       } finally {
         if (!isStale()) {
           setIsLoading(false);
@@ -274,7 +326,7 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
       }
     },
     // config values are stable per hook instance
-    [scope, initialData, commsFailedData, loadEntity, log],
+    [scope, initialData, commsFailedData, loadEntity, log, moveTarget, setOktaOrigin],
   );
 
   // Mirror the latest enablement + fetcher into refs so the always-on listeners
@@ -313,7 +365,16 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
     // that a resync is owed. `force` bypasses the same-entity latch (a document reload
     // installs a new content script); the enabled/hidden deferral still applies.
     const requestFetch = (tabId: number, nextUrl?: string, force = false) => {
-      if (!force && nextUrl && normalizeEntityUrl(nextUrl) === lastEntityUrlRef.current) {
+      // The latch speaks only for a settled panel on this very tab. While a probe is out, it
+      // may be for another tab, and coming back here has to win.
+      const settledHere =
+        tabId === targetRef.current && !lookingUpRef.current && chainRef.current === null;
+      if (
+        !force &&
+        settledHere &&
+        nextUrl &&
+        normalizeEntityUrl(nextUrl) === lastEntityUrlRef.current
+      ) {
         return; // hash-only / same-page navigation — nothing to refetch
       }
       if (!enabledRef.current || document.hidden) {
@@ -326,10 +387,27 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
     // Refetch when the user navigates within, or switches to, an Okta tab.
     const handleTabUpdate = (
       tabId: number,
-      changeInfo: { url?: string; status?: string },
+      changeInfo: { url?: string; status?: string; discarded?: boolean },
       tab: chrome.tabs.Tab,
     ) => {
-      if ((changeInfo.url || changeInfo.status === 'complete') && isOktaUrl(tab.url)) {
+      const target = targetRef.current;
+      if (tabId === target && (changeInfo.discarded || changeInfo.status === 'unloaded')) {
+        // Chrome put the tab in use to sleep and its content script went with it.
+        requestFetch(tabId, undefined, true);
+        return;
+      }
+      if (!changeInfo.url && changeInfo.status !== 'complete') return;
+      if (tabId === target && !isOktaUrl(tab.url)) {
+        // The tab in use left for a site that cannot answer for the org. Off Okta, Chrome
+        // withholds the URL, so a missing one counts.
+        // A tab standing in for it starts a chain of its own.
+        chainRef.current = null;
+        requestFetch(tabId, undefined, true);
+        return;
+      }
+      // Another tab loading behind the one in front is not a reason to look again.
+      if (target !== null && tabId !== target && !tab.active) return;
+      if (isOktaUrl(tab.url)) {
         // A `complete` with no URL change is a document (re)load, which installs a
         // fresh content script: force past the latch, the exit path out of `error`.
         // Hash-only navigation arrives as `{ url }` with no status and stays suppressed.
@@ -340,8 +418,27 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
 
     const handleTabActivated = (activeInfo: { tabId: number; windowId: number }) => {
       chrome.tabs.get(activeInfo.tabId, (tab) => {
+        // The tab can close before this answers.
+        if (chrome.runtime.lastError || !tab) return;
         if (isOktaUrl(tab.url)) requestFetch(activeInfo.tabId, tab.url);
       });
+    };
+
+    const handleTabRemoved = (tabId: number, removeInfo: { isWindowClosing: boolean }) => {
+      // The tab in use can have no target: one that went to Workflows is still the org's.
+      const wasInUse = tabId === targetRef.current || tabId === getOktaTabInUse()?.tabId;
+      if (!wasInUse || removeInfo.isWindowClosing) return;
+      // Its probe can never answer, so whichever tab is next starts a chain of its own.
+      if (chainRef.current?.tabId === tabId) chainRef.current = null;
+      requestFetch(tabId, undefined, true);
+    };
+
+    const handleTabReplaced = (addedTabId: number, removedTabId: number) => {
+      replaceTabId(addedTabId, removedTabId);
+      if (removedTabId !== targetRef.current) return;
+      moveTarget(addedTabId);
+      // Chrome swaps the id when it unloads a tab, so the script behind it is gone.
+      requestFetch(addedTabId, undefined, true);
     };
 
     // When the panel is shown again after being hidden, run any owed resync once.
@@ -358,6 +455,8 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
 
     chrome.tabs.onUpdated.addListener(handleTabUpdate);
     chrome.tabs.onActivated.addListener(handleTabActivated);
+    chrome.tabs.onRemoved.addListener(handleTabRemoved);
+    chrome.tabs.onReplaced.addListener(handleTabReplaced);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
@@ -369,10 +468,12 @@ export function useOktaTabContext<T>(config: OktaTabContextConfig<T>): OktaTabCo
       }
       chrome.tabs.onUpdated.removeListener(handleTabUpdate);
       chrome.tabs.onActivated.removeListener(handleTabActivated);
+      chrome.tabs.onRemoved.removeListener(handleTabRemoved);
+      chrome.tabs.onReplaced.removeListener(handleTabReplaced);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
     // Registered once per hook instance; enablement/fetcher reached via refs.
-  }, []);
+  }, [moveTarget]);
 
   // Catch up an owed resync when the hook becomes enabled while the panel is shown.
   useEffect(() => {

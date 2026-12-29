@@ -61,4 +61,31 @@ describe('coreApi.runOperation', () => {
     expect(outcome.skipped).toBeGreaterThan(0);
     expect(progress.complete).toHaveBeenCalledTimes(1);
   });
+
+  it('starts nothing more once its signal aborts, and cancels only its own plan', async () => {
+    const { core, progress } = makeCore();
+    const updates: { op: string; planId: string }[] = [];
+    chrome.runtime.sendMessage = vi.fn(async (update) => {
+      updates.push(update);
+      return { success: true };
+    }) as never;
+    const stop = new AbortController();
+    const started: number[] = [];
+
+    const outcome = await core.runOperation(
+      'Op',
+      [1, 2, 3, 4],
+      async (n) => {
+        started.push(n);
+        if (n === 2) stop.abort();
+      },
+      { concurrency: 1, signal: stop.signal, plan: { endpoint: '/api/v1/groups' } },
+    );
+
+    expect(started).toEqual([1, 2]);
+    expect(outcome.cancelled).toBe(true);
+    expect(updates.map(({ op }) => op)).toEqual(['declare', 'cancel', 'complete']);
+    expect(new Set(updates.map(({ planId }) => planId)).size).toBe(1);
+    expect(progress.complete).toHaveBeenCalledTimes(1);
+  });
 });

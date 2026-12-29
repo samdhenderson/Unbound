@@ -13,6 +13,7 @@ import type { PlanSummary } from '@/shared/scheduler/plan';
 import { IconButton } from '../shared';
 import Icon from '../shared/Icon';
 import PipelineMeter from './PipelineMeter';
+import { bucketLabel } from './bucketLabel';
 
 /** Props for {@link OperationRow}. */
 export interface OperationRowProps {
@@ -20,11 +21,6 @@ export interface OperationRowProps {
   operation: PlanSummary;
   /** Stops this operation alone. Omit to render the row without a cancel control. */
   onCancel?: (planId: string) => void;
-}
-
-/** Short bucket label: `/api/v1/users` reads as `users`. */
-function bucketLabel(bucket: string): string {
-  return bucket.replace(/^\/api\/v1\//, '');
 }
 
 /**

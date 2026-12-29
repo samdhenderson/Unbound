@@ -4,8 +4,8 @@
  * mounts the panel top ({@link PanelTopChrome}: the Menu button and its launchpad, the Okta
  * context, the selection count and Refresh, over the path line with Back), the per-tab
  * content, {@link ActivityBar}, and the modal layer ({@link MODAL_LAYER_ID}), inside the
- * SchedulerProvider, the panel's one {@link OrgEntityIndexProvider}, the
- * {@link PanelAddressProvider} the active tab's header publishes its address to, and the
+ * SchedulerProvider, the panel's one {@link OrgEntityIndexProvider} and one
+ * {@link FlowsProvider}, the {@link PanelAddressProvider} the active tab's header publishes its address to, and the
  * {@link PanelHistoryProvider} that keeps Back's places in memory.
  *
  * @remarks
@@ -47,10 +47,12 @@ import { useSessionRecheck } from './hooks/useSessionRecheck';
 import { useAppRefresh } from './hooks/useRefreshSubject';
 import { useEntityHandoff } from './hooks/useEntityHandoff';
 import { selectionStore } from './selection/selectionStore';
+import { oktaOrgKeyOf } from '../shared/utils/oktaUrl';
 import type { JumpKind } from './hooks/useJumpResolver';
 import { SchedulerProvider } from './contexts/SchedulerContext';
 import { NavigationProvider } from './contexts/NavigationContext';
 import { OrgEntityIndexProvider } from './contexts/OrgEntityIndexContext';
+import { FlowsProvider } from './flows/FlowsProvider';
 import { PanelAddressProvider } from './contexts/PanelAddressContext';
 import { OktaIntentProvider } from './contexts/OktaIntentContext';
 import { PanelHistoryProvider } from './contexts/PanelHistoryContext';
@@ -134,10 +136,10 @@ const App: React.FC = () => {
 
   // Tell the selection basket which org it belongs to: it holds ids that would
   // not resolve in another org, so the store empties itself on a change of
-  // origin. A first origin resolving from `null` is the connection settling, not
+  // org. The admin and plain hosts are one org. A first origin resolving from `null` is the connection settling, not
   // a move, and keeps whatever has been ticked.
   useEffect(() => {
-    selectionStore.setOrigin(oktaOrigin ?? null);
+    selectionStore.setOrigin(oktaOrgKeyOf(oktaOrigin));
   }, [oktaOrigin]);
 
   // The context the feature tabs operate on: the live always-on tab context, so
@@ -222,50 +224,57 @@ const App: React.FC = () => {
           targetTabId={tabContext.targetTabId ?? null}
           enabled={activeTab === 'home' || launchpad.isOpen}
         >
-          {/* Holds the active tab's address, which each tab's `PageHeader` publishes
+          {/* The one owner of Workflows reads: Flows, a group's page and Home are siblings.
+          It reads nothing until one of them asks. */}
+          <FlowsProvider
+            oktaOrigin={tabContext.oktaOrigin ?? null}
+            targetTabId={tabContext.targetTabId ?? null}
+            onShowFlows={nav.handleShowFlows}
+          >
+            {/* Holds the active tab's address, which each tab's `PageHeader` publishes
           while its tab is the visible one, and the panel top's address bar reads. */}
-          <PanelAddressProvider>
-            {/* Okta actions anywhere in the panel report hover and focus here; the
+            <PanelAddressProvider>
+              {/* Okta actions anywhere in the panel report hover and focus here; the
           panel top's Okta ring answers while one is pointed at. */}
-            <OktaIntentProvider>
-              {/* The panel's Back: a memory-only history of the places the reader
+              <OktaIntentProvider>
+                {/* The panel's Back: a memory-only history of the places the reader
           left, fed by the address above and armed by a gesture inside the shell. */}
-              <PanelHistoryProvider onNavigate={nav.showSection}>
-                {/* The shell does not scroll: it is a full-height flex column holding the
+                <PanelHistoryProvider onNavigate={nav.showSection}>
+                  {/* The shell does not scroll: it is a full-height flex column holding the
           top chrome and, below it, the one scroller. The scroller draws its own
           overlay scrollbar, so it is as wide as the panel top and a docked strip
           meets the panel top's edges (docs/page-shell.md). */}
-                {
-                  // `data-intro` reaches the rungs' header summaries (`.intro-reveal`), which
-                  // fade in at the intro's reveal with the panel top's address.
-                  <div
-                    className="flex flex-col h-screen overflow-hidden bg-canvas"
-                    data-intro={intro.phase}
-                  >
-                    <PanelTopChrome
-                      page={page}
-                      targetTabId={tabContext.targetTabId ?? null}
-                      oktaOrigin={tabContext.oktaOrigin ?? null}
-                      activeTab={activeTab}
-                      onSelectSection={nav.handleTabChange}
-                      handoff={handoff}
-                      onRefresh={handleRefresh}
-                      refreshSubjectName={refreshSubjectName}
-                      onReconnect={handleReconnect}
-                      onSignIn={handleSignIn}
-                      onOpenSelection={nav.handleOpenSelection}
-                      onOpenGuide={firstRun.openGuide}
-                      onReplayWelcome={() => {
-                        intro.replay();
-                        firstRun.replay();
-                        nav.handleTabChange('home');
-                      }}
-                      launchpad={launchpad}
-                      introPhase={intro.phase}
-                      onSkipIntro={intro.skip}
-                    />
+                  {
+                    // `data-intro` reaches the rungs' header summaries (`.intro-reveal`), which
+                    // fade in at the intro's reveal with the panel top's address.
+                    <div
+                      className="flex flex-col h-screen overflow-hidden bg-canvas"
+                      data-intro={intro.phase}
+                    >
+                      <PanelTopChrome
+                        page={page}
+                        targetTabId={tabContext.targetTabId ?? null}
+                        oktaOrigin={tabContext.oktaOrigin ?? null}
+                        activeTab={activeTab}
+                        onSelectSection={nav.handleTabChange}
+                        handoff={handoff}
+                        onRefresh={handleRefresh}
+                        refreshSubjectName={refreshSubjectName}
+                        onReconnect={handleReconnect}
+                        onSignIn={handleSignIn}
+                        onOpenSelection={nav.handleOpenSelection}
+                        onOpenGuide={firstRun.openGuide}
+                        onReplayWelcome={() => {
+                          intro.replay();
+                          firstRun.replay();
+                          nav.handleTabChange('home');
+                        }}
+                        launchpad={launchpad}
+                        introPhase={intro.phase}
+                        onSkipIntro={intro.skip}
+                      />
 
-                    {/* `flex-1 min-h-0` + `overflow-y-auto` make *this* div the scroller, not
+                      {/* `flex-1 min-h-0` + `overflow-y-auto` make *this* div the scroller, not
             the document and not the shell — every root-scrolling tab shares it,
             which is why each `TabPanel` needs the ref to preserve its own offset
             across a tab switch. `min-h-0` because a flex item's default
@@ -287,7 +296,7 @@ const App: React.FC = () => {
             positioned descendant. Without it an `sr-only` span or a tooltip with no
             positioned ancestor is placed against the page, not the scroller, and a
             tall rung makes the document scroll beside the scroller. */}
-                    {/* The bottom reserve is the `ActivityBar`'s own measured height, published
+                      {/* The bottom reserve is the `ActivityBar`'s own measured height, published
             as `--activity-h` (the mechanism `PageHeader` uses for `--header-h`). The
             bar is `fixed`, so without a reserve it paints over the last rung of every
             list. The 36px fallback is the condensed bar's height — what the variable
@@ -295,36 +304,37 @@ const App: React.FC = () => {
             into elsewhere. The same reserve is the scroller's `scroll-padding-bottom`, so
             a row brought into view by focus or `scrollIntoView` stops above the bar
             rather than under it. */}
-                    <div
-                      ref={scrollRootRef}
-                      data-testid="app-scroll-root"
-                      className="relative flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-y-none [overflow-anchor:none] pb-[var(--activity-h,36px)] scroll-pb-[var(--activity-h,36px)]"
-                    >
-                      <AppTabs
-                        activeTab={activeTab}
-                        mountedTabs={mountedTabs}
-                        scrollRootRef={scrollRootRef}
-                        page={page}
-                        tabContext={tabContext}
-                        firstRun={firstRun}
-                        nav={nav}
-                      />
+                      <div
+                        ref={scrollRootRef}
+                        data-testid="app-scroll-root"
+                        className="relative flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-y-none [overflow-anchor:none] pb-[var(--activity-h,36px)] scroll-pb-[var(--activity-h,36px)]"
+                      >
+                        <AppTabs
+                          activeTab={activeTab}
+                          mountedTabs={mountedTabs}
+                          scrollRootRef={scrollRootRef}
+                          page={page}
+                          tabContext={tabContext}
+                          firstRun={firstRun}
+                          nav={nav}
+                        />
 
-                      <ActivityBar />
+                        <ActivityBar />
+                      </div>
+                      <OverlayScrollbar scrollerRef={scrollRootRef} insets={scrollRootInsets} />
                     </div>
-                    <OverlayScrollbar scrollerRef={scrollRootRef} insets={scrollRootInsets} />
-                  </div>
-                }
-              </PanelHistoryProvider>
+                  }
+                </PanelHistoryProvider>
 
-              {/* The modal layer: every `Modal` overlay in the panel portals in here.
+                {/* The modal layer: every `Modal` overlay in the panel portals in here.
           It must stay the **last** node in the shell — `ActivityBar` is a
           `fixed bottom-0 z-50` band sharing the top of the z-index ladder with
           `Modal`, so only source order keeps it from painting over an open modal's
           footer actions. See `components/shared/Modal.tsx` for the ladder. */}
-              <div id={MODAL_LAYER_ID} />
-            </OktaIntentProvider>
-          </PanelAddressProvider>
+                <div id={MODAL_LAYER_ID} />
+              </OktaIntentProvider>
+            </PanelAddressProvider>
+          </FlowsProvider>
         </OrgEntityIndexProvider>
       </NavigationProvider>
     </SchedulerProvider>

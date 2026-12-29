@@ -8,36 +8,72 @@ Unfamiliar word? See the [glossary](./README.md#glossary).
 
 ## The four contexts
 
-| Context                     | Entry                     | Responsibility                                                                                            |
-| --------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Side panel (UI)             | `src/sidepanel/`          | React app: tabs, components, hooks, contexts                                                              |
-| Background (service worker) | `src/background/index.ts` | Context menus, alarms, notifications, and the global `ApiScheduler`; Chrome starts and stops it as needed |
-| Content script              | `src/content/index.ts`    | Injected on Okta pages; the only place with the authenticated session; does the actual `fetch`            |
-| Shared                      | `src/shared/`             | Cross-context logic: types, cache, rule engine, scheduler, storage, utils                                 |
+| Context                     | Entry                     | Responsibility                                                                                               |
+| --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Side panel (UI)             | `src/sidepanel/`          | React app: tabs, components, hooks, contexts                                                                 |
+| Background (service worker) | `src/background/index.ts` | The toolbar click, context menus, alarms and the global `ApiScheduler`; Chrome starts and stops it as needed |
+| Content script              | `src/content/index.ts`    | Injected on Okta pages; the only place with the authenticated session; does the actual `fetch`               |
+| Shared                      | `src/shared/`             | Cross-context logic: types, cache, rule engine, scheduler, storage, utils                                    |
 
 ## Message-passing pipeline
 
 ```
-Side panel (useOktaApi)  →  Background (ApiScheduler: rate limit, retry, backoff)  →  Content script (fetch, credentials:'include', X-Okta-Xsrftoken)  →  Okta API
+Side panel (useOktaApi)  →  Background (ApiScheduler: rate limit, backoff on 429)  →  Content script (fetch, credentials:'include', X-Okta-Xsrftoken)  →  Okta API
 ```
 
 - **API calls happen only in the content script**, which holds the live session cookies and
   the XSRF (request-forgery) token. `getXsrfToken` in `apiRequest.ts` scrapes the token from the DOM at fetch
   time and nothing persists it. The rest of the posture is in [security.md](./security.md).
 - **The content script is a router.** `src/content/index.ts` dispatches to handler modules
-  (`apiRequest.ts`, `samlRequest.ts`, `groupHandlers.ts`, `userHandlers.ts`,
-  `pageContext.ts`, `indicator.ts`). The only Okta API `fetch(` is in `apiRequest.ts`; the one
-  other, in `samlRequest.ts`, loads an app's sign-on page and returns only its `SAMLResponse`.
+  (`apiRequest.ts`, `samlRequest.ts`, `workflowsRead.ts`, `groupHandlers.ts`, `userHandlers.ts`,
+  `pageContext.ts`, `indicator.ts`). The only Okta API `fetch(` is in `apiRequest.ts`. Of the two
+  others, `samlRequest.ts` loads an app's sign-on page and returns only its `SAMLResponse`, and
+  `workflowsRead.ts` reads Okta Workflows.
+- **A Workflows tab answers Workflows reads and nothing else.** Workflows is another site with
+  its own session. `readWorkflows` runs one of nine fixed `GET`s there, parses the answer in
+  the page (`shared/workflows/parseResponse.ts`) and returns the trimmed record; every other
+  action is refused ([ADR 0040](adr/0040-read-okta-workflows.md)).
 - **All Okta API traffic goes through the scheduler.** `makeApiRequest` (`useOktaApi/core.ts`)
-  routes every call through the background. Do not add side-panel to content-script calls
+  routes every call through the background, and `readWorkflows` beside it does the same for
+  Workflows. Do not add side-panel to content-script calls
   that fetch Okta directly. `core.sendMessage` goes straight to the content script, carries no
   Okta API traffic, and its only caller is `extractSamlResponse`. Page context (the current
   group, user or app, and the Okta origin) is read with `chrome.tabs.sendMessage` from
   `useOktaTabContext`.
 - **`ApiScheduler`** (`shared/scheduler/apiScheduler.ts`) is the one queue every Okta call
-  passes through. Its rules (concurrency, rate-limit buckets (requests grouped by `/api/v1/` plus the path's
+  passes through. Its rules (concurrency, which failures are retried, rate-limit buckets (requests grouped by `/api/v1/` plus the path's
   first segment), the plan ledger (each operation's declared request budget), session
   suspension) are in [scheduler.md](./scheduler.md).
+
+## Which tab the panel uses
+
+The toolbar click opens the panel on any page. The panel then works through one Okta tab in its
+own window, chosen by `pickOktaTab` (`shared/utils/oktaTabs.ts`), in this order:
+
+1. the Okta tab in front;
+2. the one the panel is already using (`hooks/oktaTabInUse.ts`, shared by every
+   `useOktaTabContext`);
+3. the most recently viewed one (`lastAccessed`);
+4. the first.
+
+- **The org changes only when another org's tab comes to the front, or the tab in use closes.** A
+  background tab loading never triggers a look. If the tab in use is still open but has left
+  Okta, only another tab on the same org may stand in for it. The admin and plain hosts are one
+  org (`oktaOrgKeyOf`), so moving between them keeps the Selection.
+- **A new org's tab drops the old origin at once**, before the tab has answered, so no read is
+  filed under the org the panel has left.
+- **Okta's own public sites are not orgs.** `isOktaUrl` refuses `www`, `help`, `support`,
+  `developer`, `login`, `status` and `trust` on `okta.com`.
+- **A Workflows tab is never picked.** `<sub>.workflows.okta.com` shares Okta's domain but does
+  not answer Okta's API, so `isOktaUrl` and `oktaOriginOf` refuse it, and the snapshot and the
+  rate-limit probe pass over it too. The content script still loads there, because the
+  manifest's patterns match it. `findWorkflowsTab` finds the one for an org by its exact host.
+- **A sleeping tab is reloaded once, in the background.** Chrome unloads tabs to save memory, and
+  an unloaded tab has no content script. That holds for a tab picked asleep and for one that
+  falls asleep in use. It gets no second reload until it has answered. An
+  awake tab is reloaded only by a press. A sleeping Workflows tab is reloaded when a flow is read.
+- **A slow lookup never undoes a newer tab change.** `useOktaTabContext` drops a stale answer
+  before acting on it.
 
 ## The org snapshot: background-owned inventory
 
@@ -123,7 +159,8 @@ reference pattern for decomposing other large areas.
 Pure React: hooks plus seven React contexts (not the four extension contexts above; each shares a value with
 every component below its provider): `SchedulerContext`, `ProgressContext`,
 `NavigationContext`, `OrgEntityIndexContext`, `OktaIntentContext`, `PanelAddressContext`,
-`PanelHistoryContext`. There is no Redux, Zustand or React Query. See
+`PanelHistoryContext`. `FlowsProvider` shares the Workflows reads the same way from
+`src/sidepanel/flows/`. There is no Redux, Zustand or React Query. See
 [state-management.md](./state-management.md) for when to use a hook, a context or local state.
 
 ## The side-panel shell: tab lifetime and sub-navigation
@@ -144,7 +181,8 @@ There is no router. `App.tsx` owns the active tab, and navigation happens at two
 
 ## Persistence
 
-- **`chrome.storage.local`** holds the selected tab (`sidepanel/App.tsx`), undo history
+- **`chrome.storage.local`** holds the selected tab (`sidepanel/App.tsx`), the Flows list's view
+  (`components/flows/useFlowsLayout.ts`), undo history
   (`shared/undoManager.ts`), the working set (pinned and recently viewed entities, `shared/storage/workingSetStore.ts`), saved
   collections (`sidepanel/selection/collectionStore.ts`), and the welcome and greeting flags
   (`shared/storage/welcomeStore.ts`, `greetingStore.ts`). **`chrome.storage.session`**, which is memory only, holds

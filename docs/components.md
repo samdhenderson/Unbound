@@ -56,7 +56,7 @@ string (`Button.tsx` is the model).
 
 The barrel (`components/shared/index.ts`) is the catalog, so check it before writing anything.
 
-- Primitives with a written contract in component-primitives.md: `EntityLink` (reference an entity),
+- Primitives with a written contract in component-primitives.md: `EntityLink` (reference an entity) and its `LinkChip`,
   `RuleExpressionText`, `TextLink`, `WashButton`, `StretchedButton`, `StableWidth`, `Tooltip`, `Menu` + `MenuButton`,
   `Popover`, `Tabs`, `PageHeader`, `HeaderSummary`, `ListRow`.
 - `FactList` is the one label-and-value list: a `dl` of `Fact label="…"` children, `layout` `rows`
@@ -74,6 +74,9 @@ The barrel (`components/shared/index.ts`) is the catalog, so check it before wri
   dot), `DisclosureRow` (a chevron and a label that fold a region), `ProportionRow` (a row filled to a
   percentage) and `LegendItem` (a chart legend entry that can toggle). `SpreadBar` draws a distribution,
   and a segment given `onSelect` is a button.
+- `ValueToggle` is a value inside a card that filters by itself (a flow step's values). `onPress` makes it
+  an `aria-pressed` button; without it the same look is a plain `<span>`. `lit` fills it when a copy is
+  pointed at.
 - `Eyebrow` is the one uppercase section-label recipe. `as` is `span` (default), `div`, `h2` or `h3`; use
   `h2` or `h3` only for a heading that joins the document outline.
 - Copying: `CopyButton` is a labelled `Button` for a body of text (a list of emails, a CSV). `CopyableId`
@@ -145,11 +148,16 @@ exception.
 Inside `components/shared` a raw element is acceptable only where the semantics fit no `Button` variant.
 `FilterToggle` is a raw `<button>` because its open-state wash maps onto no variant and `Button` emits
 `aria-expanded` but no `aria-pressed` ([component-primitives.md](./component-primitives.md#the-filter-row)).
-`ChoiceCard`, `DisclosureRow`, `ProportionRow`, `LegendItem` and a selectable `SpreadBar` segment are raw
+`ChoiceCard`, `DisclosureRow`, `ProportionRow`, `LegendItem`, `LinkChip`, `ValueToggle` and a selectable `SpreadBar` segment are raw
 `<button>`s for the same kind of reason: each is a shape no `Button` variant draws. So are
 `PickerField` (a field that opens a picker dialog, `aria-haspopup="dialog"`) and `Switch`
 (`role="switch"` with `aria-checked`, a view setting such as the clause ledger's **Raw expression**;
 a filter toggle stays a `FilterPill`).
+
+A filter with no fixed number of values (Flows' apps and folders) is a `PickerField` that opens a searchable
+`Modal`, never a row of pills: a filter panel in the docked band cannot scroll. Render the `Modal` beside the
+panel, not inside it. React events bubble through a portal, so Escape in the picker would close the panel too.
+
 `MenuItemRow` (`<div role="menuitem">` or `menuitemcheckbox`) and `PopoverOptionRow`
 (`<div role="option">`) are not buttons: a menu line needs `aria-checked` and a disabled item that stays
 visible and named, and a combobox (a text field with a pop-up list of options) option must not be interactive, because focus stays in the field

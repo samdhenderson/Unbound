@@ -22,6 +22,7 @@ import React from 'react';
 import type { BucketState } from '@/shared/scheduler/types';
 import { Badge } from '../shared';
 import { COOLDOWN_HATCH, QUEUED_DASHES, UNKNOWN_HATCH } from './hatches';
+import { bucketLabel } from './bucketLabel';
 
 /** Props for {@link BucketRow}. */
 export interface BucketRowProps {
@@ -35,11 +36,6 @@ export interface BucketRowProps {
   lowThresholdPercent: number;
   /** Milliseconds since the epoch, supplied by the bar's clock so every lane ticks together. */
   now: number;
-}
-
-/** Short bucket label: `/api/v1/users` reads as `users`. */
-function bucketLabel(bucket: string): string {
-  return bucket.replace(/^\/api\/v1\//, '');
 }
 
 /** Format a millisecond duration as a coarse `Xm Ys` / `Xs` countdown. */

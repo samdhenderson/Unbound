@@ -292,6 +292,8 @@ const chromeFake = {
     sendMessage: (_tabId?: number, message?: any) => Promise.resolve(respondToTabAction(message)),
     onActivated: listenerSlot,
     onUpdated: listenerSlot,
+    onRemoved: listenerSlot,
+    onReplaced: listenerSlot,
   },
   // useOktaTabContext resolves the active tab via the current window.
   windows: {

@@ -20,6 +20,7 @@ const CAPS: TaskCapabilities = {
   canNavigateTo: () => true,
   canDraftRule: () => true,
   canOpenUsersReport: () => true,
+  canFindGroupFlows: () => true,
 };
 
 /** Home's subject as the hook would hand it over, with spies for its verbs. */

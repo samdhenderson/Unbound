@@ -58,6 +58,7 @@ export function makeFakeCore(overrides: FakeCoreOverrides = {}): CoreApi {
     targetTabId: 1,
     sendMessage: vi.fn(),
     makeApiRequest: vi.fn().mockResolvedValue({ success: true, data: [], headers: {} }),
+    readWorkflows: vi.fn().mockResolvedValue({ success: false, status: 0 }),
     getCurrentUser: vi.fn().mockResolvedValue({ ...FAKE_ADMIN }),
     checkCancelled: vi.fn(),
     resetCancellation: vi.fn(),

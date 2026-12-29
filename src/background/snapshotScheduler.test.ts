@@ -69,6 +69,20 @@ describe('an Okta tab settling', () => {
     expect(sync).toHaveBeenCalledWith(expect.anything(), ORIGIN, 7, expect.any(Number), false);
   });
 
+  it('passes over a Workflows tab, on settling and on the alarm', async () => {
+    const { handlers, sync } = harness();
+    const workflows = tab(8, 'https://acme.workflows.okta.com/app/folders');
+
+    handlers.onTabUpdated(8, COMPLETE, workflows);
+    await settle();
+    expect(sync).not.toHaveBeenCalled();
+
+    tabsQuery.mockResolvedValue([workflows, tab(7, `${ORIGIN}/admin`)]);
+    await handlers.onAlarm({ name: SNAPSHOT_SYNC_ALARM } as chrome.alarms.Alarm);
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(sync).toHaveBeenCalledWith(expect.anything(), ORIGIN, 7, expect.any(Number), false);
+  });
+
   it('waits for the tab to settle rather than firing on the event', async () => {
     const { handlers, sync } = harness();
 

@@ -2,15 +2,7 @@
   "manifest_version": 3,
   "name": "Unbound for Okta",
   "description": "Why an Okta user or group has what it has, and bulk group, user and rule changes after you confirm. Runs in your own session.",
-  "permissions": [
-    "activeTab",
-    "storage",
-    "contextMenus",
-    "notifications",
-    "sidePanel",
-    "alarms",
-    "scripting"
-  ],
+  "permissions": ["storage", "contextMenus", "sidePanel", "alarms", "scripting"],
   "host_permissions": [
     "https://*.okta.com/*",
     "https://*.oktapreview.com/*",

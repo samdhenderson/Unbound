@@ -101,7 +101,7 @@ identity providers.
 ## Data Storage
 
 All storage is local to your browser. Nothing is stored on any external server.
-There are two storage areas: Chrome extension storage, and four IndexedDB
+There are two storage areas: Chrome extension storage, and five IndexedDB
 databases.
 
 ### Chrome extension storage
@@ -116,6 +116,8 @@ databases.
   profile or member list is stored either way. Each org holds at most 20
   collections of at most 2,000 entries each, and a save over either limit is
   refused rather than truncated.
+- Whether the Flows list shows folders or every flow. It holds nothing from
+  Okta Workflows.
 - Two true/false flags: whether the panel's first-run intro has played, and
   whether you have answered Home's invitation to the user guide.
 - **The working set** — the entities you pinned or recently viewed on the Home
@@ -149,15 +151,16 @@ databases.
   (`/api/v1/users?<withheld>`): its query is built from the condition values you
   typed, so it is never written, on any page of the search.
 
-`chrome.storage.session` holds one derived rate-limit threshold per org. It is
-discarded when the browser session ends.
+`chrome.storage.session` holds one derived rate-limit threshold per org, and what the
+panel read from Okta Workflows, so closing the panel does not mean reading it again.
+Chrome keeps this area in memory, and it is discarded when the browser session ends.
 
 `chrome.storage.sync` holds only the extension version and one default setting
 (the delay between operations), written once at install. No org data is ever placed in synced storage.
 
 ### IndexedDB
 
-The extension maintains four IndexedDB databases:
+The extension maintains five IndexedDB databases:
 
 **1. `okta-unbound-audit` — the operation audit trail.** One record for
 each of these operations the extension performs: remove deprovisioned users from a
@@ -211,6 +214,13 @@ Okta org describing how you want user profiles laid out: your category names,
 attribute ordering, which attributes are hidden, and display toggles. It stores
 attribute **names**, never attribute **values**.
 
+**5. `okta-unbound-flows` — the Okta Workflows list.** One list per Okta org, saved
+once you load flows: folder, flow and card names, the apps they use, whether each flow
+is on, its dates and its IDs. For each flow whose steps were read, it also holds the IDs
+and names of the groups those steps mention, and which steps they are. Flow
+descriptions, connection names and everything else typed into a step are left out. It
+has no expiry, and goes when you press **Clear saved flows**.
+
 ### Data held only in memory
 
 Group member lists, individual user records, MFA factor scans, and search results
@@ -221,6 +231,12 @@ group rules sit in the same cache, and they are also written to disk in the two
 places described above: the Rules tab's state and the org inventory. The rule
 builder's preview and its group scope do not use this cache; the two paragraphs
 below say where their users are held.
+
+What the extension reads from Okta Workflows (folder, flow and connection names,
+descriptions, and the values typed into a flow's steps, which can include secrets)
+is held in memory: in the side panel, and in `chrome.storage.session` until Chrome quits.
+Only the names described under `okta-unbound-flows` above are written to disk. None of
+it is written to a log or exported.
 
 When no search can narrow a rule condition, the rule builder offers **Preview
 within a group**. You pick a group; the extension first reads that group's member
@@ -262,11 +278,11 @@ are shown on screen only: they are never stored, logged, or exported.
 
 The extension communicates only with your own Okta org domain — for example
 `yourcompany.okta.com`, `yourcompany.oktapreview.com`, or
-`yourcompany.okta-emea.com` — using your existing authenticated browser session.
-There is exactly one network call site in the entire extension. It lives in the
-content script, it rejects any endpoint that is not a same-origin path on the
-Okta page you are on, and it permits only the HTTP methods GET, POST, PUT, PATCH
-and DELETE.
+`yourcompany.okta-emea.com`, and `yourcompany.workflows.okta.com` for Okta
+Workflows — using your existing authenticated browser session. Every request is
+made by the content script, and only to the site of the Okta page it is running
+on. It permits only the HTTP methods GET, POST, PUT, PATCH and DELETE, and only
+GET on Okta Workflows.
 
 The XSRF token is read fresh from the page's DOM at the moment each request is
 sent. It is never stored, never passed between extension components, and never
@@ -319,6 +335,8 @@ Retention differs per store. What is actually true today:
 | API request log                              | Newest 50 batches; older batches evicted                            |
 | Audit trail (IndexedDB)                      | 90 days; pruned by a daily background task                          |
 | Org inventory snapshot (IndexedDB)           | Indefinitely, refreshed in place                                    |
+| Workflows list (IndexedDB)                   | Until you clear it; replaced on each refresh                        |
+| Workflows steps (`chrome.storage.session`)   | Until Chrome quits or you clear them                                |
 | Export presets (IndexedDB)                   | Until you delete them                                               |
 | Profile layout preferences (IndexedDB)       | Until you reset them                                                |
 | In-memory caches (members, users, MFA scans) | Until the side panel closes                                         |
@@ -339,6 +357,8 @@ The controls available inside the extension are:
   layout preferences.
 - **Unpin / Forget** on a Home tab entry — removes that working-set entry.
 - **Delete collection** — removes a saved collection.
+- **Clear saved flows** in the Flows tab — deletes everything kept from Okta Workflows
+  for the org you are on.
 
 There is currently no in-app control that clears the IndexedDB audit trail or the
 org inventory snapshot, and no single "delete everything" button. The audit trail
@@ -346,16 +366,18 @@ ages out at 90 days on its own; the org inventory does not age out. Data from an
 org you previously connected to remains stored under that org's origin key.
 
 **Removing the extension deletes all of it.** Uninstalling Unbound for Okta causes
-Chrome to delete the extension's Chrome storage and all four of its IndexedDB
+Chrome to delete the extension's Chrome storage and all five of its IndexedDB
 databases. That is the reliable way to remove everything the extension has stored.
 
 ## Permissions
 
 The extension requests these Chrome permissions:
 
-- **Host access to `*.okta.com`, `*.oktapreview.com`, `*.okta-emea.com`** and
-  **`activeTab`** — to read the Okta admin page you are on and to make API calls
-  to your org. No other host is requested, and none can be reached.
+- **Host access to `*.okta.com`, `*.oktapreview.com`, `*.okta-emea.com`** — to
+  read your open Okta admin page and to make API calls to your org, including
+  while another tab is in front. No other host is requested, and none can be
+  reached. You can open the panel from any page, but the extension cannot read
+  that page or its address.
 - **`scripting`** — solely to re-inject the extension's own content script into
   already-open Okta tabs after the extension is installed or updated, so you do
   not have to reload each tab manually. The files and target pages are read back
@@ -366,8 +388,6 @@ The extension requests these Chrome permissions:
 - **`alarms`** — for three background maintenance tasks: pruning the audit trail
   daily, pruning expired tab state hourly, and refreshing the org inventory.
 - **`contextMenus`** — for the right-click "Open Unbound for Okta" entry.
-- **`notifications`** — for a single message shown when you click the extension
-  icon while not on an Okta page.
 
 ## Changes to This Policy
 

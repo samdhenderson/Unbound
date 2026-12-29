@@ -21,7 +21,14 @@
 import { createLogger } from '../utils/logger';
 import { flushAllPending, recordRequest } from '../requestLog';
 import { OperationCancelledError } from './cancellation';
-import { RateLimitDetector, bucketOf, percentRemaining } from './rateLimitDetector';
+import {
+  RateLimitDetector,
+  WORKFLOWS_BUCKET,
+  bucketOf,
+  percentRemaining,
+} from './rateLimitDetector';
+import { WORKFLOWS_ROUTES } from '../workflows/reads';
+import type { WorkflowsRead } from '../workflows/types';
 import { PlanRegistry, type PlanDeclaration, type PlanEstimate } from './plan';
 import { isSessionExpired, normalizeRequestResult } from './requestResult';
 import type {
@@ -99,6 +106,20 @@ const MAX_REMEMBERED_BUCKETS = 12;
  */
 const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429]);
 
+/** What a caller asks for; the scheduler adds the rest of {@link QueuedRequest}. */
+type RequestSpec = Pick<
+  QueuedRequest,
+  | 'endpoint'
+  | 'method'
+  | 'body'
+  | 'tabId'
+  | 'priority'
+  | 'reason'
+  | 'planId'
+  | 'logQuery'
+  | 'workflowsRead'
+>;
+
 /**
  * Priority queue and executor for Okta API requests. One instance is created in
  * the background worker; the processing loop starts in the constructor.
@@ -170,6 +191,11 @@ export class ApiScheduler {
    * orgs open has not lost both because one expired.
    */
   private expiredSessions: Map<number, RequestFailure> = new Map();
+  /**
+   * The same for tabs on Okta Workflows, whose session is its own. Never published: the panel
+   * reads `expiredSessionTabIds` as the Okta session, and a pane waits on it to reload.
+   */
+  private expiredWorkflowsSessions: Map<number, RequestFailure> = new Map();
 
   // Metrics
   private metrics: SchedulerMetrics = {
@@ -256,9 +282,41 @@ export class ApiScheduler {
     planId?: string,
     logQuery?: boolean,
   ): Promise<RequestResult> {
+    return this.enqueue({
+      endpoint,
+      method,
+      body,
+      tabId,
+      priority,
+      reason,
+      planId,
+      logQuery,
+    });
+  }
+
+  /**
+   * Enqueue one read of an Okta Workflows tab. Same queue, limits, plans, cancellation and
+   * session suspension as {@link scheduleRequest}, in the Workflows bucket.
+   *
+   * @param read - A read already checked by `parseWorkflowsRead`.
+   */
+  async scheduleWorkflowsRead(
+    read: WorkflowsRead,
+    options: Pick<RequestSpec, 'tabId' | 'priority' | 'reason' | 'planId'>,
+  ): Promise<RequestResult> {
+    return this.enqueue({
+      ...options,
+      endpoint: WORKFLOWS_ROUTES[read.kind],
+      method: 'GET',
+      workflowsRead: read,
+    });
+  }
+
+  private async enqueue(spec: RequestSpec): Promise<RequestResult> {
+    const { endpoint, method, tabId, priority, planId, logQuery } = spec;
     // A request belonging to a cancelled operation never enters the queue — the
     // one place the plan ledger is authoritative rather than advisory.
-    if (planId && this.cancelledPlans.includes(planId)) {
+    if (this.isPlanCancelled(planId)) {
       throw new OperationCancelledError();
     }
 
@@ -266,12 +324,12 @@ export class ApiScheduler {
     // out. Settle against the known 401 rather than spending a request to
     // rediscover it; settled, not rejected, because callers already
     // handle a `RequestResult` failure.
-    const expired = this.expiredSessions.get(tabId);
+    const expired = this.expiredSessionsFor(spec).get(tabId);
     if (expired && !this.canProbe(tabId)) {
       return this.sessionExpiredFailure(expired);
     }
 
-    const dedupKey = this.getGetDedupKey(method, endpoint, tabId);
+    const dedupKey = this.getGetDedupKey(spec);
 
     // Coalesce an identical in-flight/queued GET onto the leader's result.
     if (dedupKey) {
@@ -290,16 +348,9 @@ export class ApiScheduler {
 
     return new Promise((resolve, reject) => {
       const request: QueuedRequest = {
+        ...spec,
         id: this.generateRequestId(),
-        endpoint,
-        method,
-        body,
-        priority,
-        tabId,
         timestamp: Date.now(),
-        reason,
-        planId,
-        logQuery,
         resolve: (result: RequestResult) => resolve(result),
         reject,
         retryCount: 0,
@@ -350,10 +401,12 @@ export class ApiScheduler {
   /**
    * Coalescing key for an idempotent GET, or `null` for mutations. Includes the
    * full endpoint so query strings stay distinct, and the tabId so identical
-   * paths against different orgs never share one response.
+   * paths against different orgs never share one response. A Workflows read is keyed by the
+   * read, because its endpoint leaves the ids out.
    */
-  private getGetDedupKey(method: string, endpoint: string, tabId: number): string | null {
-    return method.toUpperCase() === 'GET' ? `GET ${tabId} ${endpoint}` : null;
+  private getGetDedupKey(spec: RequestSpec): string | null {
+    if (spec.workflowsRead) return `WORKFLOWS ${spec.tabId} ${JSON.stringify(spec.workflowsRead)}`;
+    return spec.method.toUpperCase() === 'GET' ? `GET ${spec.tabId} ${spec.endpoint}` : null;
   }
 
   /** Insert into the queue in priority order (interactive > high > normal > low). */
@@ -457,12 +510,18 @@ export class ApiScheduler {
    *
    * An observed bucket answers for itself. An unobserved one falls back to the
    * most-restrictive observation anywhere, since it has no budget of its own to
-   * plead.
+   * plead. Workflows always answers for itself: an Okta org reading says nothing
+   * about a Workflows budget, so it must not hold a Workflows read back.
    */
-  private gateKeyFor(request: QueuedRequest): { key: string; observed: boolean } {
-    const bucket = bucketOf(request.endpoint);
-    const observed = this.rateLimitDetector.getForBucket(bucket) !== null;
-    return { key: observed ? bucket : GLOBAL_GATE, observed };
+  private gateKeyFor(bucket: string): { key: string; ownGate: boolean } {
+    const ownGate =
+      bucket === WORKFLOWS_BUCKET || this.rateLimitDetector.getForBucket(bucket) !== null;
+    return { key: ownGate ? bucket : GLOBAL_GATE, ownGate };
+  }
+
+  /** In-flight requests that may be spending the Okta org's budget: all but Workflows reads. */
+  private activeInOrg(): number {
+    return this.activeRequests.size - this.activeInBucket(WORKFLOWS_BUCKET);
   }
 
   /**
@@ -495,9 +554,9 @@ export class ApiScheduler {
    * the caller must arm this request's gate.
    */
   private gateFor(request: QueuedRequest): 'go' | 'gated' | 'cooldown' {
-    const { key, observed } = this.gateKeyFor(request);
-    const bucket = observed ? key : undefined;
     const ownBucket = bucketOf(request.endpoint);
+    const { key, ownGate } = this.gateKeyFor(ownBucket);
+    const bucket = ownGate ? key : undefined;
     const inFlightHere = this.activeInBucket(ownBucket);
 
     // The seat cap is keyed on the endpoint's real bucket whether or not Okta
@@ -527,8 +586,8 @@ export class ApiScheduler {
     // In-flight requests have spent budget no header has counted yet, so they
     // are subtracted from `remaining` before the comparison. An observed bucket
     // is charged only its own in-flight count; the global backstop is charged
-    // the full total, since any unobserved family might be the one paying.
-    const inFlightCharge = observed ? inFlightHere : this.activeRequests.size;
+    // the org's full total, since any unobserved family might be the one paying.
+    const inFlightCharge = ownGate ? inFlightHere : this.activeInOrg();
 
     if (
       this.rateLimitDetector.isApproachingLimit(
@@ -570,7 +629,9 @@ export class ApiScheduler {
         }
         // Crossing the soft threshold arms this request's gate; it stays
         // queued and the scan continues into other buckets.
-        if (verdict === 'cooldown') this.enterCooldown(this.gateKeyFor(this.queue[i]).key);
+        if (verdict === 'cooldown') {
+          this.enterCooldown(this.gateKeyFor(bucketOf(this.queue[i].endpoint)).key);
+        }
       }
 
       // Nothing in the queue may run yet. `cooldown` is reported only when a
@@ -718,10 +779,15 @@ export class ApiScheduler {
    */
   private observeSessionHealth(request: QueuedRequest, result: RequestResult): void {
     if (isSessionExpired(result)) {
-      this.suspendSession(request.tabId, result as RequestFailure);
+      this.suspendSession(request, result as RequestFailure);
     } else if (result.success) {
-      this.resumeSession(request.tabId);
+      this.resumeSession(request);
     }
+  }
+
+  /** The suspensions a request answers to: its own site's, Okta or Workflows. */
+  private expiredSessionsFor({ workflowsRead }: RequestSpec): Map<number, RequestFailure> {
+    return workflowsRead ? this.expiredWorkflowsSessions : this.expiredSessions;
   }
 
   /**
@@ -732,16 +798,20 @@ export class ApiScheduler {
    * may already have reached Okta. Nothing is remembered for replay: re-issuing
    * writes after a re-authentication would re-run an abandoned operation.
    *
-   * @param tabId - The tab whose session ended.
+   * @param request - The request whose tab's session ended.
    * @param failure - The 401 that proved it.
    */
-  private suspendSession(tabId: number, failure: RequestFailure): void {
-    if (this.expiredSessions.has(tabId)) return;
-    this.expiredSessions.set(tabId, failure);
+  private suspendSession(request: QueuedRequest, failure: RequestFailure): void {
+    const { tabId } = request;
+    const expired = this.expiredSessionsFor(request);
+    if (expired.has(tabId)) return;
+    expired.set(tabId, failure);
 
-    const stranded = this.queue.filter((queued) => queued.tabId === tabId);
+    const isStranded = (queued: QueuedRequest) =>
+      queued.tabId === tabId && this.expiredSessionsFor(queued) === expired;
+    const stranded = this.queue.filter(isStranded);
     if (stranded.length > 0) {
-      this.queue = this.queue.filter((queued) => queued.tabId !== tabId);
+      this.queue = this.queue.filter((queued) => !isStranded(queued));
     }
 
     // Identifiers and outcomes only — no token, no body, no PII.
@@ -766,8 +836,9 @@ export class ApiScheduler {
    * nothing polls a dead session. The evidence arrives via the one probe per
    * round that {@link canProbe} still lets through.
    */
-  private resumeSession(tabId: number): void {
-    if (!this.expiredSessions.delete(tabId)) return;
+  private resumeSession(request: QueuedRequest): void {
+    const { tabId } = request;
+    if (!this.expiredSessionsFor(request).delete(tabId)) return;
     log.info('Okta session is answering again; resuming', { tabId });
     this.notifyStateChange();
     this.startProcessing();
@@ -781,6 +852,7 @@ export class ApiScheduler {
    * @param tabId - The tab Chrome reported removed.
    */
   forgetTab(tabId: number): void {
+    this.expiredWorkflowsSessions.delete(tabId);
     if (!this.expiredSessions.delete(tabId)) return;
     log.debug('Forgot expired session for a closed tab', { tabId });
     this.notifyStateChange();
@@ -860,13 +932,17 @@ export class ApiScheduler {
         reject(new Error('Request timeout'));
       }, this.config.requestTimeout);
 
+      const message = request.workflowsRead
+        ? { action: 'readWorkflows', read: request.workflowsRead }
+        : {
+            action: 'makeApiRequest',
+            endpoint: request.endpoint,
+            method: request.method,
+            body: request.body,
+          };
+
       chrome.tabs
-        .sendMessage(request.tabId, {
-          action: 'makeApiRequest',
-          endpoint: request.endpoint,
-          method: request.method,
-          body: request.body,
-        })
+        .sendMessage(request.tabId, message)
         .then((response) => {
           clearTimeout(timeout);
           // The message payload is untyped `any`, and some content-script
@@ -883,6 +959,10 @@ export class ApiScheduler {
 
   /** Re-queue a failed request at `high` priority after exponential backoff. */
   private async retryRequest(request: QueuedRequest, _error: unknown): Promise<void> {
+    const generation = this.cancelGeneration;
+    const isStopped = () =>
+      this.cancelGeneration !== generation || this.isPlanCancelled(request.planId);
+
     request.retryCount++;
     this.metrics.retriedRequests++;
 
@@ -895,13 +975,12 @@ export class ApiScheduler {
       delayMs: backoffDelay,
     });
 
-    const generation = this.cancelGeneration;
-    await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+    if (!isStopped()) await new Promise((resolve) => setTimeout(resolve, backoffDelay));
     this.activeRequests.delete(request.id);
 
-    // If the queue was cleared (a user Cancel) while we slept, reject instead of
-    // reviving, so the awaiting operation loop unwinds.
-    if (this.cancelGeneration !== generation) {
+    // If the queue was cleared or this operation was cancelled, before or while we
+    // slept, reject instead of reviving, so the awaiting operation loop unwinds.
+    if (isStopped()) {
       request.reject(new OperationCancelledError());
       this.notifyStateChange();
       return;
@@ -929,15 +1008,17 @@ export class ApiScheduler {
    * (`shared/scheduler/rateLimitDetector`) returns `null` and the question falls
    * through to the most-restrictive observation *anywhere* — never calm.
    * That is a different bucket, which has counted none of this
-   * scheduler's in-flight work, so it takes the pessimistic whole-map charge,
+   * scheduler's in-flight work, so it takes the pessimistic whole-org charge,
    * exactly as `gateFor`'s global backstop does.
    */
   private shouldEnterCooldown(info: RateLimitInfo, settlingId: string): boolean {
     const percent = percentRemaining(info, this.activeInBucket(info.bucket, settlingId));
     if (percent === null) {
+      // An unusable Workflows quota has no other Workflows reading to fall back to.
+      if (info.bucket === WORKFLOWS_BUCKET) return false;
       return this.rateLimitDetector.isApproachingLimit(
         this.config.minRemainingThreshold,
-        this.activeRequests.size,
+        this.activeInOrg(),
       );
     }
     return percent <= this.config.minRemainingThreshold;
@@ -955,9 +1036,9 @@ export class ApiScheduler {
    * gate extends it only if the new end is later.
    */
   private enterCooldown(gate: string = GLOBAL_GATE): void {
+    const own = gate === GLOBAL_GATE ? null : this.rateLimitDetector.getForBucket(gate);
     const info =
-      (gate === GLOBAL_GATE ? null : this.rateLimitDetector.getForBucket(gate)) ??
-      this.rateLimitDetector.getMostRestrictive();
+      own ?? (gate === WORKFLOWS_BUCKET ? null : this.rateLimitDetector.getMostRestrictive());
 
     const resetWaitTime = info ? this.rateLimitDetector.getMillisecondsUntilReset(info) : 0;
     const cooldownDuration =
@@ -1164,20 +1245,13 @@ export class ApiScheduler {
     for (const bucket of this.plans.plannedBuckets()) buckets.add(bucket);
     for (const bucket of this.rememberedBuckets.keys()) buckets.add(bucket);
 
-    const globalGateEndsAt = this.isGated(GLOBAL_GATE)
-      ? (this.cooldowns.get(GLOBAL_GATE) as number)
-      : null;
-
     const states: BucketState[] = [...buckets].map((bucket) => {
       const info = this.rateLimitDetector.getForBucket(bucket);
 
       // Same question `gateKeyFor` asks at dispatch: an observed bucket answers
       // for itself, an unobserved one falls back to the global backstop.
-      const gatedUntil = info
-        ? this.isGated(bucket)
-          ? (this.cooldowns.get(bucket) as number)
-          : null
-        : globalGateEndsAt;
+      const { key } = this.gateKeyFor(bucket);
+      const gatedUntil = this.isGated(key) ? (this.cooldowns.get(key) as number) : null;
 
       return {
         bucket,
@@ -1237,7 +1311,7 @@ export class ApiScheduler {
    * Cancel one operation: close its plan and drop **only** the queued requests
    * that declared themselves part of it. Narrower than {@link clearQueue},
    * which drains everything. In-flight requests are left to settle, since they have
-   * already spent their budget.
+   * already spent their budget; one that fails is not retried.
    *
    * @returns How many queued requests were dropped.
    */
@@ -1271,6 +1345,10 @@ export class ApiScheduler {
     if (this.cancelledPlans.length > MAX_CANCELLED_PLANS) {
       this.cancelledPlans.shift();
     }
+  }
+
+  private isPlanCancelled(planId: string | undefined): boolean {
+    return planId !== undefined && this.cancelledPlans.includes(planId);
   }
 
   /** A copy of the current metrics. */

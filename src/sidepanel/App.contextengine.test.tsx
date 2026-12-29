@@ -1,9 +1,9 @@
 /**
  * App-level tests for the single context engine.
  *
- * These pin **one** `chrome.tabs.onUpdated` listener and **one** origin resolution
- * per navigation, with detection landing on the new entity afterwards. Nothing in
- * the panel suspends the engine.
+ * These pin **one** engine `chrome.tabs.onUpdated` listener (beside the one that follows
+ * the Workflows tab) and **one** origin resolution per navigation, with detection landing on
+ * the new entity afterwards. Nothing in the panel suspends the engine.
  *
  * Message passing is chrome-based, so MSW does not apply; the chrome surface is
  * mocked the way `App.tabpersistence.test.tsx` does, and `idb` is faked because
@@ -15,6 +15,7 @@ import App from './App';
 import { ProgressProvider } from './contexts/ProgressContext';
 import { WELCOME_SEEN_STORAGE_KEY } from '../shared/storage/welcomeStore';
 import { GREETING_PLAYED_STORAGE_KEY } from '../shared/storage/greetingStore';
+import { selectionStore } from './selection/selectionStore';
 
 const ORIGIN = 'https://example.okta.com';
 
@@ -87,6 +88,8 @@ beforeEach(() => {
       sendMessage: tabsSendMessage,
       onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
       onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
+      onReplaced: { addListener: vi.fn(), removeListener: vi.fn() },
     },
     windows: { getCurrent: vi.fn(async () => ({ id: 1 })) },
     storage: {
@@ -119,7 +122,33 @@ const renderApp = () =>
   );
 
 describe('App context engine', () => {
-  it('probes the live tab once per navigation, from one listener', async () => {
+  it('keeps the Selection when the org’s admin host stands in for its plain one', async () => {
+    let origin = ORIGIN;
+    tabsSendMessage.mockImplementation(async (_tabId: number, msg: { action: string }) => {
+      if (msg.action === 'getOktaOrigin') return { success: true, data: origin };
+      if (msg.action === 'getGroupInfo') {
+        return { success: true, data: origin === ORIGIN ? ENGINEERING : FINANCE };
+      }
+      return { success: false };
+    });
+    renderApp();
+    const offer = await screen.findByRole('group', { name: 'Okta tab offer' });
+    expect(offer).toHaveTextContent('Engineering');
+    selectionStore.toggle({ kind: 'user', id: '00uFAKE1', name: 'Ada Example' });
+
+    origin = 'https://example-admin.okta.com';
+    navigateTo(`${origin}/admin/group/00g2`);
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Okta tab offer' })).toHaveTextContent('Finance'),
+    );
+    expect(selectionStore.getSnapshot().picked).toHaveLength(1);
+
+    origin = 'https://example-two.okta.com';
+    navigateTo(`${origin}/admin/group/00g2`);
+    await waitFor(() => expect(selectionStore.getSnapshot().picked).toHaveLength(0));
+  });
+
+  it('probes the live tab once per navigation, from one engine', async () => {
     renderApp();
 
     // The panel top's offer naming the group is the proof the probe landed and reached
@@ -129,8 +158,10 @@ describe('App context engine', () => {
       'Engineering',
     );
 
-    // One engine means one listener and one `getOktaOrigin` round trip per boot.
-    expect(updateListeners()).toHaveLength(1);
+    // One engine means one listener and one `getOktaOrigin` round trip per boot. The
+    // second listener is `useWorkflowsTab`'s, which follows the org's Workflows tab and
+    // probes nothing; it attaches once the org is known. A second engine would make three.
+    await waitFor(() => expect(updateListeners()).toHaveLength(2));
     expect(originCalls()).toBe(1);
 
     const before = originCalls();
@@ -141,5 +172,6 @@ describe('App context engine', () => {
       expect(screen.getByRole('group', { name: 'Okta tab offer' })).toHaveTextContent('Finance'),
     );
     expect(originCalls()).toBe(before + 1);
+    expect(updateListeners()).toHaveLength(2);
   });
 });

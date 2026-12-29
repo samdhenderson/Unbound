@@ -89,6 +89,7 @@ detected page is never such an object.
 | Export    | Give me the evidence                           | Done; capped                                                            |
 | History   | What changed, and can I undo it?               | Shipped                                                                 |
 | Policies  | How do people sign in to these apps?           | Has a detail rung                                                       |
+| Flows     | Which flow does this, and where is it?         | Has a detail rung; read-only                                            |
 | Selection | What have I ticked, and what can I do with it? | Shipped; in Go to even with nothing ticked                              |
 | Explorer  | (developer tool)                               | Disabled: `FEATURE_FLAGS.explorer` is `false`, so it has no Go to entry |
 
@@ -98,7 +99,9 @@ one list rung, one detail rung, one word per concept, one export path
 [component-primitives.md](./component-primitives.md), the rung's half is
 [page-shell.md](./page-shell.md) and [action-bars.md](./action-bars.md), and the
 words are in [claims.md](./claims.md). A policy's rules live on its own
-read-only rung, not under every app it governs.
+read-only rung, not under every app it governs. Flows follows the same grammar for an
+object that lives in Okta Workflows rather than the org, so it has no Home kind, no
+Selection and no export.
 
 ### Home
 
