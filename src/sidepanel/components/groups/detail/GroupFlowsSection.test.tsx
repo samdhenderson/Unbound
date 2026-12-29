@@ -245,6 +245,20 @@ describe('GroupFlowsSection', () => {
     expect(screen.getByText('2 flows not read.')).toBeInTheDocument();
   });
 
+  it('says nothing matched in what was read, and what that leaves out', () => {
+    const { unmount } = show({ list: listed(), contents: UNREAD_FIELD });
+    expect(screen.getByText(/^No match in the 3 flows read\./)).toHaveTextContent(KEPT_BACK);
+    unmount();
+
+    const oneRead = new Map([...NONE_HOLD].filter(([id]) => id === 11));
+    const partly = show({ list: listed(), contents: oneRead });
+    expect(screen.getByText(/^No match in the 1 flow read\./)).toBeInTheDocument();
+    partly.unmount();
+
+    show({ list: listed(), contents: oneRead, savedMentions: saved() });
+    expect(screen.queryByText(/^No match/)).not.toBeInTheDocument();
+  });
+
   it('names what it does not search, only where it says none', () => {
     const { unmount } = show({ list: listed(), contents: NONE_HOLD });
     expect(screen.getByText(KEPT_BACK)).toHaveTextContent(

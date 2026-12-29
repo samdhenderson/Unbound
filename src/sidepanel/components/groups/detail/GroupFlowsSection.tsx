@@ -66,6 +66,8 @@ const Results: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store
     unreadFields === null;
   const onOnly = coverage.offUnread.length > 0;
   const matches = onOnly ? rows.filter(({ flow }) => flow.on).length : rows.length;
+  const partialMiss =
+    !busy && !complete && coverage.read > 0 && rows.length === 0 && earlier.rows.length === 0;
   const notRead = coverage.unread.length + coverage.offUnread.length + coverage.failed;
   const flowFailures = [...catalog.flows.keys()].flatMap((id) => {
     const state = contents.get(id);
@@ -116,6 +118,12 @@ const Results: React.FC<{ store: FlowsStore; group: MentionedGroup }> = ({ store
           {onOnly
             ? 'No step in a flow that is on mentions this group by id or name.'
             : 'No flow step mentions this group by id or name.'}{' '}
+          {KEPT_BACK} {NOT_TYPED}
+        </p>
+      )}
+      {partialMiss && (
+        <p className="text-sm text-neutral-500">
+          {`No match in the ${pluralize(coverage.read, { one: 'flow', other: 'flows' })} read.`}{' '}
           {KEPT_BACK} {NOT_TYPED}
         </p>
       )}

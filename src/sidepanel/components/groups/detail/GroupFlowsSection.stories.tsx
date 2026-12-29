@@ -58,6 +58,11 @@ export const ReadAndSaved = withStore({
   savedMentions: saved(),
 });
 export const PartlyLoaded = withStore({ list: listed(), contents: ONE_FAILED });
+/** Nothing matched, and some flows are still to be read. */
+export const NoMatchYet = withStore({
+  list: listed(),
+  contents: new Map([...NONE_HOLD].slice(0, 1)),
+});
 export const NoMatch: Story = {
   ...withStore({ list: listed(), contents: NONE_HOLD }),
   play: async ({ canvasElement }) => {
