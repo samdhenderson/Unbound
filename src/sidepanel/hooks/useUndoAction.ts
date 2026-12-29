@@ -42,9 +42,7 @@ import { createLogger } from '../../shared/utils/logger';
 import { readFailureOfStatus } from '../../shared/readFailure';
 import { readFailureText } from '../components/shared/readFailureText';
 import type {
-  BulkProfileUserCapture,
   BulkUpdateUserProfileMetadata,
-  CapturedAttribute,
   RuleTargetsState,
   UndoAction,
   UpdateRuleConditionMetadata,
@@ -52,7 +50,12 @@ import type {
 } from '../../shared/undoTypes';
 
 import {
-  NOT_UNDOABLE_STATUS,
+  restorableChanges,
+  restorableUsers,
+  undoabilityOf,
+  type Undoability,
+} from '../../shared/undoability';
+import {
   NOT_UNDOABLE_TEXT,
   NOT_UNDOABLE_TYPE,
   type NotUndoableCode,
@@ -161,67 +164,7 @@ export interface UseUndoActionReturn {
   /** Id of the action currently being undone, or null. */
   undoingActionId: string | null;
   /** Pure: can this entry be undone at all, and if not, why? */
-  undoability: (
-    action: UndoAction,
-  ) =>
-    | { undoable: true; restorable: number; total: number }
-    | { undoable: false; code: NotUndoableCode };
-}
-
-/**
- * A captured change that still has its prior state, with the optionality gone.
- * `CapturedAttribute` types `beforeDisplay`/`beforeRaw` as optional because they
- * are absent, not empty, when the capture policy dropped an over-cap value.
- * Narrowing once at the filter keeps a `?? ''` from turning "not captured" into
- * "was empty".
- */
-interface RestorableChange {
-  name: string;
-  label: string;
-  beforeDisplay: string;
-  beforeRaw: unknown;
-  afterDisplay: string;
-}
-
-/**
- * Keep only the changes whose prior state was captured faithfully.
- *
- * @param changes - Every attribute the original write touched.
- * @returns The subset that can be restored, in the original order.
- */
-function restorableChanges(changes: readonly CapturedAttribute[]): RestorableChange[] {
-  const restorable: RestorableChange[] = [];
-  for (const change of changes) {
-    // `restorable` is the contract; the `undefined` check is what proves it to
-    // the type system, and guards a hand-written entry that disagrees with itself.
-    if (
-      !change.restorable ||
-      change.beforeDisplay === undefined ||
-      change.afterDisplay === undefined
-    ) {
-      continue;
-    }
-    restorable.push({
-      name: change.name,
-      label: change.label,
-      beforeDisplay: change.beforeDisplay,
-      beforeRaw: change.beforeRaw,
-      afterDisplay: change.afterDisplay,
-    });
-  }
-  return restorable;
-}
-
-/** The users of a bulk entry whose prior value was captured faithfully. */
-function restorableUsers(
-  metadata: BulkUpdateUserProfileMetadata,
-): (BulkProfileUserCapture & { beforeRaw: unknown })[] {
-  // The `restorable` flag is the contract; the presence check is what proves it
-  // to the type system and guards an entry that disagrees with itself.
-  return metadata.users.filter(
-    (user): user is BulkProfileUserCapture & { beforeRaw: unknown } =>
-      user.restorable && 'beforeRaw' in user,
-  );
+  undoability: (action: UndoAction) => Undoability;
 }
 
 /**
@@ -642,61 +585,13 @@ export function useUndoAction({ targetTabId }: UseUndoActionOptions): UseUndoAct
   const api = useOktaApi({ targetTabId: targetTabId ?? null });
   const [undoingActionId, setUndoingActionId] = useState<string | null>(null);
 
-  const undoability = useCallback<UseUndoActionReturn['undoability']>((action) => {
-    if (action.status !== 'completed') {
-      return { undoable: false, code: NOT_UNDOABLE_STATUS[action.status] };
-    }
-
-    const metadata = action.metadata;
-    if (metadata.type === 'BULK_UPDATE_USER_PROFILE') {
-      // A bulk entry counts people where a single-user entry counts attributes:
-      // one run, one attribute, a cohort of prior values.
-      if (metadata.afterDisplay === undefined) {
-        return { undoable: false, code: 'restore-has-no-undo' };
-      }
-      const restorable = restorableUsers(metadata).length;
-      if (restorable === 0) return { undoable: false, code: 'nothing-captured-bulk' };
-      return {
-        undoable: true,
-        restorable,
-        total: metadata.users.length + metadata.unconfirmedUserIds.length,
-      };
-    }
-
-    if (metadata.type === 'UPDATE_RULE_TARGETS') {
-      // One rule, put back whole: its previous groups (and name) in one edit.
-      return { undoable: true, restorable: 1, total: 1 };
-    }
-
-    if (metadata.type === 'UPDATE_RULE_CONDITION') {
-      // One rule, put back whole: its previous name, groups and condition. An
-      // entry with no previous expression has nothing a restore could write.
-      if (metadata.before.expression.trim() === '') {
-        return { undoable: false, code: 'no-previous-condition' };
-      }
-      return { undoable: true, restorable: 1, total: 1 };
-    }
-
-    if (metadata.type !== 'UPDATE_USER_PROFILE') {
-      return { undoable: false, code: NOT_UNDOABLE_TYPE[metadata.type] };
-    }
-
-    const total = metadata.changes.length;
-    const restorable = restorableChanges(metadata.changes).length;
-    if (restorable === 0) {
-      return { undoable: false, code: 'nothing-captured' };
-    }
-
-    return { undoable: true, restorable, total };
-  }, []);
-
   const undo = useCallback<UseUndoActionReturn['undo']>(
     async (action) => {
       // Short-circuits before anything is requested from Okta: an entry the
       // history already shows as undone must not cost a rate-limit slot.
       if (action.status === 'undone') return { kind: 'already-undone' };
 
-      const verdict = undoability(action);
+      const verdict = undoabilityOf(action);
       if (!verdict.undoable) return notUndoable(verdict.code);
 
       const metadata = action.metadata;
@@ -744,7 +639,7 @@ export function useUndoAction({ targetTabId }: UseUndoActionOptions): UseUndoAct
         }
       }
 
-      // `undoability` already established this, but the narrowing does not travel
+      // `undoabilityOf` already established this, but the narrowing does not travel
       // across the call — and the `Record` lookup keeps the exhaustiveness guarantee.
       if (metadata.type !== 'UPDATE_USER_PROFILE') {
         return notUndoable(NOT_UNDOABLE_TYPE[metadata.type]);
@@ -873,8 +768,8 @@ export function useUndoAction({ targetTabId }: UseUndoActionOptions): UseUndoAct
         setUndoingActionId(null);
       }
     },
-    [api, undoability],
+    [api],
   );
 
-  return { undo, undoingActionId, undoability };
+  return { undo, undoingActionId, undoability: undoabilityOf };
 }

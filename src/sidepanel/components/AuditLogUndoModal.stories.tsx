@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import AuditLogUndoModal from './AuditLogUndoModal';
-import type { CapturedAttribute, UndoAction } from '../../shared/undoTypes';
+import type { BulkProfileUserCapture, CapturedAttribute, UndoAction } from '../../shared/undoTypes';
 
 const captured = (name: string, before: string, after: string): CapturedAttribute => ({
   name,
@@ -54,6 +54,48 @@ const partiallyRestorable = entry([
   captured('title', 'Intern', 'Engineer'),
   omitted('notes', 'Another long note', 'too-many'),
   captured('city', '', 'Berlin'),
+]);
+
+/** A bulk run: one attribute set to one value, over users who held different ones before. */
+const bulkEntry = (
+  users: BulkProfileUserCapture[],
+  unconfirmedUserIds: string[] = [],
+): UndoAction => ({
+  id: 'action_bulk_profile',
+  type: 'BULK_UPDATE_USER_PROFILE',
+  timestamp: Date.now() - 5 * 60 * 1000,
+  description: `Set Department on ${users.length} users`,
+  status: 'completed',
+  metadata: {
+    type: 'BULK_UPDATE_USER_PROFILE',
+    attributeName: 'department',
+    attributeLabel: 'Department',
+    afterDisplay: 'Engineering',
+    users,
+    unconfirmedUserIds,
+  },
+});
+
+/** One user of a bulk run whose previous value was kept; `null` is an attribute that was unset. */
+const bulkUser = (index: number, before: string | null): BulkProfileUserCapture => ({
+  userId: `00uFAKEbulk${index}`,
+  beforeRaw: before,
+  restorable: true,
+});
+
+/** One user of a bulk run whose previous value was over the capture cap. */
+const bulkOmitted = (index: number): BulkProfileUserCapture => ({
+  userId: `00uFAKEbulk${index}`,
+  restorable: false,
+  omitted: 'too-large',
+});
+
+const bulkRestorable = bulkEntry([
+  bulkUser(1, 'Platform'),
+  bulkUser(2, 'Sales'),
+  bulkUser(3, 'Platform'),
+  bulkUser(4, null),
+  bulkUser(5, 'Platform'),
 ]);
 
 /** A rule target-group edit that added one group and renamed the rule. */
@@ -113,7 +155,9 @@ const meta = {
           'attribute issues a new update that happens to set the old value, and the dialog ' +
           'says so.\n\n' +
           'The confirm body lists every attribute `after → before`, naming any whose prior ' +
-          'value was never captured. The `drifted` body is a refusal with no confirm button, ' +
+          'value was never captured. A bulk run states its attribute, how many people go back, ' +
+          'and each previous value with its count. An entry with nothing to restore says why and ' +
+          'has no confirm button. The `drifted` body is a refusal with no confirm button, ' +
           'and shows attribute names only, never values.',
       },
     },
@@ -275,6 +319,80 @@ export const RuleConditionDrifted: Story = {
     const canvas = within(canvasElement.ownerDocument.body);
     await expect(canvas.getByRole('dialog', { name: 'Undo refused' })).toBeVisible();
     await expect(canvas.getByText('Open the rule to check its current definition.')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Restore' })).toBeNull();
+  },
+};
+
+/** A bulk run going back: the attribute, how many people, and each previous value with its count. */
+export const BulkProfile: Story = {
+  args: { action: bulkRestorable },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await expect(
+      canvas.getByText('Department will be set back to its previous value on 5 users.'),
+    ).toBeVisible();
+    const rows = canvas.getAllByRole('listitem').map((row) => row.textContent);
+    await expect(rows).toEqual([
+      '3 usersEngineering →  will be restored to Platform',
+      '1 userEngineering →  will be restored to Sales',
+      '1 userEngineering →  will be restored to empty',
+    ]);
+    await expect(canvas.queryByText(/Left unchanged/)).toBeNull();
+    await expect(canvas.queryByText(/nothing to restore/)).toBeNull();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Restore' }));
+    await expect(args.onConfirm).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** A bulk run that can only partly go back: who is left alone is counted, with why. */
+export const BulkProfilePartial: Story = {
+  args: {
+    action: bulkEntry(
+      [bulkUser(1, 'Platform'), bulkUser(2, 'Sales'), bulkOmitted(3)],
+      ['00uFAKEbulk4', '00uFAKEbulk5'],
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await expect(
+      canvas.getByText('Department will be set back to its previous value on 2 of 5 users.'),
+    ).toBeVisible();
+    await expect(canvas.getByText('Left unchanged (3)')).toBeVisible();
+    const rows = canvas.getAllByRole('listitem').map((row) => row.textContent);
+    await expect(rows.slice(2)).toEqual([
+      '1 userPrevious value was not captured (too large)',
+      '2 usersOkta never confirmed the original change',
+    ]);
+    await expect(canvas.getByRole('button', { name: 'Restore' })).toBeVisible();
+  },
+};
+
+/** A bulk run with no previous value kept: the reason, and no Restore to press. */
+export const BulkProfileNothingCaptured: Story = {
+  args: { action: bulkEntry([bulkOmitted(1), bulkOmitted(2)]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await expect(
+      canvas.getByText(
+        'No previous values were captured for this run, so there is nothing to restore.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Restore' })).toBeNull();
+    await expect(canvas.getByRole('button', { name: 'Close' })).toBeVisible();
+  },
+};
+
+/** A single-user edit with no previous value kept offers no Restore either. */
+export const NothingCaptured: Story = {
+  args: { action: entry([omitted('bio', 'A long biography', 'too-large')]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await expect(
+      canvas.getByText(
+        'No previous values were captured for this edit, so there is nothing to restore.',
+      ),
+    ).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Restore' })).toBeNull();
   },
 };
