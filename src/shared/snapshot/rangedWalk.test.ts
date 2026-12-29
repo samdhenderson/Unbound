@@ -42,12 +42,13 @@ interface FakeListing {
 
 /**
  * A fake Okta listing over `rows`, in the order given. `failOn` makes any URL
- * containing it answer 403.
+ * containing it answer 403; `linksFullPages` sends a `next` link after any full
+ * page, even one that ends the listing.
  */
 function fakeListing(
   initial: Row[],
   order: RangeOrder,
-  options: { failOn?: string } = {},
+  options: { failOn?: string; linksFullPages?: boolean } = {},
 ): FakeListing {
   let rows = initial;
   const urls: string[] = [];
@@ -75,7 +76,9 @@ function fakeListing(
       if (start === -1) start = rows.length;
     }
     const page = rows.slice(start, start + limit);
-    const more = start + limit < rows.length && page.length > 0;
+    const more = options.linksFullPages
+      ? page.length === limit
+      : start + limit < rows.length && page.length > 0;
     const last = page[page.length - 1];
     return {
       success: true,
@@ -138,10 +141,45 @@ describe('cutsBetween', () => {
 });
 
 describe('rangesFromIds', () => {
+  it('never asks the final range for more than the page ceiling', () => {
+    const ids = Array.from({ length: 20 }, (_, n) => appId(n));
+    expect(rangesFromIds(ids, 2, 30, 12).map((range) => range.limit)).toEqual([10, 12]);
+  });
+
   it('still asks an empty listing, which may have gained rows since', () => {
     expect(rangesFromIds([], 4, 30)).toEqual([
       { after: null, last: null, until: null, limit: 30, continueLimit: 30 },
     ]);
+  });
+});
+
+describe.each<RangeOrder>(['listed', 'sorted'])('the final range of a %s walk', (order) => {
+  const all = Array.from({ length: 80 }, (_, n) => ({ id: appId(n) }));
+  const known = all.slice(0, 17);
+  const ranges = (): IdRange[] =>
+    rangesFromIds(
+      known.map((row) => row.id),
+      4,
+      5,
+    );
+
+  it.each([1, 10, 63])('reads %i rows added after the last known id', async (added) => {
+    const rows = all.slice(0, known.length + added);
+    const seen = await collect(fakeListing(rows, order), order, ranges());
+    expect(new Set(seen)).toEqual(new Set(rows.map((row) => row.id)));
+  });
+
+  it('costs no extra request when nothing was added, even if a full page links onwards', async () => {
+    const listing = fakeListing(known, order, { linksFullPages: true });
+    await collect(listing, order, ranges());
+    expect(listing.urls).toHaveLength(ranges().length);
+  });
+
+  it('reads a few added rows without an extra request', async () => {
+    const listing = fakeListing(all.slice(0, known.length + 4), order);
+    const seen = await collect(listing, order, ranges());
+    expect(new Set(seen).size).toBe(known.length + 4);
+    expect(listing.urls).toHaveLength(ranges().length);
   });
 });
 

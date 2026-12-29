@@ -1656,6 +1656,25 @@ describe('a ranged apps walk', () => {
     ).toBe(true);
   });
 
+  it('finds apps created after the last stored one, on a refresh', async () => {
+    await runRangedWalk(APPS_SPEC, {
+      origin: ORIGIN,
+      request: fakeOrg({ apps: apps.slice(0, 17) }).request,
+      now: NOW,
+    });
+    const { request, urls } = fakeOrg({ apps: apps.slice(0, 27) });
+    const outcome = await syncCollection(APPS_SPEC, {
+      origin: ORIGIN,
+      request,
+      now: NOW + 1000,
+      force: true,
+    });
+    expect(outcome).toMatchObject({ complete: true, written: 27, swept: 0 });
+    expect(await orgSnapshotStore.countCollection('apps', ORIGIN)).toBe(27);
+    expect((await orgSnapshotStore.getMeta('apps', ORIGIN)).itemCount).toBe(27);
+    expect(urls).toHaveLength(4);
+  });
+
   it('walks as one chain when the org does not order apps by id', async () => {
     const shuffled = [apps[40], ...apps.slice(0, 40), ...apps.slice(41)];
     const urls: string[] = [];

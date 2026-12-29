@@ -72,9 +72,10 @@ Okta tab settles ─► snapshotScheduler ─► snapshotSync ─► ApiSchedule
   its place in `completedShards` commit together.
 - **A listing whose cost is per row is walked as id-ranges**
   (`shared/snapshot/rangedWalk.ts`, `CollectionSpec.ranged`), four at a time, because a
-  `Link`-header chain (each page names the next in a response header) cannot overlap itself. Coverage never depends on the cuts: a range pages
-  until it sees its own last id, the next range's first, or the end, and overlap is harmless
-  because rows are keyed by id. Every page is checked against the id ordering, and a breach
+  `Link`-header chain (each page names the next in a response header) cannot overlap itself. Coverage never depends on the cuts: an inner range
+  pages until it sees its own last id, the next range's first, or the end. The final range stops
+  only when Okta says the listing has ended, because rows may have been added after the last id
+  known. Overlap is harmless because rows are keyed by id. Every page is checked against the id ordering, and a breach
   re-walks the listing as one chain. Only the full walk is ranged.
 - **Sync modes** (`shared/snapshot/syncMeta.ts`, `nextSyncMode`): a full walk, a delta (only rows changed since the last sync) via
   `search=lastUpdated gt`, a one-request drift check comparing `x-total-count` with the stored
