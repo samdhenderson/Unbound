@@ -7,7 +7,7 @@
  * @remarks
  * - A bulk entry holds user ids and no names (`docs/security.md`), so its values are grouped and
  *   counted rather than listed per person.
- * - Everyone the undo leaves alone is counted with the reason, so the numbers add up to the run.
+ * - Everyone the undo leaves alone is counted with the reason, so the numbers add up to the entry.
  * - Attribute labels and values are tenant PII rendered through React's escaping. Nothing here
  *   logs.
  */
