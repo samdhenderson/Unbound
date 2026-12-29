@@ -9,6 +9,7 @@
  *   `/api/v1/apps` budget stops app traffic without stopping a group lookup that has its own.
  * - Retries use exponential backoff, and a resolved failure is retried on 429 only.
  * - Identical in-flight or queued GETs for the same tab are coalesced onto one leader request.
+ *   A GET issued after a write settles never joins one sent before it.
  * - A 401 suspends the tab's session: further requests for that tab settle against the known
  *   failure, apart from one probe at a time.
  * - Plans (declared request budgets) are advisory and gate nothing, except a leg's declared
@@ -314,15 +315,29 @@ export class ApiScheduler {
           waiters: Array<{ resolve: (r: RequestResult) => void; reject: (e: Error) => void }>;
         } = { request, waiters: [] };
         this.coalescableGets.set(dedupKey, entry);
+        // A write may have retired this leader and a newer one taken the slot.
+        const clearSlot = () => {
+          if (this.coalescableGets.get(dedupKey) === entry) this.coalescableGets.delete(dedupKey);
+        };
         request.resolve = (result: RequestResult) => {
-          this.coalescableGets.delete(dedupKey);
+          clearSlot();
           resolve(result);
           entry.waiters.forEach((w) => w.resolve(result));
         };
         request.reject = (error: Error) => {
-          this.coalescableGets.delete(dedupKey);
+          clearSlot();
           reject(error);
           entry.waiters.forEach((w) => w.reject(error));
+        };
+      } else {
+        request.resolve = (result: RequestResult) => {
+          this.retireDispatchedGets();
+          resolve(result);
+        };
+        // A write that threw may still have applied.
+        request.reject = (error: Error) => {
+          this.retireDispatchedGets();
+          reject(error);
         };
       }
 
@@ -354,6 +369,18 @@ export class ApiScheduler {
    */
   private getGetDedupKey(method: string, endpoint: string, tabId: number): string | null {
     return method.toUpperCase() === 'GET' ? `GET ${tabId} ${endpoint}` : null;
+  }
+
+  /**
+   * Stop later GETs joining any GET already sent, called as a write settles: the
+   * answer on its way may describe Okta from before the write. A GET still queued
+   * is sent after the write, so it stays joinable. Callers that already joined
+   * keep their leader's answer.
+   */
+  private retireDispatchedGets(): void {
+    for (const [key, entry] of this.coalescableGets) {
+      if (entry.request.dispatched) this.coalescableGets.delete(key);
+    }
   }
 
   /** Insert into the queue in priority order (interactive > high > normal > low). */

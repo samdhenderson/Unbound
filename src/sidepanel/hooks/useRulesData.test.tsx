@@ -193,6 +193,28 @@ describe('useRulesData loads', () => {
     expect(result.current.apiCost).toBe(1);
   });
 
+  it('keeps the newer read when an older one answers after it', async () => {
+    const older = read({ rules: [{ ...orgRules[0], status: 'INACTIVE' }] });
+    const newer = read({ rules: [{ ...orgRules[0], status: 'ACTIVE' }] });
+    let answerOlder: (value: OrgRulesRead) => void = () => {};
+    loadRulesFromSource
+      .mockImplementationOnce(() => new Promise((resolve) => (answerOlder = resolve)))
+      .mockResolvedValueOnce(newer);
+    const { result } = renderHook(
+      () => useRulesData({ targetTabId: 1, onError: vi.fn(), oktaOrigin: ORIGIN }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      const first = result.current.loadRules();
+      await result.current.loadRules();
+      answerOlder(older);
+      await first;
+    });
+
+    expect(result.current.rules[0].status).toBe('ACTIVE');
+  });
+
   it('surfaces a failed read in the banner and keeps what was shown', async () => {
     loadRulesFromSource.mockRejectedValue(new Error('SENTINEL-errorSummary'));
     const onError = vi.fn();
