@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within, waitFor } from 'storybook/test';
 import FlowsTab from './FlowsTab';
@@ -47,6 +48,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<FlowsStoryArgs>;
 
+/** A store whose clear empties the list, as the provider's does. */
+function ClearingTab({ whole }: { whole: boolean }) {
+  const [list, setList] = useState<FlowsStore['list']>(listed({}));
+  const clearSaved = async () => {
+    setList({ status: 'idle' });
+    return whole;
+  };
+  return (
+    <FlowsStoreContext.Provider value={makeFlowsStore({ list, clearSaved })}>
+      <FlowsTab isActive oktaOrigin="https://example.okta.com" />
+    </FlowsStoreContext.Provider>
+  );
+}
+
 const listed = (catalog: Partial<FlowsCatalog>): FlowsStore['list'] => ({
   status: 'ready',
   catalog: { ...CATALOG, ...catalog },
@@ -55,6 +70,35 @@ const listed = (catalog: Partial<FlowsCatalog>): FlowsStore['list'] => ({
 
 /** The top folders, closed. */
 export const Default: Story = {};
+
+/** After Chrome quit: names came back, and descriptions did not. */
+export const SearchAfterRestart: Story = {
+  args: {
+    query: 'sales',
+    store: { list: listed({ namesOnly: true }), tab: { status: 'none' }, openWorkflows: fn() },
+  },
+};
+
+export const ClearFailed: Story = {
+  render: () => <ClearingTab whole={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear saved flows' }));
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible();
+  },
+};
+
+/** Focus moves to the outcome, because the button that was pressed is gone. */
+export const Cleared: Story = {
+  render: () => <ClearingTab whole />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear saved flows' }));
+    const said = await canvas.findByText('Saved flows cleared.');
+    await waitFor(() => expect(document.activeElement?.contains(said)).toBe(true));
+    await expect(canvas.getByRole('button', { name: 'Load Flows' })).toBeVisible();
+  },
+};
 
 /** Nothing read yet. */
 export const NotLoaded: Story = { args: { store: { list: { status: 'idle' } } } };

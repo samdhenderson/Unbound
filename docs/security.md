@@ -295,7 +295,7 @@ name.
   The five `permissions` each map to a real consumer:
   - `storage`: `chrome.storage.local` (undo history, working set, saved collections,
     saved Activity views, selected tab, the Flows list's view, two first-run flags), `chrome.storage.session` (the request log, the Rules
-    tab's state and the rate-limit memo, all memory only) and one install-time
+    tab's state, the flows read and the rate-limit memo, all memory only) and one install-time
     `chrome.storage.sync` write (`version`, `operationDelay`) that nothing reads.
   - `sidePanel`: `chrome.sidePanel.open`, from the toolbar click (on any page) and the context menu.
   - `contextMenus`: one "Open Unbound for Okta" page item, limited by `documentUrlPatterns`
@@ -311,9 +311,9 @@ name.
     non-fatal, and only tab ids and outcomes are logged.
 - **No secrets at rest.** No credential, cookie, session or XSRF value is written to any
   storage API. `chrome.storage.local` holds the items in the `storage` row above;
-  `chrome.storage.session` holds the request log, the Rules tab's state and one rate-limit
-  integer per org; IndexedDB holds the audit trail, export presets, profile display config
-  and org snapshot.
+  `chrome.storage.session` holds the request log, the Rules tab's state, the flows read and one
+  rate-limit integer per org; IndexedDB holds the audit trail, export presets, profile display
+  config, the flows list's names and the org snapshot.
 - **TTL'd and bounded caches.**
   - [`entityCache`](../src/sidepanel/cache/entityCache.ts) is in memory, with a 5-minute
     default TTL and a separate `MAX_ENTRIES` (500) bound. Expired entries are evicted first,
@@ -402,9 +402,8 @@ name.
   lint ([`lintCopy.ts`](../src/sidepanel/components/rules/builder/lintCopy.ts)) prints
   attribute values from those users on screen, each cut at `VARIANT_VALUE_MAX_CHARS` (60).
   They are never logged, stored or exported.
-- **Okta Workflows (memory only).** Folders, flows, connections and step text, which can hold a
-  secret (§5), are never logged, stored or exported. The request log keeps a read's route without ids.
-  Only the list's view (`okta_unbound_flows_layout`) is stored.
+- **Okta Workflows.** Steps stay in memory, up to `chrome.storage.session`. Disk holds only
+  names and group mentions, until **Clear saved flows** ([ADR 0040](./adr/0040-read-okta-workflows.md)). Nothing is logged or exported.
 - **Working set (Home).** [`shared/storage/workingSetStore.ts`](../src/shared/storage/workingSetStore.ts)
   persists pinned and recently-viewed entities in one `chrome.storage.local` key, scoped by
   org origin so an admin working across two orgs never sees one org's names in the other.

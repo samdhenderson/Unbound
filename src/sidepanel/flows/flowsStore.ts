@@ -7,6 +7,7 @@
  */
 import { createContext, useContext } from 'react';
 import type { ReadFailure } from '../../shared/readFailure';
+import type { SavedMentions } from './savedFlowsSchema';
 import type {
   FlowContent,
   WorkflowsConnection,
@@ -61,10 +62,13 @@ export interface FlowsCatalog {
   /** No folder failed and the org-wide ids match. Only then may a miss be stated. */
   complete: boolean;
   readAt: number;
+  /** Came back from disk, which holds no descriptions and no connection names. */
+  namesOnly?: true;
 }
 
 export type FlowsListState =
-  | { status: 'idle' }
+  /** `restoring` while what was kept from last time is looked up. */
+  | { status: 'idle'; restoring?: true }
   | { status: 'loading'; foldersRead: number; foldersKnown: number }
   | {
       status: 'ready';
@@ -83,6 +87,13 @@ export interface FlowsStore {
   tab: WorkflowsTabState;
   list: FlowsListState;
   contents: ReadonlyMap<number, FlowContentState>;
+  /**
+   * The groups a flow mentioned when it was last read, for flows whose steps are not in hand.
+   * They support "mentioned then", never "not mentioned".
+   */
+  savedMentions: ReadonlyMap<number, SavedMentions>;
+  /** Forget this org's flows, in the panel and in Chrome. Resolves `false` when some could not go. */
+  clearSaved: () => Promise<boolean>;
   /** The run reading every flow's steps, while one is going. */
   readingAll: { done: number; total: number } | null;
   /** True once the admin arrived from Home to look for a group's flows, with or without a tab. */

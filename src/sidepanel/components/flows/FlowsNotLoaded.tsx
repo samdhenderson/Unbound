@@ -34,7 +34,7 @@ const FlowsNotLoaded: React.FC<FlowsNotLoadedProps> = ({
   onLoad,
   onOpenWorkflows,
 }) => {
-  if (list.status === 'loading') {
+  if (list.status === 'loading' || (list.status === 'idle' && list.restoring)) {
     return <Skeleton variant="row" size="lg" count={6} label="Loading flows..." />;
   }
   // The panel top already says there is no Okta tab, so nothing is claimed about the org here.

@@ -3,7 +3,8 @@
  * @description One org's Flows reads, held in memory: the list, each flow's steps, and the
  * runs filling them. `FlowsProvider` makes a new one when the org changes.
  *
- * @remarks Steps can hold secrets, so nothing here is logged or stored.
+ * @remarks Steps can hold secrets, so nothing here is logged. What outlives the panel goes through
+ * `flowsKeeper`, which decides what may be kept and where.
  *
  * @see docs/state-management.md
  */
@@ -15,6 +16,7 @@ import type {
   FlowsStore,
   WorkflowsReader,
 } from './flowsStore';
+import type { FlowsKeeper, ReadToKeep } from './flowsKeeper';
 import { endsRun, walkFlows } from './flowsWalk';
 
 /** How long landed reads wait to be shown together. */
@@ -33,7 +35,7 @@ export interface FlowsConnection {
 
 export type FlowsSessionState = Pick<
   FlowsStore,
-  'list' | 'contents' | 'readingAll' | 'groupLookup' | 'requestedFlowId'
+  'list' | 'contents' | 'savedMentions' | 'readingAll' | 'groupLookup' | 'requestedFlowId'
 >;
 
 /** One piece of work on one tab. Once stopped, it sends no more and what it brings back is dropped. */
@@ -64,6 +66,7 @@ export class FlowsSession {
   private state: FlowsSessionState = {
     list: { status: 'idle' },
     contents: new Map(),
+    savedMentions: new Map(),
     readingAll: null,
     groupLookup: false,
     requestedFlowId: null,
@@ -71,6 +74,8 @@ export class FlowsSession {
   private readonly listeners = new Set<() => void>();
   private connection: FlowsConnection | null = null;
   private readonly runs = new Set<Run>();
+  private keeper: FlowsKeeper | null = null;
+  private restoring: Promise<void> | null = null;
 
   // Work in flight, so a second caller joins it instead of reading again.
   private listing: Promise<void> | null = null;
@@ -96,11 +101,52 @@ export class FlowsSession {
     if (changed) this.abandonRuns();
   }
 
+  /** Bring back what was kept for this org, once, and keep what is read from here on. */
+  keepWith(keeper: FlowsKeeper): void {
+    if (this.keeper) return;
+    this.keeper = keeper;
+    if (this.state.list.status !== 'idle') return;
+    this.set({ list: { status: 'idle', restoring: true } });
+    this.restoring = keeper
+      .restore()
+      .catch(() => null)
+      .then((kept) => {
+        this.restoring = null;
+        if (!kept) {
+          this.set({ list: { status: 'idle' } });
+          return;
+        }
+        this.set({
+          list: { status: 'ready', catalog: kept.catalog, refreshing: false },
+          contents: new Map(
+            [...kept.contents].map(([flowId, content]) => [flowId, { status: 'read', content }]),
+          ),
+          savedMentions: kept.mentions,
+        });
+      });
+  }
+
+  readonly clearSaved = async (): Promise<boolean> => {
+    if (this.restoring) await this.restoring;
+    this.forget();
+    return (await this.keeper?.clear()) ?? true;
+  };
+
+  /** Another window cleared an org's saved flows. */
+  readonly clearedElsewhere = (orgKey: string, mark: string): void =>
+    this.keeper?.clearedElsewhere(orgKey, mark, () => this.forget());
+
+  private forget(): void {
+    this.abandonRuns();
+    this.set({ list: { status: 'idle' }, contents: new Map(), savedMentions: new Map() });
+  }
+
   readonly startGroupLookup = (): void => this.set({ groupLookup: true });
   readonly requestFlow = (flowId: number): void => this.set({ requestedFlowId: flowId });
   readonly clearRequestedFlow = (): void => this.set({ requestedFlowId: null });
 
   readonly loadList = (): Promise<void> => {
+    if (this.restoring) return this.restoring.then(this.loadList);
     if (this.listing) return this.listing;
     const run = this.startRun();
     if (!run) {
@@ -117,9 +163,12 @@ export class FlowsSession {
   };
 
   readonly readFlows = (flowIds: readonly number[]): Promise<void> =>
-    this.readContents(flowIds, false);
+    this.restoring
+      ? this.restoring.then(() => this.readContents(flowIds, false))
+      : this.readContents(flowIds, false);
 
   readonly readAll = ({ includeOff } = { includeOff: false }): Promise<void> => {
+    if (this.restoring) return this.restoring.then(() => this.readAll({ includeOff }));
     if (this.readingEverything) return this.readingEverything;
     const work = this.runAll(includeOff).finally(() => {
       if (this.readingEverything === work) this.readingEverything = null;
@@ -192,12 +241,18 @@ export class FlowsSession {
       return;
     }
     const { catalog } = outcome;
+    const current = ([flowId]: [number, unknown]) => stillCurrent(flowId, before, catalog);
+    const { contents, savedMentions } = this.state;
+    const outdated = [...contents, ...savedMentions].filter((entry) => !current(entry));
     this.set({
       list: { status: 'ready', catalog, refreshing: false },
-      contents: new Map(
-        [...this.state.contents].filter(([flowId]) => stillCurrent(flowId, before, catalog)),
-      ),
+      contents: new Map([...contents].filter(current)),
+      savedMentions: new Map([...savedMentions].filter(current)),
     });
+    void this.keeper?.keepList(
+      catalog,
+      outdated.map(([flowId]) => flowId),
+    );
     run.connection.onAnswered();
   }
 
@@ -316,11 +371,19 @@ export class FlowsSession {
     this.progress = {};
     if (this.landed.size > 0) {
       const contents = new Map(this.state.contents);
+      const savedMentions = new Map(this.state.savedMentions);
+      const toKeep: ReadToKeep[] = [];
       for (const [flowId, { state, startedFrom }] of this.landed) {
-        if (stillCurrent(flowId, startedFrom, this.catalog())) contents.set(flowId, state);
+        if (!stillCurrent(flowId, startedFrom, this.catalog())) continue;
+        contents.set(flowId, state);
+        if (state.status !== 'read') continue;
+        savedMentions.delete(flowId);
+        if (startedFrom) toKeep.push({ content: state.content, under: startedFrom });
       }
       this.landed.clear();
       patch.contents = contents;
+      if (savedMentions.size !== this.state.savedMentions.size) patch.savedMentions = savedMentions;
+      if (toKeep.length > 0) void this.keeper?.keepSteps(toKeep);
     }
     if (Object.keys(patch).length > 0) this.set(patch);
   }

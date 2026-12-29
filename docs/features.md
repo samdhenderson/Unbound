@@ -443,7 +443,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Groups tab, group page, Rules pane
 
 - Shows the rules that fill the group and those that read it, marking imported groups `From <source>`.
-- Lists flows whose typed text holds its id or name, with the steps. Needs a Workflows tab or Home.
+- Lists flows whose typed text holds its id or name, with the steps. Needs a Workflows tab or saved flows.
 
 **Code:** `src/sidepanel/components/groups/detail/GroupRulesSection.tsx`, `GroupFlowsSection.tsx` beside it
 
@@ -641,10 +641,11 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Flows tab
 
-- Lists and searches every flow Workflows shows you, custom connectors' included. Read-only, via a Workflows tab on `okta.com`.
-- Folders or flat list. Filters: state, type, app, folder.
+- Lists and searches every flow Workflows shows you, custom connectors' included. Needs a Workflows tab on `okta.com`.
+- Folders or flat list, filtered by state, type, app, folder.
 - **Read flows** searches inside steps of flows that are on; off ones on request. A match names the step and marks the text.
-- States a miss only when every flow was listed and read, and says what is not searched.
+- States a miss only when every flow was read, and says what is not searched.
+- Flows stay saved until **Clear saved flows**.
 
 **Code:** `src/sidepanel/components/flows/FlowsListRung.tsx`, `src/sidepanel/components/flows/flowsListClaims.ts`
 
@@ -653,9 +654,9 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Shipped
 **Where:** Flows tab, a flow's page
 
-- Shows its steps under their branches, what it calls and what calls a helper. Opening one reads up to 25 flows.
-- Steps show typed text and what they return, but not request contents, credentials or keys.
-- Press a value to keep only its steps.
+- Shows steps under their branches, its calls and a helper's callers. Opening one reads up to 25 flows.
+- Steps show typed text and returns, but not request contents, credentials or keys.
+- Pressing a value filters its steps.
 
 **Code:** `src/sidepanel/components/flows/FlowDetailView.tsx`, `src/sidepanel/flows/chain.ts`
 

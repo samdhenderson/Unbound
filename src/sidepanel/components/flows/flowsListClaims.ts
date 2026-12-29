@@ -98,7 +98,9 @@ export function notSearchedText({
   const stepsRead = coverage.unread.length === 0 && coverage.failed === 0;
   const left = [
     stepsRead && NOT_TYPED,
-    catalog.connectionsFailed && 'Connection names did not load, so they are not searched.',
+    catalog.namesOnly
+      ? 'Descriptions and connection names are not saved, so they are not searched.'
+      : catalog.connectionsFailed && 'Connection names did not load, so they are not searched.',
     stepsRead && unreadFieldsText(unreadFields),
   ].filter(Boolean);
   return left.length > 0 ? left.join(' ') : null;
@@ -129,7 +131,7 @@ export function noMatchText({ list, query, reading, ...evidence }: NoMatchEviden
       ? 'No match in the flows that loaded'
       : coverage.unread.length > 0
         ? 'No match in the flow list'
-        : coverage.offUnread.length > 0
+        : coverage.offUnread.length > 0 || catalog.namesOnly
           ? 'No match in what was read'
           : 'No matching flows';
   // With steps still unread, the title already says only the list was searched.

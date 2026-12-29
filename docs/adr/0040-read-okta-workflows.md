@@ -32,7 +32,8 @@ These limits are part of the exception:
    content script builds the path. A tenth read needs this record's limits revisited.
 3. **Trimmed in the page.** The content script parses each answer and passes on named fields
    only. `client_token` never leaves the page, nor does text typed where secrets go (below).
-4. **Memory only.** Nothing read from Workflows is stored, logged or exported.
+4. **Names on disk, the rest in memory.** Nothing read from Workflows is logged or exported. What is
+   kept, and where, is below.
 5. **Through the scheduler**, in one bucket of its own. A run over many flows is paced at 1,200
    requests a minute or fewer. Runs are paced one by one, not together.
 6. **Withhold when the shape is wrong.** An answer that differs from the tested one fails as
@@ -42,6 +43,20 @@ These limits are part of the exception:
 **Text typed into a step is shown.** The admin can already read it in Workflows, and the panel
 already held it in memory so a search could look through it. Hiding it only meant a search could
 say where a match was and not what it was. Limit 4 still covers it.
+
+**Closing the panel does not cost the read.** An org can have over a thousand flows, one request
+each.
+
+- `chrome.storage.session` keeps the list and the steps. It is in memory, only the extension's own
+  pages can read it, and it goes when Chrome quits. The flows stop at 8 MB of its 10 MB; a flow that does
+  not fit is read again.
+- IndexedDB keeps the names in the list (folders, flows, cards, apps), and which groups each flow
+  mentions in which step. It is plaintext, so descriptions, connection names, which are often emails,
+  and all other typed text are left out. It does not expire.
+- Steps and mentions are used only while the flow's edit date still matches the list.
+- A saved mention can say a flow mentioned a group. It never supports a miss, because a group made or
+  renamed since was not looked for.
+- **Clear saved flows** deletes both for the org on screen. Other open windows drop what they hold.
 
 **Text typed where secrets go stays in the Workflows page.** Workflows marks no field as secret, so
 [`secretFields.ts`](../../src/shared/workflows/secretFields.ts) goes by the card, the field's group,
@@ -139,6 +154,9 @@ read, so a helper in a project never claims that nothing calls it.
   little, since the same admin can read the text there.
 - **Hold request contents in the panel and leave them off the page.** A search could then still
   confirm that a secret is there, so they are not passed on at all.
+
+- **Keep the steps on disk too.** They would survive Chrome quitting, and a secret typed into an
+  ordinary field would sit there in plaintext.
 
 ## Consequences
 

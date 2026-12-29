@@ -36,6 +36,8 @@ export const Default: Story = {};
 export const Loading: Story = {
   args: { list: { status: 'loading', foldersRead: 23, foldersKnown: 61 } },
 };
+/** What was kept is being read back. */
+export const Restoring: Story = { args: { list: { status: 'idle', restoring: true } } };
 export const NoTab: Story = { args: { tab: { status: 'none' } } };
 export const SignedOut: Story = { args: { tab: { status: 'signed-out', tabId: 2 } } };
 export const Unsupported: Story = { args: { tab: { status: 'unsupported' } } };

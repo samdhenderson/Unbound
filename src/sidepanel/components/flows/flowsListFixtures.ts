@@ -170,6 +170,8 @@ export const makeFlowsStore = (over: Partial<FlowsStore> = {}): FlowsStore => ({
   tab: { status: 'ready', tabId: 2, origin: 'https://example.workflows.okta.com' },
   list: { status: 'ready', catalog: CATALOG, refreshing: false },
   contents: new Map(),
+  savedMentions: new Map(),
+  clearSaved: async () => true,
   readingAll: null,
   groupLookup: false,
   startGroupLookup: noop,

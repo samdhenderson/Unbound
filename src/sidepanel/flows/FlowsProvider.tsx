@@ -14,8 +14,10 @@ import React, {
   type ReactNode,
 } from 'react';
 import { workflowsOriginFor } from '../../shared/utils/oktaUrl';
+import { flowsKeeper } from './flowsKeeper';
 import { FlowsSession } from './flowsSession';
 import { FlowsStoreContext, type FlowsStore, type WorkflowsReader } from './flowsStore';
+import { onFlowsCleared } from './stepsCache';
 import { useWorkflowsReader } from './useWorkflowsReader';
 import { useWorkflowsTab } from './useWorkflowsTab';
 
@@ -49,7 +51,8 @@ export const FlowsProvider: React.FC<FlowsProviderProps> = ({
   onShowFlows,
   children,
 }) => {
-  const session = useFlowsSession(orgKeyOf(oktaOrigin));
+  const orgKey = orgKeyOf(oktaOrigin);
+  const session = useFlowsSession(orgKey);
   const state = useSyncExternalStore(session.subscribe, session.getState);
 
   const { tab, open, wake, visit, markSignedOut, markSignedIn } = useWorkflowsTab(oktaOrigin);
@@ -68,6 +71,12 @@ export const FlowsProvider: React.FC<FlowsProviderProps> = ({
     }),
     [tabReader, wake],
   );
+
+  // Before the first paint, so a kept list is not preceded by an offer to load one.
+  useLayoutEffect(() => {
+    if (orgKey !== null && oktaOrigin !== null) session.keepWith(flowsKeeper(orgKey, oktaOrigin));
+  }, [session, orgKey, oktaOrigin]);
+  useLayoutEffect(() => onFlowsCleared(session.clearedElsewhere), [session]);
 
   // Layout effects, so a child's own effect that asks for a read finds the tab in place.
   useLayoutEffect(() => {
@@ -97,6 +106,7 @@ export const FlowsProvider: React.FC<FlowsProviderProps> = ({
       loadList: session.loadList,
       readFlows: session.readFlows,
       readAll: session.readAll,
+      clearSaved: session.clearSaved,
       openFlow,
       clearRequestedFlow: session.clearRequestedFlow,
     }),

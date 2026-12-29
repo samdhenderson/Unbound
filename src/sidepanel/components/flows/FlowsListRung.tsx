@@ -26,6 +26,7 @@ import FlowsListPanel from './FlowsListPanel';
 import FlowsNotLoaded from './FlowsNotLoaded';
 import FlowsReadPrompt from './FlowsReadPrompt';
 import OffFlowsOffer from './OffFlowsOffer';
+import SavedFlowsLine from './SavedFlowsLine';
 import SearchedGroup from './SearchedGroup';
 import { filterChips } from './flowFilterWords';
 import {
@@ -49,6 +50,8 @@ export interface FlowsListRungProps {
   onOpenFlow: (row: FlowListRow) => void;
 }
 
+const takeFocus = (element: HTMLElement | null) => element?.focus();
+
 /** The flows list in every state it can be in. */
 const FlowsListRung: React.FC<FlowsListRungProps> = ({
   hidden,
@@ -56,7 +59,8 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
   hasOrg,
   onOpenFlow,
 }) => {
-  const { tab, list, contents, readingAll, openWorkflows, loadList, readAll } = useFlowsStore();
+  const { tab, list, contents, readingAll, openWorkflows, loadList, readAll, clearSaved } =
+    useFlowsStore();
   const catalog = list.status === 'ready' ? list.catalog : null;
   const view = useFlowsListState(catalog, contents);
   const { searched, filters, activeFilters, rows } = view;
@@ -65,6 +69,8 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
   const toggleRef = useRef<React.ComponentRef<'button'>>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [cleared, setCleared] = useState<'whole' | 'partly' | null>(null);
+  const clear = () => void clearSaved().then((whole) => setCleared(whole ? 'whole' : 'partly'));
 
   const coverage = useMemo(
     () => (catalog ? readCoverage(catalog, contents) : null),
@@ -88,12 +94,32 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
   if (list.status !== 'ready' || !catalog || !coverage || !view.counts) {
     return (
       <Rung layout="column" hidden={hidden} enter={enter}>
+        {cleared && (
+          // The pressed button is gone, so focus comes here.
+          <div key={cleared} ref={takeFocus} tabIndex={-1} className="outline-none">
+            <AlertMessage
+              live={cleared === 'whole' ? 'status' : 'alert'}
+              {...(cleared === 'whole'
+                ? { message: { type: 'success', text: 'Saved flows cleared.' } }
+                : {
+                    message: {
+                      type: 'danger',
+                      text: 'Some saved flows were not cleared from Chrome.',
+                    },
+                    action: { label: 'Retry', onClick: clear },
+                  })}
+            />
+          </div>
+        )}
         {list.status !== 'ready' && (
           <FlowsNotLoaded
             list={list}
             tab={tab}
             hasOrg={hasOrg}
-            onLoad={() => void loadList()}
+            onLoad={() => {
+              setCleared(null);
+              void loadList();
+            }}
             onOpenWorkflows={openWorkflows}
           />
         )}
@@ -131,12 +157,22 @@ const FlowsListRung: React.FC<FlowsListRungProps> = ({
               toggleRef={toggleRef}
               searchRef={searchRef}
               counting={searched !== '' && reading}
-              settled={catalog.complete && (searched === '' || allSearched)}
+              settled={catalog.complete && !catalog.namesOnly && (searched === '' || allSearched)}
             />
           }
         />
       }
     >
+      <SavedFlowsLine
+        readAt={catalog.readAt}
+        refreshing={list.refreshing}
+        action={
+          tab.status === 'ready'
+            ? { label: 'Refresh', icon: 'refresh', onClick: () => void loadList() }
+            : (tabAction ?? undefined)
+        }
+        onClear={clear}
+      />
       {list.refreshFailure && (
         <FlowsFailureAlert
           subject="The flows did not reload."

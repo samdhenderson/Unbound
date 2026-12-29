@@ -45,6 +45,8 @@ export const FlowsStoryStore: React.FC<FlowsStoryStoreProps> = ({
       tab: { status: 'ready', tabId: 1, origin: 'https://example.workflows.okta.com' },
       list: { status: 'ready', catalog, refreshing: false },
       contents,
+      savedMentions: new Map(),
+      clearSaved: async () => true,
       readingAll: null,
       groupLookup: false,
       startGroupLookup: () => undefined,

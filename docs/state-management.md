@@ -56,8 +56,9 @@ section, a group's page and Home are siblings, and each would otherwise list the
 it with `useFlowsStore`, or `useFlowsStoreIfMounted` where a story or test has no provider. Mounting it reads
 nothing: a list or a flow's steps are read only when a surface asks.
 
-- **One `FlowsSession` per org.** It holds the list, the steps read so far and the runs in flight, in memory only,
-  because a step can hold a secret. Another org gets a new session, so the old one's late results land nowhere. The admin
+- **One `FlowsSession` per org.** It holds the list, the steps read so far and the runs in flight. It starts
+  from what `flowsKeeper` kept, which also decides what may outlive the panel ([ADR 0040](./adr/0040-read-okta-workflows.md)).
+  Another org gets a new session, so the old one's late results land nowhere. The admin
   and plain hosts of an org count as one org. A lost connection is not another org: the session stays until one
   arrives, so closing the Okta tab does not cost a long read.
 - **One run per read.** Two callers asking for the list share one walk, and a flow already being read is joined, not

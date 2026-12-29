@@ -7,6 +7,7 @@ import { valuesInside } from '../../shared/workflows/fieldValue';
 import type { FlowContent, FlowField, FlowFieldValue } from '../../shared/workflows/types';
 import type { FlowMatchPlace } from './flowModel';
 import type { FlowsCatalog } from './flowsStore';
+import type { TypedStep } from './groupMentions';
 import { besideText, cutAround, findAnyCase, findWhole, type Span } from './matchText';
 import { memoByIdentity } from './memoByIdentity';
 import { flattenSteps, numberSteps } from './numberSteps';
@@ -63,6 +64,17 @@ const indexOf = memoByIdentity((content: FlowContent) => {
     })),
   };
 });
+
+/** Each step's typed text, for finding every group a flow mentions at once. */
+export const typedStepsOf = (content: FlowContent): TypedStep[] =>
+  indexOf(content).steps.map(({ place, name, fields }) => ({
+    place,
+    card: name.text,
+    texts: fields.flatMap((field) => [
+      ...(field.name ? [field.name.text] : []),
+      ...field.texts.map(({ text }) => text),
+    ]),
+  }));
 
 /** The match in one field, or `null`. A field holding it more than once is one place. */
 function matchIn(

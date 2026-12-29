@@ -3,6 +3,7 @@
  * @description Fake Flows store states for the card's story and test. @see docs/testing.md
  */
 import type { FlowContentState, FlowsCatalog, FlowsStore } from '../../../flows/flowsStore';
+import type { SavedMentions } from '../../../flows/savedFlowsSchema';
 import type { WorkflowsFlow } from '../../../../shared/workflows/types';
 
 export const GROUP_ID = '00gFAKE7sales';
@@ -91,6 +92,25 @@ export const ONE_READ: ReadonlyMap<number, FlowContentState> = new Map([
   [11, content(11, GROUP_ID)],
 ]);
 
+/** Flow 12's mention, saved two hours ago and not read since. */
+export const saved = (
+  over: Partial<SavedMentions['groups'][number]> = {},
+): ReadonlyMap<number, SavedMentions> =>
+  new Map([
+    [
+      12,
+      {
+        flowId: 12,
+        editedAt: null,
+        listReadAt: 1,
+        readAt: Date.now() - 2 * 60 * 60 * 1000,
+        groups: [
+          { groupId: GROUP_ID, name: null, steps: [{ place: '5.B', card: 'Lookup' }], ...over },
+        ],
+      },
+    ],
+  ]);
+
 export const listed = (over: Partial<FlowsCatalog> = {}): FlowsStore['list'] => ({
   status: 'ready',
   catalog: catalog(over),
@@ -102,6 +122,8 @@ export const fakeFlowsStore = (over: Partial<FlowsStore> = {}): FlowsStore => ({
   tab: { status: 'ready', tabId: 1, origin: 'https://example.invalid' },
   list: { status: 'idle' },
   contents: new Map(),
+  savedMentions: new Map(),
+  clearSaved: async () => true,
   readingAll: null,
   groupLookup: false,
   startGroupLookup: () => {},

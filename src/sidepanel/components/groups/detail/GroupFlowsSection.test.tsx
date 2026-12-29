@@ -14,6 +14,7 @@ import {
   NONE_HOLD,
   ONE_FAILED,
   ONE_READ,
+  saved,
 } from './groupFlowsSection.fixtures';
 
 const show = (over: Partial<FlowsStore> = {}) =>
@@ -64,6 +65,32 @@ describe('GroupFlowsSection', () => {
   it('is absent on an org with no known Workflows address, even from Home', () => {
     const { container } = show({ tab: { status: 'unsupported' }, groupLookup: true });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  describe('with only saved matches', () => {
+    it('lists them with their age, even with no Workflows tab', () => {
+      show({ tab: { status: 'none' }, list: listed(), savedMentions: saved() });
+      const byId = screen.getByRole('list', { name: 'By ID' });
+      expect(within(byId).getByText('Step 5.B, Lookup')).toBeVisible();
+      expect(screen.getByText('Saved matches from 2 hours ago.')).toBeVisible();
+      expect(screen.getByText(/flows not read\./)).toBeVisible();
+    });
+
+    it('keeps them apart from what was read since', () => {
+      show({ list: listed(), contents: ONE_READ, savedMentions: saved() });
+      const [read, earlier] = screen.getAllByRole('list', { name: 'By ID' });
+      expect(within(read).getByText('Sales starter access')).toBeVisible();
+      expect(within(read).queryByText('Nightly group tidy')).not.toBeInTheDocument();
+      expect(within(earlier).getByText('Nightly group tidy')).toBeVisible();
+    });
+
+    it('does not claim a match by a name the group no longer has', () => {
+      show({ list: listed(), savedMentions: saved({ name: 'Former name' }) });
+      expect(screen.queryByRole('list', { name: 'By name' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Saved matches/)).not.toBeInTheDocument();
+      expect(screen.queryByText(NONE_LINE)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Read flows/ })).toBeVisible();
+    });
   });
 
   it('offers to open Workflows when the reader came looking and there is no tab', async () => {
