@@ -105,7 +105,11 @@ beforeEach(async () => {
       getURL: vi.fn((path: string) => `chrome-extension://${EXTENSION_ID}/${path}`),
     },
     action: { onClicked: { addListener: vi.fn() } },
-    contextMenus: { create: vi.fn(), onClicked: { addListener: vi.fn() } },
+    contextMenus: {
+      create: vi.fn(),
+      removeAll: vi.fn((done: () => void) => done()),
+      onClicked: { addListener: vi.fn() },
+    },
     alarms: { create: vi.fn(), onAlarm: { addListener: vi.fn() } },
     // The snapshot trigger policy registers a tab listener at module load; its
     // behaviour is pinned in `snapshotScheduler.test.ts`.
@@ -283,7 +287,7 @@ describe('onInstalled opens the user guide', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(1);
+    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(12);
   });
 });
 

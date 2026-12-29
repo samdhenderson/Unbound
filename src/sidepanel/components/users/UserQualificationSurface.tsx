@@ -49,7 +49,9 @@ function titleOf(check: UserQualificationCheck): string {
   // The section is titled with the verb that opened it (`docs/claims.md`).
   if (check.kind === 'rule') return `Check rule: ${check.rule.name}`;
   if (check.kind === 'group') return `Check group: ${check.group.name}`;
-  if ('groupName' in check) return `Check group: ${check.groupName}`;
+  if ('groupName' in check) {
+    return check.groupName === null ? 'Check group' : `Check group: ${check.groupName}`;
+  }
   return 'Checking';
 }
 

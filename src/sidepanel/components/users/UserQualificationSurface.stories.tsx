@@ -119,6 +119,15 @@ export const ReadingTheGroup: Story = {
   },
 };
 
+/** A group known only by its id, from a right-click: no name is claimed until one is read. */
+export const ReadingAnUnnamedGroup: Story = {
+  args: { check: { kind: 'pending', reason: 'group', groupName: null } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Check group')).toBeInTheDocument();
+  },
+};
+
 /** The forwarded group's type could not be read: the reason is stated, never a verdict. */
 export const GroupTypeUnreported: Story = {
   args: {

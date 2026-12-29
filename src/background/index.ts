@@ -23,8 +23,10 @@ import { parseWorkflowsRead } from '../shared/workflows/reads';
 import { createLogger } from '../shared/utils/logger';
 import { isOktaUrl } from '../shared/utils/oktaUrl';
 import { removeLegacyRequestLog } from '../shared/requestLog';
+import { clearStaleContextRequests } from '../shared/contextRequest';
 import { pruneExpiredUndoHistory } from '../shared/undoManager';
 import { createLazyThrottledRelay } from './throttledRelay';
+import { handleContextMenuClick, registerContextMenus } from './contextMenus';
 import { reinjectContentScripts } from './reinjectContentScripts';
 import { syncSnapshot } from './snapshotBridge';
 import { ensureRateLimitThreshold } from './rateLimitThreshold';
@@ -524,16 +526,7 @@ chrome.runtime.onInstalled.addListener((details) => {
     });
   }
 
-  chrome.contextMenus.create({
-    id: 'openSidebar',
-    title: 'Open Unbound for Okta',
-    contexts: ['page'],
-    documentUrlPatterns: [
-      'https://*.okta.com/*',
-      'https://*.oktapreview.com/*',
-      'https://*.okta-emea.com/*',
-    ],
-  });
+  registerContextMenus();
 });
 
 chrome.action.onClicked.addListener((tab) => {
@@ -543,12 +536,7 @@ chrome.action.onClicked.addListener((tab) => {
   log.debug('Side panel opened', { tabId: tab.id });
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'openSidebar' && tab?.windowId) {
-    chrome.sidePanel.open({ windowId: tab.windowId });
-    log.debug('Side panel opened from context menu');
-  }
-});
+chrome.contextMenus.onClicked.addListener(handleContextMenuClick);
 
 /** Daily alarm that prunes audit logs past the configured retention window. */
 function setupAuditRetentionAlarm(): void {
@@ -595,6 +583,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
   if (alarm.name === 'tabStateCleanup') {
     log.debug('Running tab state cleanup');
+    await clearStaleContextRequests();
 
     try {
       await TabStateManager.cleanupExpiredStates();
@@ -607,6 +596,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
 setupAuditRetentionAlarm();
 setupTabStateCleanupAlarm();
+void clearStaleContextRequests();
 
 // Opportunistic: the background cannot fetch Okta, so this only notices when a
 // live Okta tab makes a sync possible.

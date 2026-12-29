@@ -5,7 +5,7 @@
  *
  * @see docs/page-shell.md
  */
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { migrateLegacyTabId, type TabType } from '../tabs';
 import type { ExportRequest } from '../components/export';
 import type { RuleBuilderSeed } from '../components/rules/builder/ruleBuilderSeed';
@@ -56,10 +56,13 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
   // a detail rung's export action); cleared by the tab once consumed.
   const [exportRequest, setExportRequest] = useState<ExportRequest | null>(null);
 
+  // Set once a right-click has moved the panel, so the saved tab cannot land on top of it.
+  const movedRef = useRef(false);
+
   // Load saved tab preference on mount with legacy migration
   useEffect(() => {
     chrome.storage.local.get([SELECTED_TAB_KEY], (result) => {
-      if (result[SELECTED_TAB_KEY]) {
+      if (result[SELECTED_TAB_KEY] && !movedRef.current) {
         const savedTab = result[SELECTED_TAB_KEY] as string;
         const migratedTab = migrateLegacyTabId(savedTab);
 
@@ -135,10 +138,24 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
   );
   const clearUsersReport = useCallback(() => setUsersReport(null), []);
 
+  // A one-shot request to show the Users search with this text in it.
+  const [usersSearch, setUsersSearch] = useState<string | null>(null);
+  const handleSearchUsers = useCallback(
+    (text: string) => {
+      movedRef.current = true;
+      setUsersSearch(text);
+      setActiveTab('users');
+      chrome.storage.local.set({ [SELECTED_TAB_KEY]: 'users' });
+    },
+    [setActiveTab],
+  );
+  const clearUsersSearch = useCallback(() => setUsersSearch(null), []);
+
   // A destination's `pane` opens the group *at* a detail rung; a plain link omits
   // it and lands on the row as before.
   const handleNavigateToGroup = useCallback(
     (groupId: string, destination?: GroupDestination) => {
+      movedRef.current = true;
       setGroupNav({ id: groupId, ...destination });
       setActiveTab('groups');
       chrome.storage.local.set({ [SELECTED_TAB_KEY]: 'groups' });
@@ -148,6 +165,7 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
 
   const handleNavigateToUser = useCallback(
     (userId: string, destination?: UserDestination) => {
+      movedRef.current = true;
       setUserNav({ id: userId, destination });
       setActiveTab('users');
       chrome.storage.local.set({ [SELECTED_TAB_KEY]: 'users' });
@@ -236,6 +254,7 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
     selectedPolicyId,
     exportRequest,
     usersReport,
+    usersSearch,
     // Each tab calls its own back once it has consumed the request.
     onRuleSelected: () => {
       setSelectedRuleId(null);
@@ -251,12 +270,15 @@ export function useAppNavigation(setActiveTab: (tab: TabType) => void) {
     onExportRequestConsumed: () => setExportRequest(null),
     clearRuleSeed,
     clearUsersReport,
+    clearUsersSearch,
     showSection,
     handleTabChange,
     handleOpenSelection,
     handleShowFlows,
     handleNavigateToRule,
     handleNavigateToGroup,
+    handleNavigateToUser,
+    handleSearchUsers,
     handleNavigateToExport,
     handleExportGroup,
     handleExportRules,

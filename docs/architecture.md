@@ -75,6 +75,33 @@ own window, chosen by `pickOktaTab` (`shared/utils/oktaTabs.ts`), in this order:
 - **A slow lookup never undoes a newer tab change.** `useOktaTabContext` drops a stale answer
   before acting on it.
 
+## Right-click hand-off
+
+A right-click item leaves a request for the panel of the window it was clicked in
+(`background/contextMenus.ts`, `shared/contextRequest.ts`, `sidepanel/app/useContextRequest.ts`).
+
+- **The panel opens first.** `chrome.sidePanel.open` is called with nothing awaited before it,
+  because Chrome only opens the panel inside the click.
+- **The request travels through `chrome.storage.session`**, keyed by window id, because the panel
+  may not exist yet when the click lands. It is not a message, so no message action grew for it.
+- **It is taken once.** The panel deletes it as it reads it, validates it with zod, and drops one
+  older than 60 seconds. A cleanup on each
+  background start, and hourly, removes any that no panel took.
+- **It waits for a connection.** The panel holds it until an Okta tab in its window answers, and while its session is known to have ended, says
+  so under the panel top, and lets the admin drop it.
+- **A page or link is read by its URL alone.** `oktaEntityOf` (`shared/utils/oktaEntityUrl.ts`)
+  parses the host and takes a well-formed user or group id from an admin route. The menu's match
+  patterns only decide where an item shows. Link items show on any site, so a link to Okta in a
+  ticket works.
+- **Ids travel with their org.** The panel opens nothing when it is on another org, and says so.
+- **Only an exact, single match opens a person.** For highlighted text, the lookup asks by login, then by email. No
+  match, a shared email and a failed lookup all land on the Users search with the text in it,
+  which reports what Okta answered.
+- **Highlighted text is PII.** It is never logged, and every request that carries it is scheduled
+  with `logQuery: false`.
+- **An email has to be highlighted.** Chrome cannot limit an item to `mailto:` links, and finding
+  emails in a page would need a content script on every site.
+
 ## The org snapshot: background-owned inventory
 
 The pipeline above is a request path: the panel asks, the answer arrives, the panel forgets.
@@ -187,7 +214,8 @@ There is no router. `App.tsx` owns the active tab, and navigation happens at two
   collections (`sidepanel/selection/collectionStore.ts`), and the welcome and greeting flags
   (`shared/storage/welcomeStore.ts`, `greetingStore.ts`). **`chrome.storage.session`**, which is memory only, holds
   per-tab UI state (`shared/tabState/`, keys `tab_state_*`), the request log
-  (`shared/requestLog.ts`) and one rate-limit memo per org (`background/rateLimitThreshold.ts`). **`chrome.storage.sync`** has
+  (`shared/requestLog.ts`), one rate-limit memo per org (`background/rateLimitThreshold.ts`) and an
+  untaken right-click request per window (`shared/contextRequest.ts`). **`chrome.storage.sync`** has
   exactly one write and no reader; decide sync semantics before building on it.
 - **IndexedDB (via `idb`)** holds the audit log (`shared/storage/auditStore.ts`), export
   presets (`presetStore.ts`), the per-org profile display config (`profileDisplayStore.ts`) and

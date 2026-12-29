@@ -20,6 +20,7 @@
 import type { CoreApi } from './useOktaApi/core';
 import type { OktaUser } from '../../shared/types';
 import { oktaUserSchema } from '../../shared/schemas/okta';
+import { readFailureOf } from '../../shared/readFailure';
 import { createLogger } from '../../shared/utils/logger';
 
 const log = createLogger('bulkTargets');
@@ -137,7 +138,10 @@ function scimString(value: string): string {
 
 /** What one search answered: zero, one or several users, or nothing usable. */
 type SearchAnswer =
-  { kind: 'none' } | { kind: 'one'; user: OktaUser } | { kind: 'several' } | { kind: 'failed' };
+  | { kind: 'none' }
+  | { kind: 'one'; user: OktaUser }
+  | { kind: 'several' }
+  | { kind: 'failed'; sessionEnded?: boolean };
 
 /**
  * One `search=` for an exact attribute value, two rows at most.
@@ -154,11 +158,11 @@ type SearchAnswer =
  * row that fails `oktaUserSchema`.
  */
 async function searchOne(
-  api: TargetLookupApi,
+  api: Pick<CoreApi, 'makeApiRequest'>,
   attribute: 'profile.login' | 'profile.email',
   value: string,
   reason: string,
-  planId: string | undefined,
+  planId?: string,
 ): Promise<SearchAnswer> {
   const expression = encodeURIComponent(`${attribute} eq ${scimString(value)}`);
   const response = await api.makeApiRequest(`/api/v1/users?search=${expression}&limit=2`, {
@@ -168,7 +172,10 @@ async function searchOne(
     // Pasted logins and emails are PII: the request log records the path alone.
     logQuery: false,
   });
-  if (!response.success || !Array.isArray(response.data)) return { kind: 'failed' };
+  if (!response.success) {
+    return { kind: 'failed', sessionEnded: readFailureOf(response).code === 'session-expired' };
+  }
+  if (!Array.isArray(response.data)) return { kind: 'failed' };
   const users: OktaUser[] = [];
   for (const row of response.data as unknown[]) {
     const parsed = oktaUserSchema.safeParse(row);
@@ -185,6 +192,25 @@ async function searchOne(
   if (users.length === 0) return { kind: 'none' };
   if (users.length === 1) return { kind: 'one', user: users[0] };
   return { kind: 'several' };
+}
+
+/**
+ * Look up one login or email exactly: by login, then by email on a miss. At most two
+ * requests. The value must be {@link isSendable}.
+ */
+export async function findOneUser(
+  makeApiRequest: CoreApi['makeApiRequest'],
+  value: string,
+): Promise<SearchAnswer> {
+  const reason = 'Find highlighted user';
+  try {
+    const byLogin = await searchOne({ makeApiRequest }, 'profile.login', value, reason);
+    if (byLogin.kind !== 'none') return byLogin;
+    return await searchOne({ makeApiRequest }, 'profile.email', value, reason);
+  } catch {
+    // The request rejected (no tab, a lost port). No message: it can carry a URL.
+    return { kind: 'failed' };
+  }
 }
 
 /**

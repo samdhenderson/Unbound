@@ -8,6 +8,7 @@
  * - `q=` and `search=` are issued together (one round-trip window), with `q=` preferred. The
  *   email `filter=` stays a serial last resort. Consumers depend on that preference order and
  *   on the `{ success, data, truncated }` result shape.
+ * - The text searched for is PII, so the request log records each request by its path alone.
  * - Every strategy asks for one page of `PAGE_SIZE`, so a full page is not the same fact as a
  *   complete result. The winning response's `Link` header settles which one it is, at no extra
  *   request. See {@link SearchUsersResult.truncated}.
@@ -119,6 +120,7 @@ export async function searchUsersRequest(
       method: 'GET',
       priority: 'interactive',
       reason: 'Search users',
+      logQuery: false,
     });
     // Strategy 2: `search=` SCIM expression across the name, login and email fields.
     const searchParam = encodeURIComponent(nameSearchExpression(trimmedQuery));
@@ -126,6 +128,7 @@ export async function searchUsersRequest(
       method: 'GET',
       priority: 'interactive',
       reason: 'Search users',
+      logQuery: false,
     });
     // When `q=` wins (or throws), `searchRequest` is never awaited; this marks a
     // rejection there as handled. Awaiting it below still sees the rejection.
@@ -153,6 +156,7 @@ export async function searchUsersRequest(
         method: 'GET',
         priority: 'interactive',
         reason: 'Search users',
+        logQuery: false,
       });
       if (response.success && response.data) {
         users = readUsers(response.data, 'filter');
