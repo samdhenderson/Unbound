@@ -63,6 +63,7 @@ import GroupPickerModal from './qualification/GroupPickerModal';
 import RulePickerModal from './qualification/RulePickerModal';
 import { useUsersTabState } from '../hooks/useUsersTabState';
 import { useUsersReportRung } from '../hooks/useUsersReportRung';
+import { useUsersSearchRequest } from '../hooks/useUsersSearchRequest';
 import type { UserDestination, UsersReport } from '../contexts/NavigationContext';
 
 interface UsersTabProps {
@@ -83,6 +84,10 @@ interface UsersTabProps {
   report?: UsersReport | null;
   /** Invoked once {@link UsersTabProps.report} has been consumed. */
   onReportOpened?: () => void;
+  /** One-shot request to show the search with this text in it. */
+  searchRequest?: string | null;
+  /** Invoked once {@link UsersTabProps.searchRequest} has been consumed. */
+  onSearchRequestOpened?: () => void;
   /**
    * Whether this is the selected top-level tab. The tab stays mounted while hidden, so
    * live page-context re-detection is suspended while this is `false` and a resync is
@@ -109,6 +114,8 @@ const UsersTab: React.FC<UsersTabProps> = ({
   onUserSelected,
   report = null,
   onReportOpened,
+  searchRequest = null,
+  onSearchRequestOpened,
   isActive = true,
   scrollRootRef,
 }) => {
@@ -151,6 +158,12 @@ const UsersTab: React.FC<UsersTabProps> = ({
     onRequestOpened: onReportOpened,
     scrollRootRef,
     isActive,
+  });
+  useUsersSearchRequest({
+    state,
+    isActive,
+    request: searchRequest,
+    onRequestOpened: onSearchRequestOpened,
   });
   const { openReport } = reportRung;
   const openSignInTrouble = useCallback(() => openReport('sign-in-trouble'), [openReport]);

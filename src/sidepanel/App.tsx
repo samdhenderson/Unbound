@@ -39,6 +39,7 @@ import { usePanelTopIntro } from './components/panelTop/usePanelTopIntro';
 import { type TabType } from './tabs';
 import ActivityBar from './components/ActivityBar';
 import { AppTabs } from './app/AppTabs';
+import { ContextRequestNotice } from './app/ContextRequestNotice';
 import { useAppNavigation } from './app/useAppNavigation';
 import { scrollRootInsets } from './app/scrollInsets';
 import { useGroupContext } from './hooks/useGroupContext';
@@ -272,6 +273,12 @@ const App: React.FC = () => {
                         launchpad={launchpad}
                         introPhase={intro.phase}
                         onSkipIntro={intro.skip}
+                      />
+                      <ContextRequestNotice
+                        targetTabId={tabContext.targetTabId ?? null}
+                        oktaOrigin={tabContext.oktaOrigin ?? null}
+                        connectionStatus={page.connectionStatus}
+                        nav={nav}
                       />
 
                       {/* `flex-1 min-h-0` + `overflow-y-auto` make *this* div the scroller, not

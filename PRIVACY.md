@@ -1,7 +1,7 @@
 # Unbound for Okta Privacy Policy
 
 **Effective Date:** September 9, 2026
-**Last Updated:** December 22, 2026
+**Last Updated:** December 29, 2026
 
 ## Overview
 
@@ -149,10 +149,17 @@ databases.
   being written, because a search or filter query you typed can carry personal
   data. The rule builder's preview search is logged as its path only
   (`/api/v1/users?<withheld>`): its query is built from the condition values you
-  typed, so it is never written, on any page of the search.
+  typed, so it is never written, on any page of the search. User searches are
+  logged the same way.
 
 `chrome.storage.session` holds one derived rate-limit threshold per org. It is
 discarded when the browser session ends.
+
+It also holds, briefly, the text you highlighted when you choose a right-click
+"Find user" entry, at most 100 characters. The side panel deletes it as it reads
+it. Text no panel read is refused after a minute, and is deleted by a background
+cleanup or when the browser closes. It is used to search your Okta org and is
+sent nowhere else.
 
 `chrome.storage.sync` holds only the extension version and one default setting
 (the delay between operations), written once at install. No org data is ever placed in synced storage.
@@ -364,7 +371,8 @@ The extension requests these Chrome permissions:
   read your open Okta admin page and to make API calls to your org, including
   while another tab is in front. No other host is requested, and none can be
   reached. You can open the panel from any page, but the extension cannot read
-  that page or its address.
+  that page, and it does not use its address. The one exception is text you
+  highlight and send with a right-click "Find user" entry.
 - **`scripting`** — solely to re-inject the extension's own content script into
   already-open Okta tabs after the extension is installed or updated, so you do
   not have to reload each tab manually. The files and target pages are read back
@@ -374,7 +382,10 @@ The extension requests these Chrome permissions:
 - **`sidePanel`** — to present the extension's interface.
 - **`alarms`** — for three background maintenance tasks: pruning the audit trail
   daily, pruning expired tab state hourly, and refreshing the org inventory.
-- **`contextMenus`** — for the right-click "Open Unbound for Okta" entry.
+- **`contextMenus`** — for the right-click "Open Unbound for Okta" entry, and the
+  "Find user in Unbound" and "Find user in Okta Admin" entries on text you
+  highlight on any web page. Chrome gives the extension the highlighted text only
+  when you choose one of them.
 
 ## Changes to This Policy
 

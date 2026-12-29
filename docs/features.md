@@ -4,17 +4,16 @@ What the app does today, including what is disabled, withheld or half-built.
 [features-plan.md](./features-plan.md) is the backlog. A feature is something the
 app can do; a task is a row on Home that leads to one.
 
-Unfamiliar word? See the [glossary](./README.md#glossary). A tab here is one of the
-panel's sections, a page is one entity's detail screen, and a chooser is the picker a
-Home row opens to ask which user, group or app.
+See the [glossary](./README.md#glossary). A tab here is a panel section, a page is one
+entity's detail screen, and a chooser is the picker a Home row opens.
 
 ## Statuses
 
 - **Shipped**: works as intended.
 - **Needs refinement**: works, with a known rough edge or a doc or label mismatch.
 - **Half-finished**: part of the feature is missing or leads nowhere.
-- **Withheld**: built, deliberately not offered yet.
-- **Disabled**: flagged off in the build (`src/sidepanel/featureFlags.ts`).
+- **Withheld**: built, not offered yet.
+- **Disabled**: flagged off (`src/sidepanel/featureFlags.ts`).
 
 ## Keeping it current
 
@@ -24,7 +23,7 @@ Disabled and Withheld entries live only under **Disabled and withheld**.
 
 ## Features that are not plainly Shipped
 
-Every feature not listed here is Shipped. Each entry's **Gaps** say what is missing.
+Every other feature is Shipped. Each entry's **Gaps** say what is missing.
 
 | Feature                                                            | Status           |
 | ------------------------------------------------------------------ | ---------------- |
@@ -91,7 +90,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Where:** Home tab, under the search box (Spine)
 
 - Lists admin tasks by kind: Users, Groups, Apps, Rules and Policies.
-- Each row leads in one press to the page, pane, check or verb that does it, stopping only at its confirm. A line below says nothing changes in Okta before it.
+- Each row leads in one press to the page, pane, check or verb that does it, stopping only at its confirm. A line below says nothing changes before it.
 - A row with nothing to act on asks which entity: the Okta tab's page, pins of that kind, then search. A two-entity task asks for both.
 
 **Gaps**
@@ -124,7 +123,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 **Status:** Needs refinement
 **Where:** Users tab, user page, Activity pane
 
-- Shows what was done to a person (groups, apps, status, account, factors) and who did it: a person, themself, a group rule, Okta Workflows, an API token, Okta, or this panel.
+- Shows what was done to a person (groups, apps, status, account, factors) and who did it: a person, themself, a rule, Workflows, an API token, Okta, or this panel.
 - Also shows their sign-ins, the apps they opened, lockouts, and everything they did to anyone (Done by).
 - Each view opens on a picture tied to its list: selecting a mark reads its events in place. Investigations open everything by one actor, request or session, at the range they came from, with a histogram of landed and refused events: the unread part is hatched, selecting a range narrows the list, and zoom reads nothing more.
 - The opening read covers the chosen range and kind, up to 3 pages (3,000 events), stoppable from the activity bar. **Read 3 more pages** continues it.
@@ -237,11 +236,12 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 ### Find a user
 
 **Status:** Shipped
-**Where:** Users tab
+**Where:** Users tab; right-click highlighted text on any web page
 
-- Search by name, login or email (two or more characters) and open a person from the results.
+- Search by name, login or email (two characters or more).
+- **Find user in Unbound** and **Find user in Okta Admin** open the one match, else this search.
 
-**Code:** `src/sidepanel/components/users/UserSearchBar.tsx`, `src/sidepanel/components/users/UserSearchResults.tsx`
+**Code:** `src/sidepanel/components/users/UserSearchBar.tsx`, `src/background/contextMenus.ts`
 
 ### Group membership sources
 
@@ -643,7 +643,7 @@ Every feature not listed here is Shipped. Each entry's **Gaps** say what is miss
 
 - Lists and searches every flow Workflows shows you, custom connectors' included. Read-only, via a Workflows tab on `okta.com`.
 - Folders or flat list. Filters: state, type, app, folder.
-- **Read flows** searches inside steps of flows that are on; off ones on request. A match names the step and field, never the text, which can hold a secret.
+- **Read flows** searches inside steps of flows that are on; off ones on request. A match names the step and field, never the text, which can hold secrets.
 - States a miss only when every flow was listed and read, and says what is not searched.
 
 **Code:** `src/sidepanel/components/flows/FlowsListRung.tsx`, `src/sidepanel/components/flows/flowsListClaims.ts`
