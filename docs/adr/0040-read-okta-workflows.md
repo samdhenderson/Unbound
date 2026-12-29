@@ -169,8 +169,8 @@ read, so a helper in a project never claims that nothing calls it.
   Workflows. Nothing else in the panel depends on it.
 - Only `<org>.okta.com` orgs are covered. The Workflows address of a preview or EMEA org has
   not been tested.
-- Projects made in the older Connector Builder were not available to test. A flow that leads to
-  no folder is counted as missing.
+- The test org has no older Connector Builder projects. One production org confirmed that they
+  load with their real names. A flow that leads to no folder is counted as missing.
 - A scheduled flow starts with the same card as a helper, and the list's `scheduled` field tells
   them apart. That comes from the console's code, since the test org has no scheduled flow.
 - What a signed-out Workflows session returns has not been observed. A 401 or a redirect
