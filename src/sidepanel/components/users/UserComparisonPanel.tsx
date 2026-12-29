@@ -74,7 +74,7 @@ export interface UserComparisonPanelProps {
   /** Tab id of the Okta admin tab; API calls are scheduled against it. */
   targetTabId: number;
   /** Called after a group is copied onto the context user so the tab can refresh it. */
-  onGroupsChanged: () => void;
+  onGroupsChanged: () => Promise<void> | void;
   /**
    * Publishes a context-user profile save back to whoever owns that user. The
    * context user is the Users tab's `selectedUser`, held in React state rather than

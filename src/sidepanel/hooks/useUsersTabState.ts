@@ -217,7 +217,7 @@ export interface UseUsersTabStateReturn {
    * copies a group onto them. Deliberately does NOT touch the selected user or the
    * view stack, so adding a group never closes the comparison.
    */
-  refreshSelectedUserMemberships: () => void;
+  refreshSelectedUserMemberships: () => Promise<void>;
   /** Re-reads the selected user's profile, groups and apps: the detail rung's refresh subject. */
   refreshSelectedUser: () => void;
   /**
@@ -444,9 +444,9 @@ export function useUsersTabState({
     return () => window.clearTimeout(timer);
   }, [recentlyAddedGroupId]);
 
-  const refreshSelectedUserMemberships = useCallback(() => {
+  const refreshSelectedUserMemberships = useCallback(async () => {
     if (!selectedUser) return;
-    void reloadAccess(selectedUser);
+    await reloadAccess(selectedUser);
   }, [selectedUser, reloadAccess]);
 
   const applySelectedUserUpdate = useCallback(

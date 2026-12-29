@@ -171,6 +171,11 @@ export function useUserMemberships({
   const oktaOriginRef = useRef(oktaOrigin);
   oktaOriginRef.current = oktaOrigin;
 
+  // Every load and clear takes the next number. A load that is no longer the latest
+  // still fills the cache for its own user, and writes nothing here: this hook shows
+  // one user at a time, and its answer would land under someone else's name.
+  const latestRef = useRef(0);
+
   const reportError = useCallback((message: string | null) => {
     setError(message);
     if (message === null) setFailure(null);
@@ -291,6 +296,7 @@ export function useUserMemberships({
 
   const loadMemberships = useCallback(
     async (user: OktaUser, options?: { force?: boolean }) => {
+      const request = ++latestRef.current;
       if (!targetTabId) {
         reportError('No Okta tab connected');
         setFailure({ code: 'no-tab' });
@@ -393,9 +399,11 @@ export function useUserMemberships({
         // is shown and then forgotten rather than banked for the whole TTL.
         if (degraded) invalidate(cacheKeys.userMemberships(user.id));
 
+        if (request !== latestRef.current) return;
         setMemberships(analyzedMemberships);
         log.debug('Loaded memberships:', { count: analyzedMemberships.length, degraded });
       } catch (err) {
+        if (request !== latestRef.current) return;
         const message = err instanceof Error ? err.message : 'Failed to load user memberships';
         reportError(message);
         setFailure(readFailureOf(err));
@@ -406,7 +414,7 @@ export function useUserMemberships({
         // fixed string.
         log.error('Membership loading failed');
       } finally {
-        reportLoading(false);
+        if (request === latestRef.current) reportLoading(false);
       }
     },
     // Both inventory callbacks are keyed on stable values (`makeApiRequest`, and
@@ -424,9 +432,12 @@ export function useUserMemberships({
   );
 
   const clearMemberships = useCallback(() => {
+    latestRef.current += 1;
     setMemberships(undefined);
     reportError(null);
-  }, [reportError]);
+    // The load this supersedes no longer reports, so its flag is cleared here.
+    reportLoading(false);
+  }, [reportError, reportLoading]);
 
   return {
     memberships,

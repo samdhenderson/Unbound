@@ -79,6 +79,9 @@ function applyRule(id: string): void {
   org[id].apps = [...new Set([...org[id].apps, 'Figma'])];
 }
 
+/** The app each group grants. */
+const GRANTS: Record<string, string> = { Design: 'Figma', Ops: 'Pager' };
+
 interface Message {
   action: string;
   endpoint: string;
@@ -106,10 +109,10 @@ function answer(msg: Message): unknown {
   if (/^\/api\/v1\/groups\?/.test(endpoint)) {
     return ok([{ id: '00gFAKEDesign', type: 'OKTA_GROUP', profile: { name: 'Design' } }]);
   }
-  const added = /^\/api\/v1\/groups\/00gFAKEDesign\/users\/([^/?]+)$/.exec(endpoint);
+  const added = /^\/api\/v1\/groups\/00gFAKE(\w+)\/users\/([^/?]+)$/.exec(endpoint);
   if (added && msg.method === 'PUT') {
-    org[added[1]].groups.push('Design');
-    org[added[1]].apps.push('Figma');
+    org[added[2]].groups.push(added[1]);
+    org[added[2]].apps.push(GRANTS[added[1]]);
     return { success: true, status: 204, data: null, headers: {} };
   }
 
@@ -169,10 +172,10 @@ const compare = () => within(screen.getByTestId('user-comparison-view'));
 /** A detail pane's tab, whose name carries its count once the list has loaded. */
 const paneTab = (name: RegExp) => detail().getByRole('tab', { name });
 
-async function openAda(uev: Uev): Promise<void> {
+async function openAda(uev: Uev, groups = '1'): Promise<void> {
   render(<Panel />);
   await screen.findByRole('heading', { level: 1, name: 'Ada Lovelace' });
-  await waitFor(() => expect(paneTab(/Groups/)).toHaveTextContent('1'));
+  await waitFor(() => expect(paneTab(/Groups/)).toHaveTextContent(groups));
   await uev.click(paneTab(/Apps/));
   await detail().findByText('Slack');
 }
@@ -193,7 +196,7 @@ async function setDepartmentToDesign(
   );
 }
 
-async function compareWithBob(uev: Uev): Promise<void> {
+async function compareWithBob(uev: Uev, match = '50%'): Promise<void> {
   await uev.click(detail().getByRole('button', { name: /Compare/ }));
   await uev.type(compare().getByPlaceholderText('Search users...'), 'bob');
   await uev.click(
@@ -203,7 +206,7 @@ async function compareWithBob(uev: Uev): Promise<void> {
       { timeout: 3000 },
     ),
   );
-  await compare().findByText('50%', {}, { timeout: 3000 });
+  await compare().findByText(match, {}, { timeout: 3000 });
 }
 
 beforeEach(() => {
@@ -326,6 +329,21 @@ describe('Compare after the context user was edited', () => {
     await setDepartmentToDesign(uev, compare(), /Edit.*Bob/, 'Sales');
 
     await waitFor(() => expect(peek(cacheKeys.userApps(BOB_ID))).toBeNull());
+  });
+
+  it.each([
+    ['the context user', /Add.*Ada/],
+    ['the compared user', /Add.*Bob/],
+  ])('re-reads the apps after a group is copied onto %s', async (_who, add) => {
+    const uev = userEvent.setup();
+    org[ADA_ID].groups.push('Ops');
+    org[ADA_ID].apps.push('Pager');
+    await openAda(uev, '2');
+    await compareWithBob(uev, '33%');
+    await uev.click(compare().getByRole('tab', { name: /Groups/ }));
+    await uev.click(await compare().findByRole('button', { name: add }));
+    // Two of three groups shared, and two of three apps. On the groups alone it is 50%.
+    expect(await compare().findByText('67%', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it('re-reads both users from the top bar', async () => {

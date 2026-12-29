@@ -124,8 +124,11 @@ export interface UseUserComparisonOptions {
    * user's own profile keys plus `BASE_PROFILE_ATTRIBUTES`.
    */
   oktaOrigin?: string | null;
-  /** Called after groups are copied so the parent can refresh context data. */
-  onGroupsChanged: () => void;
+  /**
+   * Called after a group is copied onto the context user, so the host re-reads their
+   * access. Resolves when the groups have landed; the comparison then re-reads the apps.
+   */
+  onGroupsChanged: () => Promise<void> | void;
   /**
    * Publishes a context user the Attributes tab just saved, so every other surface
    * showing that person sees the new values. The context user is a prop, so only
@@ -236,12 +239,15 @@ export function useUserComparison({
     [onContextUserUpdated, reloadApps],
   );
 
-  // Refresh the compared user's memberships after a group is copied onto them,
-  // so the row re-buckets on the next load (mirrors the context-side refresh the
-  // parent drives via onGroupsChanged).
+  // A copied group moves the groups and the apps it grants, on whichever side took it.
   const onComparedGroupsChanged = useCallback(() => {
-    if (comparedUser) void loadMemberships(comparedUser, { force: true });
-  }, [comparedUser, loadMemberships]);
+    if (!comparedUser) return;
+    invalidateUserAccess(comparedUser.id);
+    void loadMemberships(comparedUser, { force: true }).then(reloadApps);
+  }, [comparedUser, loadMemberships, reloadApps]);
+  const onContextGroupsChanged = useCallback(() => {
+    void Promise.resolve(onGroupsChanged()).then(reloadApps);
+  }, [onGroupsChanged, reloadApps]);
 
   const {
     addedToContextIds,
@@ -257,7 +263,7 @@ export function useUserComparison({
     targetTabId,
     contextUser,
     comparedUser,
-    onContextGroupsChanged: onGroupsChanged,
+    onContextGroupsChanged,
     onComparedGroupsChanged,
   });
 
@@ -276,8 +282,7 @@ export function useUserComparison({
   }, [isActive, resetApps, resetCopyState, clearSearch, clearMemberships]);
 
   // Load the compared user's memberships whenever the selection changes.
-  // Fire-and-forget and intentionally NOT cancellable (only the apps half is
-  // guarded) — a stale membership response is allowed to land. Keyed on
+  // Fire-and-forget: `useUserMemberships` drops an answer a later load superseded. Keyed on
   // [comparedUser] only; loadMemberships is stable (useCallback on [targetTabId]).
   useEffect(() => {
     if (comparedUser) loadMemberships(comparedUser);
@@ -620,7 +625,7 @@ export function useUserComparison({
     if (comparedUserRef.current?.id !== comparedUser.id) return;
     invalidateUserAccess(comparedUser.id);
     // A new object, even when the profile did not answer: it is what the group and
-    // app loads above are keyed on, so each list is read once.
+    // app loads above are keyed on.
     setComparedUser({ ...(freshCompared ?? comparedUser) });
   }, [comparedUser, contextUser, rereadUser, onContextUserUpdated]);
 
