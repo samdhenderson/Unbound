@@ -170,6 +170,7 @@ const GroupDetailViewBody: React.FC<GroupDetailViewBodyProps> = ({
       {activeTab === 'rules' && (
         <div role="tabpanel" aria-label="Rules">
           <GroupRulesSection
+            groupType={group.type}
             assigningRules={source.feedingRules}
             assigningStatus={source.rulesStatus}
             assigningFailure={source.rulesFailure}

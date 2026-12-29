@@ -10,8 +10,8 @@
  * - Both read before they offer to write. Add resolves each ticked id to an Okta user, because a
  *   basket entry carries only `kind`, `id` and `name` and a membership write is recorded against
  *   a real account. The quoted write count is resolved users × groups, and an id the org no
- *   longer answers for is named and left out. Remove walks each ticked group's membership to
- *   split the removals by source.
+ *   longer answers for is named and left out. Remove reads each ticked group's type, leaves out
+ *   Okta's built-in groups, and walks the rest to split the removals by source.
  * - Removing a member Okta added by a group rule writes that user onto the rule's exclusion
  *   list, server-side. `hooks/useOktaApi/ruleWrites` has no rule update call, so this app cannot
  *   clear an exclusion list it caused. The preflight says so only when a rule-fed removal is in
@@ -247,6 +247,31 @@ function groupLine(name: string, group: readonly Removal[]): string {
   return `From ${name}: ${pluralize(group.length, MEMBER)} (${parts.join(', ')}).`;
 }
 
+/** Why a removal does not touch one of Okta's built-in groups, without its last clause. */
+const builtInSentence = (name: string): string =>
+  `${name} is one of Okta's built-in groups. Okta manages who is in it`;
+
+/** Why a removal has nothing to do, naming every group that was left out. */
+function nothingToRemove(
+  groups: readonly SelectionRef[],
+  builtIn: ReadonlySet<string>,
+  unread: ReadonlySet<string>,
+): string {
+  const leftOut = groups.flatMap((group) => {
+    if (builtIn.has(group.id))
+      return [`${builtInSentence(group.name)}, so there is nothing to remove here.`];
+    return unread.has(group.id) ? [`${group.name} could not be read, so it is left out.`] : [];
+  });
+  if (leftOut.length < groups.length) {
+    leftOut.push(
+      leftOut.length === 0
+        ? 'None of the ticked users is a member of any ticked group.'
+        : 'None of the ticked users is a member of the other ticked groups.',
+    );
+  }
+  return leftOut.join(' ');
+}
+
 /**
  * The remove confirm's title and label, scoped by what was measured: one group
  * is named; several are counted.
@@ -284,14 +309,16 @@ export const removeUsersFromGroups: BasketVerb = {
   needs: ['user', 'group'],
 
   /**
-   * What the **preflight** costs: one membership walk per ticked group, and
-   * nothing else. The walk finds which ticked users are actually members and which of those
+   * What the **preflight** costs: one group read and one membership walk per
+   * ticked group. The read says whether Okta manages the group itself, in which
+   * case it is left out and its walk is not spent. The walk finds which ticked users are actually members and which of those
    * memberships a rule feeds.
    */
   cost(basket: SelectionBasket): VerbCost {
+    const groups = pickedOfKind(basket, 'group').length;
     return {
-      requests: 0,
-      walks: [{ count: pickedOfKind(basket, 'group').length, kind: 'membership' }],
+      requests: groups,
+      walks: [{ count: groups, kind: 'membership' }],
       writes: 0,
     };
   },
@@ -300,11 +327,22 @@ export const removeUsersFromGroups: BasketVerb = {
     const groups = pickedOfKind(context.basket, 'group');
     const tickedUserIds = new Set(pickedOfKind(context.basket, 'user').map((ref) => ref.id));
     const byGroup = new Map<string, Removal[]>();
+    const builtIn = new Set<string>();
+    const unread = new Set<string>();
 
     const outcome = await context.api.runOperation(
       'Check group memberships',
       groups,
       async (group, _index, planId) => {
+        const read = await context.api.getGroupById(group.id, { planId });
+        if (read === null) {
+          unread.add(group.id);
+          return;
+        }
+        if (read.type === 'BUILT_IN') {
+          builtIn.add(group.id);
+          return;
+        }
         const members = await context.api.getAllGroupMembers(group.id, { planId });
         const removals: Removal[] = [];
         for (const member of members) {
@@ -324,9 +362,9 @@ export const removeUsersFromGroups: BasketVerb = {
       },
       {
         message: (progress) => `Checking memberships (${progress.completed}/${progress.total})`,
-        // One membership walk per group. The walk declares its own per-page
+        // A type read, then one membership walk per group. The walk declares its own per-page
         // estimate, so the ledger stays honest as the pages arrive.
-        plan: { endpoint: '/api/v1/groups', method: 'GET' },
+        plan: { endpoint: '/api/v1/groups', method: 'GET', requestsPerItem: 2 },
       },
     );
 
@@ -342,6 +380,11 @@ export const removeUsersFromGroups: BasketVerb = {
       };
     }
 
+    // A failed walk measured nothing, so it may not read as "not a member".
+    for (const result of outcome.results) {
+      if (result.status === 'rejected') unread.add(result.item.id);
+    }
+
     // Basket order, not completion order.
     const ordered = groups.map((group) => ({ group, removals: byGroup.get(group.id) ?? [] }));
     const removals = ordered.flatMap((entry) => entry.removals);
@@ -353,7 +396,7 @@ export const removeUsersFromGroups: BasketVerb = {
         lines: [],
         refusal: {
           code: 'nothing-to-do',
-          message: 'None of the ticked users is a member of any ticked group.',
+          message: nothingToRemove(groups, builtIn, unread),
         },
         payload: { removals } satisfies RemovePayload,
       };
@@ -364,6 +407,11 @@ export const removeUsersFromGroups: BasketVerb = {
       // A group contributing nothing is not a finding, and listing it as `0`
       // would pad the confirm with rows to read past (`docs/claims.md`).
       if (entry.removals.length > 0) lines.push(groupLine(entry.group.name, entry.removals));
+    }
+
+    for (const group of groups) {
+      if (builtIn.has(group.id)) lines.push(`${builtInSentence(group.name)}, so it is left out.`);
+      if (unread.has(group.id)) lines.push(`${group.name} could not be read, so it is left out.`);
     }
 
     const exclusions = exclusionsByRule(removals);

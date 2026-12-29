@@ -168,13 +168,17 @@ const MemberRow: React.FC<MemberRowProps> = ({
                 `expand=group-rules` embed left the answer unknown — never to
                 re-learn a fact already in hand.
               */}
-              {membership && onProve && proofEnabled && !membership.provenance && (
-                <MembershipProofAction
-                  membership={membership}
-                  outcome={proofOutcome}
-                  onProve={(target) => onProve(target, user.id)}
-                />
-              )}
+              {membership &&
+                membership.membershipType !== 'BUILT_IN' &&
+                onProve &&
+                proofEnabled &&
+                !membership.provenance && (
+                  <MembershipProofAction
+                    membership={membership}
+                    outcome={proofOutcome}
+                    onProve={(target) => onProve(target, user.id)}
+                  />
+                )}
 
               <OpenInOktaLink oktaOrigin={oktaOrigin} target={{ type: 'user', id: user.id }} />
             </div>

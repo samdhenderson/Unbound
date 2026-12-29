@@ -69,6 +69,13 @@ goes idle, never on a timer that MV3 suspension (Chrome stopping the idle backgr
 replaced with `?<withheld>`. Use it for a query built from admin-typed values. A paginated walk passes it from its per-page request callback, so
 every `next`-link page carries it, and a coalesced GET is recorded under its leader's flag.
 
+## A read after a write is its own request
+
+Identical GETs for one tab that overlap share one request. When a write settles, whatever its
+outcome, every GET already sent stops accepting callers (`retireDispatchedGets`), because its
+answer may describe Okta from before the write. Callers that had already joined keep that
+answer, and a GET still queued stays joinable, since it is sent after the write.
+
 ## Rate limits, gates and seats
 
 `bucketOf(endpoint)` is `/api/v1/{first resource segment}`; a path of another shape keys under

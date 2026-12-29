@@ -36,6 +36,8 @@ type EntityKey = [string, string];
 /** Compound primary key for a meta row: `[origin, collection]`. */
 type MetaKey = [string, string];
 
+type SyncMetaPatch = Partial<Omit<SyncMeta, 'origin' | 'collection'>>;
+
 interface EntityStore {
   key: EntityKey;
   value: SnapshotRecord;
@@ -361,26 +363,38 @@ class OrgSnapshotStore {
   /**
    * Merge a patch into a collection's sync bookkeeping. A read-modify-write
    * rather than a whole-record put: callers update one axis at a time, and a
-   * blind put would silently reset the others.
+   * blind put would silently reset the others. One transaction, because the panel
+   * and the background both write here and neither may overwrite the other's patch
+   * with a record it read earlier.
    *
-   * @param patch - Fields to change; everything else is preserved.
+   * @param patch - Fields to change; everything else is preserved. A function is
+   *   given the record as it stands, for a change that depends on it.
    * @returns The record as written; on failure, the value it attempted to write.
    */
   async patchMeta(
     collection: SnapshotCollection,
     origin: string,
-    patch: Partial<Omit<SyncMeta, 'origin' | 'collection'>>,
+    patch: SyncMetaPatch | ((current: SyncMeta) => SyncMetaPatch),
   ): Promise<SyncMeta> {
-    const current = await this.getMeta(collection, origin);
-    const merged: SyncMeta = { ...current, ...patch, origin, collection };
+    const merge = (current: SyncMeta): SyncMeta => ({
+      ...current,
+      ...(typeof patch === 'function' ? patch(current) : patch),
+      origin,
+      collection,
+    });
     try {
       const db = await this.getDB();
-      await db.put(META_STORE, merged);
+      const tx = db.transaction(META_STORE, 'readwrite');
+      const stored = await tx.store.get([origin, collection] as MetaKey);
+      const merged = merge(stored ?? emptySyncMeta(origin, collection));
+      await tx.store.put(merged);
+      await tx.done;
+      return merged;
     } catch (error) {
       log.error('Failed to write sync meta', { code: 'snapshot_meta_write_failed', collection });
       log.debug('Snapshot meta write error detail', { reason: errorReason(error) });
+      return merge(emptySyncMeta(origin, collection));
     }
-    return merged;
   }
 
   /**

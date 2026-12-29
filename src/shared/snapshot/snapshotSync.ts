@@ -37,6 +37,7 @@ import {
   driftVerdict,
   nextSyncMode,
   readTotalCount,
+  WALK_OVERTAKEN,
   type SyncMode,
 } from './syncMeta';
 import { SHARD_KEY_SEPARATOR, type SnapshotCollection, type SyncMeta } from './types';
@@ -195,7 +196,10 @@ export interface WalkOutcome {
   written: number;
   /** Rows swept as no longer present in Okta; `0` for an incomplete walk. */
   swept: number;
-  /** Failure message when `complete` is `false` and the walk threw. */
+  /**
+   * Failure message when `complete` is `false` and the walk failed. Absent on an
+   * incomplete walk that a write overtook, which is not a failure.
+   */
   error?: string;
   /**
    * The failing page's HTTP status when the walk stopped on a
@@ -267,7 +271,8 @@ export interface FullWalkOptions {
  * **A deletion is only ever concluded from a walk that completed.** On success
  * the sweep drops every row older than the walk's mark. On failure nothing is
  * swept and `complete` stays `false`, so {@link nextSyncMode} full-walks it
- * again rather than serving a partial answer as a complete one.
+ * again rather than serving a partial answer as a complete one. A walk that a
+ * write overtook ends the same way, with no error: see {@link WALK_OVERTAKEN}.
  *
  * @returns What the walk wrote, swept, and whether it finished. Never throws.
  */
@@ -280,18 +285,18 @@ export async function runFullWalk<T>(
 
   // A resumed walk reuses the original mark, so the sweep still covers rows the
   // interrupted pages had returned. A fresh walk stamps a new one.
-  const previous = await orgSnapshotStore.getMeta(collection, origin);
-  const resuming = previous.cursor !== null && previous.walkStartedAt !== null;
-  const mark = resuming ? (previous.walkStartedAt as number) : now;
-  const startUrl = resuming ? (previous.cursor as string) : spec.firstUrl;
-
-  await orgSnapshotStore.patchMeta(collection, origin, {
-    walkStartedAt: mark,
-    cursor: startUrl,
-    complete: false,
+  // Decided inside the patch, so a write landing meanwhile cannot be resumed past.
+  let mark = now;
+  let startUrl = spec.firstUrl;
+  const opened = await orgSnapshotStore.patchMeta(collection, origin, (previous) => {
+    if (previous.cursor !== null && previous.walkStartedAt !== null) {
+      mark = previous.walkStartedAt;
+      startUrl = previous.cursor;
+    }
+    return { walkStartedAt: mark, cursor: startUrl, complete: false };
   });
 
-  let watermark = previous.watermark;
+  let watermark = opened.watermark;
   let written = 0;
 
   // `fetchAllPages` does not await its page callbacks, so the store writes are
@@ -368,17 +373,27 @@ export async function runFullWalk<T>(
 
   const { swept, itemCount } = await orgSnapshotStore.sweepStale(collection, origin, mark);
 
-  await orgSnapshotStore.patchMeta(collection, origin, {
-    complete: true,
-    lastFullWalkAt: now,
-    cursor: null,
-    walkStartedAt: null,
-    watermark,
-    itemCount,
-    // Stamped here and nowhere else: only a walk that reached the last page has
-    // rewritten every row under the current question.
-    parseVersion: spec.parseVersion,
-  });
+  const settled = await orgSnapshotStore.patchMeta(collection, origin, (current) =>
+    // A write to these rows clears the walk's mark: what this walk listed may
+    // predate it, so the collection stays owed a full walk.
+    current.walkStartedAt !== mark
+      ? { ...WALK_OVERTAKEN, watermark }
+      : {
+          complete: true,
+          lastFullWalkAt: now,
+          cursor: null,
+          walkStartedAt: null,
+          watermark,
+          itemCount,
+          // Stamped here and nowhere else: only a walk that reached the last page has
+          // rewritten every row under the current question.
+          parseVersion: spec.parseVersion,
+        },
+  );
+  if (!settled.complete) {
+    log.debug('Full walk overtaken by a write', { collection, written });
+    return { collection, complete: false, written, swept };
+  }
 
   log.debug('Full walk complete', { collection, written, swept, itemCount });
   return { collection, complete: true, written, swept };
@@ -953,7 +968,7 @@ async function planGroupRanges({ origin, request, write }: RangedPlanContext): P
   return {
     baseUrl: '/api/v1/groups?expand=stats',
     order: 'listed',
-    ranges: rangesFromIds(ids, rangeCount(ids.length), RANGE_PAGE_SIZE),
+    ranges: rangesFromIds(ids, rangeCount(ids.length), RANGE_PAGE_SIZE, MAX_RANGE_ROWS),
   };
 }
 
@@ -992,15 +1007,15 @@ export const RULES_SPEC: CollectionSpec = {
 
 /**
  * Plan an apps walk. The apps listing is ordered by id, so the cuts may be made
- * up: from the stored inventory when there is one (exact, so each range is one
- * page) and otherwise one range from the start that splits itself across idle
+ * up: from the stored inventory when there is one (one page per range, plus more
+ * at the end when many apps are new) and otherwise one range from the start that splits itself across idle
  * seats as soon as its first page shows what the ids look like.
  */
 async function planAppRanges({ origin }: RangedPlanContext): Promise<RangedPlan> {
   const stored = [...(await orgSnapshotStore.getIds('apps', origin))].sort();
   const ranges: IdRange[] =
     stored.length > 0
-      ? rangesFromIds(stored, rangeCount(stored.length), RANGE_PAGE_SIZE)
+      ? rangesFromIds(stored, rangeCount(stored.length), RANGE_PAGE_SIZE, MAX_RANGE_ROWS)
       : [
           {
             after: null,

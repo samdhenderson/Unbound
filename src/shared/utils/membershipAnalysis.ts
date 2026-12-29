@@ -242,6 +242,16 @@ const direct = (): Classification => ({
 });
 
 /**
+ * A membership of one of Okta's built-in groups, whose members Okta manages and
+ * nobody can edit. The group's own `type` is the evidence, so no rule is consulted.
+ */
+const builtIn = (): Classification => ({
+  membershipType: 'BUILT_IN',
+  rules: [],
+  attribution: 'exact',
+});
+
+/**
  * The answer for groups that could **not** be classified, because the inputs the
  * classifier needs were unavailable. Use it instead of calling
  * {@link analyzeMemberships} with a partial rule list, which would come back
@@ -251,14 +261,16 @@ const direct = (): Classification => ({
  * Callers must not cache the result as an analysis: it describes the load that
  * failed, not the org.
  *
- * @returns One unclassified {@link GroupMembership} per group, in input order.
+ * A built-in group is still answered: its type says who fills it, with no rules needed.
+ *
+ * @returns One {@link GroupMembership} per group, in input order.
  */
 export function unclassifiedMemberships(groups: OktaGroup[]): GroupMembership[] {
   return groups.map((group) => ({
     group,
-    membershipType: 'UNKNOWN' as const,
-    rules: [],
-    attribution: 'ambiguous' as const,
+    ...(group.type === 'BUILT_IN'
+      ? builtIn()
+      : { membershipType: 'UNKNOWN' as const, rules: [], attribution: 'ambiguous' as const }),
   }));
 }
 
@@ -278,11 +290,12 @@ export interface MembershipAnalysisOptions {
 }
 
 /**
- * Classify each of a user's groups as `RULE_BASED` or `DIRECT`.
+ * Classify each of a user's groups as `RULE_BASED`, `DIRECT` or `BUILT_IN`.
  *
  * The ladder, in order:
  * 1. `APP_GROUP`s are always application-managed → `RULE_BASED`, no rule,
- *    `attribution: 'exact'`.
+ *    `attribution: 'exact'`. `BUILT_IN` groups are always Okta-managed →
+ *    `BUILT_IN`, no rule, `exact`.
  * 2. A group with no targeting ACTIVE rule → `DIRECT` (`exact`).
  * 3. A user excluded from EVERY targeting ACTIVE rule (by name, or by being in
  *    a group the rule excludes) yet still in the group → `DIRECT` (`exact`);
@@ -343,7 +356,7 @@ export function analyzeMemberships(
  *
  * @param group - The group every classified user is a member of.
  * @param rules - The rule inventory, scanned at most once, on the first
- *   non-`APP_GROUP` classification; treat it as frozen from then on.
+ *   classification that needs it; treat it as frozen from then on.
  * @returns A function classifying one user's membership in `group`.
  */
 export function createGroupMembershipClassifier(
@@ -374,7 +387,7 @@ function activeRulesTargeting(group: OktaGroup, rules: MembershipRule[]): Member
  * once per group per user.
  *
  * @param targetingRulesOf - The group's ACTIVE targeting rules, supplied as a
- *   thunk so an `APP_GROUP` never pays for the scan and a caller classifying
+ *   thunk so an `APP_GROUP` or `BUILT_IN` group never pays for the scan and a caller classifying
  *   many users can share one scan.
  */
 function classify(
@@ -388,6 +401,13 @@ function classify(
   if (group.type === 'APP_GROUP') {
     log.debugLazy(() => [`Group ${group.id}: APP_GROUP (application managed)`]);
     return { membershipType: 'RULE_BASED', rules: [], attribution: 'exact' };
+  }
+
+  // Okta fills its built-in groups itself, so "no rule explains it" would not
+  // mean "added by hand" here.
+  if (group.type === 'BUILT_IN') {
+    log.debugLazy(() => [`Group ${group.id}: BUILT_IN (Okta managed)`]);
+    return builtIn();
   }
 
   // Find ACTIVE rules that assign users to this group.

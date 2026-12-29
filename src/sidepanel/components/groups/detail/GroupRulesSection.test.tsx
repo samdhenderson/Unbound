@@ -26,6 +26,7 @@ const rule = (
 });
 
 const base = {
+  groupType: 'OKTA_GROUP' as const,
   assigningRules: [rule({ id: 'r1', name: 'All Engineers' })],
   assigningStatus: 'done' as const,
   assigningFailure: null,

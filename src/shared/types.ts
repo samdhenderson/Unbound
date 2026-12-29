@@ -372,12 +372,16 @@ export interface MembershipProvenance {
 /** A single group membership, annotated with how it was granted. */
 export interface GroupMembership {
   group: OktaGroup;
-  membershipType: 'DIRECT' | 'RULE_BASED' | 'UNKNOWN';
+  /**
+   * `BUILT_IN` is a group whose members Okta itself manages (`group.type`
+   * `BUILT_IN`): neither added by hand nor placed by a rule.
+   */
+  membershipType: 'DIRECT' | 'RULE_BASED' | 'BUILT_IN' | 'UNKNOWN';
   /**
    * The rules this membership is attributed to, plural, because several rules
    * can match the same user and an unevidenced guess has a candidate set. How to
    * read the list is determined entirely by `attribution`. Empty whenever no rule
-   * is attributable (a manual add, or an app-fed `APP_GROUP`).
+   * is attributable (a manual add, a built-in group, or an app-fed `APP_GROUP`).
    */
   rules: MembershipRule[];
   /**

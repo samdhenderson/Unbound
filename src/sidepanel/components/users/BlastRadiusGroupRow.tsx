@@ -78,6 +78,7 @@ const bucketTitle: Record<MembershipBucket, string> = {
   rule: 'Okta currently credits this membership to a group rule.',
   direct: 'Okta currently credits this membership to a direct add.',
   app: "This group's roster is managed by its application.",
+  'built-in': "This is one of Okta's built-in groups, and Okta manages who is in it.",
   unresolved: 'Which source grants this membership was never established.',
 };
 
@@ -96,6 +97,9 @@ function withheldReasonText(effect: GroupEffect): string {
         ? `Another active rule (“${effect.blockingRuleName}”) still matches this user, so the membership stays.`
         : 'Another active rule still matches this user, so the membership stays.';
     case 'membership-not-credited-to-rule':
+      if (effect.currentBucket === 'built-in') {
+        return 'Okta manages who is in its built-in groups, so changing a rule will not remove this membership.';
+      }
       return 'Okta credits this membership to a direct add, not to a rule, so changing a rule will not remove it.';
     case 'membership-attribution-deduced':
       return 'Which rule grants this membership was never established, so the effect of this change cannot be predicted.';

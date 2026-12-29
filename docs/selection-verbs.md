@@ -206,6 +206,10 @@ the build fails.
   (`updateGroupRule`, used by the target, condition and merge runs) return the exclusions
   to Okta as Okta sent them, and no run clears one. The preflight states this and counts the
   exclusions per rule.
+- **A built-in group is left out of a removal.** Okta manages who is in it and refuses the write.
+  `remove-users-from-groups` reads each ticked group's type first (one request per group, quoted
+  in `cost`), skips the walk for a built-in group, and names it in the preflight. A group it
+  could not read is left out too, because its members' source cannot be stated.
 - **Turning a rule back on is not an undo.** Okta applies an active rule to the whole org,
   and turning one off is a separate write, not a restore.
 

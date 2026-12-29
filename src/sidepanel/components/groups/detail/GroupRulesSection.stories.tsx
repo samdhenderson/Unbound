@@ -75,6 +75,7 @@ const meta = {
     return () => selectionStore.clearAll();
   },
   argTypes: {
+    groupType: { description: 'Decides what an empty assigning list says fills the group.' },
     assigningRules: { description: 'Rules whose `assignUserToGroups` targets this group.' },
     assigningStatus: { description: 'Status of the assigning-rules load.' },
     assigningFailure: { description: 'Why the assigning-rules load failed, as a reason code.' },
@@ -90,6 +91,7 @@ const meta = {
     },
   },
   args: {
+    groupType: 'OKTA_GROUP',
     assigningRules,
     assigningStatus: 'done',
     assigningFailure: null,
@@ -130,6 +132,18 @@ export const NoRules: Story = {
   args: {
     assigningRules: [],
     referencingRules: [],
+  },
+};
+
+/** A built-in group: no rule fills it, and nobody adds members to it either. */
+export const BuiltInGroup: Story = {
+  args: { groupType: 'BUILT_IN', assigningRules: [], referencingRules: [] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText('No rule assigns users to this group. Okta manages who is in it.'),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/added manually/)).not.toBeInTheDocument();
   },
 };
 

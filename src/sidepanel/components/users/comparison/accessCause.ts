@@ -40,6 +40,7 @@ import type { GroupMembership, MembershipRule, OktaUser } from '../../../../shar
  * - `manual-add`: the other user was added by hand. Claimed whether or not a
  *   rule also targets the group.
  * - `app-managed`: an application masters the group's roster.
+ * - `built-in-managed`: one of Okta's built-in groups, whose members Okta manages.
  * - `cannot-determine`: a relevant clause was unevaluable, the attribution was
  *   ambiguous, or the rule inventory was unavailable. Never merged into another
  *   bucket, and never presented as a failure.
@@ -51,6 +52,7 @@ export type AccessRemedy =
   | 'excluded-by-rule'
   | 'manual-add'
   | 'app-managed'
+  | 'built-in-managed'
   | 'cannot-determine';
 
 /** Re-exported so consumers of this classifier keep one import for the codes. */
@@ -199,7 +201,7 @@ function undetermined(
  * holds the group is a fact on the membership, whereas what a rule would do to
  * the context user only matters once a rule is known to have granted the access.
  *
- * Order: app-mastered → no inventory → any deduction → proven manual add →
+ * Order: app-mastered or built-in → no inventory → any deduction → proven manual add →
  * rule assessment (exclusion → block → undetermined).
  */
 function classifyOne(
@@ -208,9 +210,10 @@ function classifyOne(
   rules: readonly MembershipRule[] | null,
   groupContext: RuleGroupContext | undefined,
 ): AccessCause {
-  // 1. An app masters this group's roster, so neither a rule fix nor a manual add
+  // 1. An app, or Okta itself, manages this group's roster, so neither a rule fix nor a manual add
   //    is a remedy — true regardless of the rule inventory, hence checked first.
   if (membership.group.type === 'APP_GROUP') return plainCause(membership, 'app-managed');
+  if (membership.membershipType === 'BUILT_IN') return plainCause(membership, 'built-in-managed');
 
   // 2. "We could not fetch the rules" is not "nobody was added by a rule".
   if (rules === null) return undetermined(membership, 'no-rule-inventory');
@@ -308,6 +311,7 @@ export function groupCausesByRemedy(
     'excluded-by-rule',
     'manual-add',
     'app-managed',
+    'built-in-managed',
     'cannot-determine',
   ];
   return order
