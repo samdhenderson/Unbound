@@ -90,6 +90,14 @@ const remedyPresentation: Record<AccessRemedy, RemedyPresentation> = {
     groupClass: 'border-neutral-200 bg-neutral-50',
     iconClass: 'text-neutral-500',
   },
+  'built-in-managed': {
+    heading: 'Okta manages this group',
+    description:
+      "This is one of Okta's built-in groups. Okta manages who is in it, so nobody can be added here.",
+    icon: 'lock',
+    groupClass: 'border-neutral-200 bg-neutral-50',
+    iconClass: 'text-neutral-500',
+  },
   'cannot-determine': {
     heading: 'Needs investigation',
     description:

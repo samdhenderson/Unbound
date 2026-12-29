@@ -13,23 +13,24 @@
  *   and the disclosure spells the detail out in full.
  */
 import type { BadgeVariant } from '../shared';
+import { groupTypeWord } from '../groups/groupIdentity';
 import { membershipSourceLine, sourceLineLabel } from '../../../shared/membership/sourceLine';
 import { isDeducedAttribution } from '../../../shared/utils/membershipAnalysis';
 import type { GroupMembership } from '../../../shared/types';
 
 /**
- * Which of the pane's four accounting categories a membership falls in: also the
+ * Which of the pane's five accounting categories a membership falls in: also the
  * summary line's terms and the filter pills' values. A membership is in exactly
  * one, including a deduced one, which stays in the bucket its source line names.
  */
-export type MembershipBucket = 'rule' | 'direct' | 'app' | 'unresolved';
+export type MembershipBucket = 'rule' | 'direct' | 'app' | 'built-in' | 'unresolved';
 
 /** The pane's bucket filter: one bucket, or no filter at all. */
 export type MembershipBucketFilter = 'all' | MembershipBucket;
 
 /** The badge one membership wears. */
 export interface MembershipVerdict {
-  /** Two words at most: `Rule`, `Rule · 3`, `Direct`, `App`, `Unresolved`. */
+  /** Two words at most: `Rule`, `Rule · 3`, `Direct`, `App`, `Built-in`, `Unresolved`. */
   label: string;
   /** Badge treatment: an answer is `primary`/`success`, a deduction is `warning`. */
   variant: BadgeVariant;
@@ -53,12 +54,22 @@ interface ClassifiedMembership extends MembershipVerdict {
 
 /**
  * The single classification pass. Its branch order mirrors `membershipSourceLine`
- * exactly: provenance first (Okta's own answer outranks anything deduced), then
- * `UNKNOWN`, then the rest.
+ * exactly: `BUILT_IN` first (the group's type settles it), then provenance (Okta's
+ * own answer outranks anything deduced), then `UNKNOWN`, then the rest.
  */
 function classify(membership: GroupMembership): ClassifiedMembership {
   const { membershipType, rules, attribution, group, provenance } = membership;
   const title = membershipSourceLine(membership).description;
+
+  if (membershipType === 'BUILT_IN') {
+    return {
+      label: groupTypeWord('BUILT_IN'),
+      variant: 'neutral',
+      bucket: 'built-in',
+      title,
+      deduced: false,
+    };
+  }
 
   // Okta was asked about this exact membership and answered. An empty rule list
   // is Okta asserting a manual add, not saying nothing.
@@ -113,7 +124,7 @@ function classify(membership: GroupMembership): ClassifiedMembership {
  * without reading a badge.
  *
  * `false` only when something answered: a membership carrying `provenance`, an
- * `exact` attribution, a non-deduced direct add, or an `APP_GROUP`. `true` for
+ * `exact` attribution, a non-deduced direct add, an `APP_GROUP`, or a `BUILT_IN` group. `true` for
  * `inferred`, `ambiguous`, a deduced direct add, and `UNKNOWN`.
  *
  * A caller that must withhold a claim when the cause is only a deduction asks
@@ -141,6 +152,7 @@ const BUCKET_TERMS: readonly (readonly [MembershipBucket, string])[] = [
   ['rule', 'by rule'],
   ['direct', 'direct'],
   ['app', 'app-mastered'],
+  ['built-in', 'built-in'],
   ['unresolved', 'unresolved'],
 ];
 
@@ -149,6 +161,7 @@ export const BUCKET_PILL_LABELS: Record<MembershipBucket, string> = {
   rule: 'Rule',
   direct: 'Direct',
   app: 'App',
+  'built-in': groupTypeWord('BUILT_IN'),
   unresolved: 'Unresolved',
 };
 
@@ -164,6 +177,7 @@ export function membershipBucketCounts(
     rule: 0,
     direct: 0,
     app: 0,
+    'built-in': 0,
     unresolved: 0,
   };
   for (const membership of memberships) counts[membershipBucket(membership)] += 1;

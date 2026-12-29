@@ -145,7 +145,14 @@ never rounded to `no-match`.
 | `rule-excludes-user`                | Every implicated rule's exclusion list names the user, or a group they are in; it never placed them |
 
 **A membership states its source.** `membershipVerdict()` returns `Rule`, `Rule · N`, `Direct`,
-`App`, or `Unresolved`, each with `deduced` set truthfully.
+`App`, `Built-in`, or `Unresolved`, each with `deduced` set truthfully.
+
+**A built-in group's members are Okta's.** Okta's API spec says a `BUILT_IN` group's
+memberships are managed by Okta and can't be modified, so the panel says _Managed by Okta_ and
+never that someone was added by hand. The group's `type` decides this, never its name, and it
+is read before Okta's per-membership answer: an empty rule list means a direct add only in a
+group people can be added to. The panel does not say who is in the group, because that differs:
+Okta puts every user in Everyone and every admin in Okta Administrators.
 
 **A qualification verdict is never rendered from `RuleMatchResult` alone.** `RuleUserHeadline`
 is `'grants' | 'inactive-would-match' | 'does-not-match' | 'excluded' | 'undetermined'`, with
@@ -158,8 +165,8 @@ the condition verdict on `RuleUserVerdict`. `GroupUserVerdict` puts provenance (
 
 ## What may be asserted
 
-- **A membership's source**, when Okta's own provenance names it or the classification is
-  `exact`.
+- **A membership's source**, when the group is built-in, Okta's own provenance names it, or the
+  classification is `exact`.
 - **An access change**, when the attribution behind it was established, the rule is active, no
   other active rule still matches, and every implicated rule evaluated.
 - **A profile source**, read off the app row carrying `features: PROFILE_MASTERING`.

@@ -88,12 +88,18 @@ export interface MemberSourceBreakdown {
   /** Members attributed to a feeding rule. */
   ruleBased: number;
   /**
+   * Members of a `BUILT_IN` group, whom Okta manages. Present only for such a
+   * group, where it equals `total` and every other count is `0`.
+   */
+  builtIn?: number;
+  /**
    * Members counted as rule-managed only *inferentially* (`attribution:
    * 'inferred'` or `'ambiguous'`; see
    * `shared/utils/membershipAnalysis.isDeducedAttribution`).
    *
    * **A subset of `ruleBased`, not a fourth disjoint bucket**: the invariants are
-   * `direct + ruleBased === total` and `unattributed <= ruleBased`. A UI wanting
+   * `direct + ruleBased + (builtIn ?? 0) === total` and
+   * `unattributed <= ruleBased`. A UI wanting
    * three exclusive buckets renders `ruleBased - unattributed` as "confirmed
    * rule-managed". A member Okta attributed itself is never counted here.
    */
@@ -137,8 +143,8 @@ export interface MemberSourceBreakdown {
  * someone is in.
  */
 export interface MemberSourceVerdict {
-  /** The coarse, exclusive split: a rule put them here, or nothing did. */
-  kind: 'ruleBased' | 'direct';
+  /** The coarse, exclusive split: a rule put them here, Okta did, or neither did. */
+  kind: 'ruleBased' | 'direct' | 'builtIn';
   /**
    * Rules credited with this membership. Empty for a manual add, and for a
    * rule-managed member no named rule explains (an `APP_GROUP`'s members, or an
@@ -168,6 +174,9 @@ const DIRECT_VERDICT: MemberSourceVerdict = {
   multiRule: false,
 };
 
+/** A built-in group's member: Okta manages the roster, so no rule is ever credited. */
+const BUILT_IN_VERDICT: MemberSourceVerdict = { ...DIRECT_VERDICT, kind: 'builtIn' };
+
 /**
  * Decide one member's verdict from Okta's answer and, where that does not settle
  * it, the client-side classification. Pure and total, and runs no heuristic itself.
@@ -181,7 +190,7 @@ const DIRECT_VERDICT: MemberSourceVerdict = {
  * membership it cannot call rule-based.
  * @param groupType - The group's type. `APP_GROUP` is the one type where an
  * empty embed says nothing, because the source is the application rather than a
- * group rule.
+ * group rule. `BUILT_IN` settles the verdict by itself.
  * @returns The member's {@link MemberSourceVerdict}.
  */
 export function memberSourceVerdict(
@@ -189,6 +198,8 @@ export function memberSourceVerdict(
   heuristic: GroupMembership | null,
   groupType: GroupType | undefined,
 ): MemberSourceVerdict {
+  if (groupType === 'BUILT_IN') return BUILT_IN_VERDICT;
+
   // Okta named the feeding rule(s): authoritative, never `unattributed`.
   // `readEmbeddedGroupRules` already collapsed duplicate ids, so `length` is a
   // distinct-rule count and a `rules` state always carries at least one.
@@ -311,6 +322,8 @@ export function summarizeMemberSources(
       direct++;
       continue;
     }
+    // Totalled below from the group's type; no rule is ever credited.
+    if (verdict.kind === 'builtIn') continue;
 
     ruleBased++;
     if (verdict.deduced) unattributed++;
@@ -345,6 +358,7 @@ export function summarizeMemberSources(
     total: members.length,
     direct,
     ruleBased,
+    ...(group.type === 'BUILT_IN' ? { builtIn: members.length } : {}),
     unattributed,
     byRule,
     byRuleMembers,

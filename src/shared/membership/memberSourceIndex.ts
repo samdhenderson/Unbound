@@ -20,7 +20,7 @@
  *   evaluable rule. Provenance is attached additively by {@link withMembershipProvenance}.
  * - `otherRules`, the meter's aggregated tail, is presentation and not a fact about a member.
  *   A member's bucket here is always their natural one: their sole rule's `rule:<id>`, or
- *   `multiRule`, `unattributed`, `ruleBased`, `direct`. A surface that aggregates a tail unions
+ *   `multiRule`, `unattributed`, `ruleBased`, `direct`, `builtIn`. A surface that aggregates a tail unions
  *   the `rule:<id>` sets it folded together.
  */
 import type { GroupMembership, GroupType, MembershipRule, OktaGroup, OktaUser } from '../types';
@@ -64,7 +64,7 @@ export interface MemberSourceIndex {
  * rule to name.
  */
 function bucketOf(verdict: MemberSourceVerdict): MemberSourceBucketKey {
-  if (verdict.kind === 'direct') return 'direct';
+  if (verdict.kind !== 'ruleBased') return verdict.kind;
   if (verdict.soleRuleId !== null) return `rule:${verdict.soleRuleId}`;
   if (verdict.multiRule) return 'multiRule';
   if (verdict.deduced) return 'unattributed';

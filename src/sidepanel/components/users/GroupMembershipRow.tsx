@@ -162,8 +162,9 @@ const GroupMembershipRow: React.FC<GroupMembershipRowProps> = ({
 
               {/* 4. The way out of the deduction: one explicit call, below the
                   evidence, so the row reads "here is what we worked out — and
-                  here is what Okta says". */}
-              {proofEnabled && (
+                  here is what Okta says". Not on a built-in group: its type has
+                  already answered, and Okta would name no rule. */}
+              {proofEnabled && membership.membershipType !== 'BUILT_IN' && (
                 <MembershipProofAction
                   membership={membership}
                   outcome={proofOutcome}

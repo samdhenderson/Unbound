@@ -72,6 +72,14 @@ const directDeduced: GroupMembership = {
   rules: [],
 };
 
+/** One of Okta's built-in groups: Okta manages who is in it. Verdict `Built-in`. */
+const builtIn: GroupMembership = {
+  group: { id: '00gFAKE00000000000010', type: 'BUILT_IN', profile: { name: 'Everyone' } },
+  membershipType: 'BUILT_IN',
+  attribution: 'exact',
+  rules: [],
+};
+
 /** The application masters its own membership. Verdict `App`. */
 const appMastered: GroupMembership = {
   group: { id: '00gFAKE00000000000006', type: 'APP_GROUP', profile: { name: 'Salesforce Users' } },
@@ -219,6 +227,18 @@ export const VerdictDirectDeduced: Story = {
 /** `App` — the application masters the group, which is the whole explanation. */
 export const VerdictAppMastered: Story = {
   args: { membership: appMastered },
+};
+
+/** `Built-in` — Okta manages who is in the group, so the row offers no *Ask Okta*. */
+export const VerdictBuiltIn: Story = {
+  args: { membership: builtIn, expanded: true, proofEnabled: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Built-in')).toBeVisible();
+    await expect(canvas.getByText('Managed by Okta')).toBeVisible();
+    // The type already answered, so there is nothing to ask Okta.
+    await expect(canvas.queryByRole('button', { name: 'Ask Okta' })).not.toBeInTheDocument();
+  },
 };
 
 /** `Unresolved` — never classified. Not "direct", and not a failure of the group. */

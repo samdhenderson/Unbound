@@ -168,12 +168,14 @@ export function createGroupDiscoveryOperations(coreApi: CoreApi, oktaOrigin?: st
    */
   const getGroupById = async (
     groupId: string,
+    options: { planId?: string } = {},
   ): Promise<{ id: string; name: string; description: string; type: string } | null> => {
     try {
       const response = await coreApi.makeApiRequest(
         `/api/v1/groups/${encodeURIComponent(groupId)}`,
         {
           reason: 'Fetch group by ID',
+          planId: options.planId,
         },
       );
       if (response.success && response.data) {

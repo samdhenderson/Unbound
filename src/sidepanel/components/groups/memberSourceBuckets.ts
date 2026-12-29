@@ -28,8 +28,7 @@ import { pluralNoun } from '../../../shared/utils/plural';
  *
  * `rule:<ruleId>` keys one named rule's exclusive segment; the rest are fixed.
  */
-export type MemberSourceBucketKey =
-  'ruleBased' | 'direct' | 'unattributed' | 'multiRule' | 'otherRules' | `rule:${string}`;
+export type MemberSourceBucketKey = StaticMemberSourceBucketKey | 'otherRules' | `rule:${string}`;
 
 /** One rendered segment/legend row of the member-source meter. */
 export interface MemberSourceBucket {
@@ -64,7 +63,8 @@ export interface MemberSourceBucket {
  * The bucket keys that carry fixed presentation: everything except the
  * per-rule `rule:<ruleId>` segments, whose label and colour are per-rule.
  */
-export type StaticMemberSourceBucketKey = 'ruleBased' | 'direct' | 'unattributed' | 'multiRule';
+export type StaticMemberSourceBucketKey =
+  'ruleBased' | 'direct' | 'unattributed' | 'multiRule' | 'builtIn';
 
 /** Label, blurb and token classes for one fixed bucket. */
 export interface MemberSourceBucketMeta {
@@ -100,6 +100,13 @@ const BUCKET_META: Record<StaticMemberSourceBucketKey, MemberSourceBucketMeta> =
       'Attributed to more than one rule, so no single rule owns the membership. Counted once.',
     barClass: 'bg-primary-dark',
     dotClass: 'bg-primary-dark',
+  },
+  builtIn: {
+    label: 'Managed by Okta',
+    description:
+      'Okta manages who is in its built-in groups, so nobody is added by hand or by a group rule.',
+    barClass: 'bg-neutral-400',
+    dotClass: 'bg-neutral-400',
   },
 };
 
@@ -173,6 +180,15 @@ function withPercent(buckets: Omit<MemberSourceBucket, 'percent'>[]): MemberSour
   }));
 }
 
+/**
+ * A built-in group's one bucket, or `null` for every other group. It stands alone:
+ * the rule, manual and indeterminate buckets cannot hold anyone there.
+ */
+function builtInBucket(breakdown: MemberSourceBreakdown): MemberSourceBucket[] | null {
+  if (breakdown.builtIn === undefined) return null;
+  return withPercent([{ key: 'builtIn', ...BUCKET_META.builtIn, count: breakdown.builtIn }]);
+}
+
 /** The confirmed/indeterminate split of `ruleBased`, clamped against bad input. */
 function splitRuleBased(breakdown: MemberSourceBreakdown): {
   confirmed: number;
@@ -189,16 +205,19 @@ function splitRuleBased(breakdown: MemberSourceBreakdown): {
  * For surfaces where a per-rule breakdown would not fit; the bar itself uses
  * {@link toMemberSourceSegments}.
  *
- * All three are always returned, in a stable order, so the legend does not
+ * Except for a built-in group, all three are always returned, in a stable order, so the legend does not
  * reflow between groups. Percentages are computed against the sum of the buckets
  * rather than `breakdown.total`, so segments fill the track exactly even when a
  * caller's counts disagree with the reported total.
  *
  * @param breakdown - The analyzed split, in which `unattributed` is a subset of
  *   `ruleBased` (see the module remarks).
- * @returns `ruleBased` → `direct` → `unattributed`.
+ * @returns `ruleBased` → `direct` → `unattributed`, or `builtIn` alone.
  */
 export function toMemberSourceBuckets(breakdown: MemberSourceBreakdown): MemberSourceBucket[] {
+  const builtIn = builtInBucket(breakdown);
+  if (builtIn) return builtIn;
+
   const { confirmed, indeterminate } = splitRuleBased(breakdown);
 
   const counts: Record<'ruleBased' | 'direct' | 'unattributed', number> = {
@@ -241,12 +260,16 @@ export interface MemberSourceSegmentOptions {
  * @param options - Segment-count budget; see {@link MemberSourceSegmentOptions}.
  * @returns The exclusive segments in render order. The three coarse buckets are
  *   always present (possibly `0`, so a legend does not reflow); rule, `Other
- *   rules` and multi-rule segments appear only when non-empty.
+ *   rules` and multi-rule segments appear only when non-empty. A built-in
+ *   group returns its one `builtIn` segment instead.
  */
 export function toMemberSourceSegments(
   breakdown: MemberSourceBreakdown,
   options: MemberSourceSegmentOptions = {},
 ): MemberSourceBucket[] {
+  const builtIn = builtInBucket(breakdown);
+  if (builtIn) return builtIn;
+
   const maxRules = Math.max(0, Math.min(options.maxRules ?? MAX_RULE_SEGMENTS, MAX_RULE_SEGMENTS));
   const { confirmed, indeterminate } = splitRuleBased(breakdown);
 

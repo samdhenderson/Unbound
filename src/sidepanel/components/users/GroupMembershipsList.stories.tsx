@@ -95,6 +95,14 @@ const appMastered: GroupMembership = {
   rules: [],
 };
 
+/** One of Okta's built-in groups: Okta manages who is in it. Verdict `Built-in`. */
+const builtIn: GroupMembership = {
+  group: { id: '00gFAKE00000000000010', type: 'BUILT_IN', profile: { name: 'Everyone' } },
+  membershipType: 'BUILT_IN',
+  attribution: 'exact',
+  rules: [],
+};
+
 /** Never classified — the rules it would be checked against never loaded. Verdict `Unresolved`. */
 const unresolved: GroupMembership = {
   group: { id: '00gFAKE00000000000007', type: 'OKTA_GROUP', profile: { name: 'Finance Readers' } },
@@ -122,6 +130,7 @@ const everyVerdict = [
   direct,
   directDeduced,
   appMastered,
+  builtIn,
   unresolved,
   proven,
 ];
